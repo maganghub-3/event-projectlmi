@@ -1,6 +1,3 @@
-// Endpoint checkout tiket untuk pengguna dengan peran PEMBELI.
-// File ini hanya menangani lapisan HTTP: autentikasi, parsing body,
-// pemanggilan service, dan pemetaan error menjadi response.
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/authMiddleware";
 import { validateCreatePesanan } from "@/lib/pesanan/validation";
@@ -14,22 +11,39 @@ function badRequest(error) {
 }
 
 export async function GET(request) {
-  const { user, response } = requireRole(request, "ADMIN_EVENT");
+  const { user, response } = requireRole(request, ["ADMIN_EVENT", "SUPER_ADMIN"]);
   if (response) return response;
 
-  const eventIdParam = request.nextUrl.searchParams.get("eventId");
   const where = {};
 
-  if (eventIdParam !== null) {
-    const eventId = Number(eventIdParam);
-    if (!Number.isInteger(eventId) || eventId <= 0) {
-      return badRequest("eventId tidak valid");
+  // Admin Event hanya bisa melihat pesanan di event yang dikelolanya.
+  //Token tidak menyimpan penyelenggaraId, jadi ambil dari database.
+  if (user.peran === "ADMIN_EVENT") {
+    try {
+      const pengguna = await prisma.pengguna.findUnique({
+        where: { id: user.id },
+        select: { penyelenggaraId: true },
+      });
+      if (!pengguna?.penyelenggaraId) {
+        return badRequest("Akun admin belum terhubung ke penyelenggara");
+      }
+      where.event = { penyelenggaraId: pengguna.penyelenggaraId };
+    } catch (err) {
+      return NextResponse.json(
+        { error: "Gagal mengambil data admin" },
+        { status: 500 },
+      );
     }
-    where.eventId = eventId;
   }
 
-  const page = Math.max(1, Number(request.nextUrl.searchParams.get("page") || 1));
-  const limit = Math.min(100, Math.max(1, Number(request.nextUrl.searchParams.get("limit") || 20)));
+  const page = Math.max(
+    1,
+    Number(request.nextUrl.searchParams.get("page") || 1),
+  );
+  const limit = Math.min(
+    100,
+    Math.max(1, Number(request.nextUrl.searchParams.get("limit") || 20)),
+  );
   const skip = (page - 1) * limit;
 
   try {
@@ -61,7 +75,10 @@ export async function GET(request) {
       meta: { page, limit, total },
     });
   } catch (err) {
-    return NextResponse.json({ error: "Gagal mengambil pesanan" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Gagal mengambil pesanan" },
+      { status: 500 },
+    );
   }
 }
 
