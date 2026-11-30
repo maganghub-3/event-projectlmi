@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 
+const STATUS = ["AKTIF", "NONAKTIF"];
 const STRING_FIELDS = [
   "nama",
   "logo",
@@ -10,8 +11,51 @@ const STRING_FIELDS = [
   "teleponKontak",
 ];
 
+const PUBLIC_SELECT = {
+  id: true,
+  nama: true,
+  logo: true,
+  deskripsi: true,
+  emailKontak: true,
+  teleponKontak: true,
+  status: true,
+  dibuatPada: true,
+  diperbaruiPada: true,
+  _count: {
+    select: {
+      event: true,
+    },
+  },
+};
+
+const ADMIN_SELECT = {
+  ...PUBLIC_SELECT,
+  pengguna: {
+    select: {
+      id: true,
+      nama: true,
+      email: true,
+      noHp: true,
+      kota: true,
+      status: true,
+      peran: true,
+    },
+  },
+  _count: {
+    select: {
+      event: true,
+      penarikanDana: true,
+    },
+  },
+};
+
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
+}
+
+function parseId(value) {
+  const id = Number(value);
+  return Number.isInteger(id) && id > 0 ? id : null;
 }
 
 function validateBody(body) {
@@ -39,24 +83,38 @@ function validateBody(body) {
       return { error: "Format emailKontak tidak valid" };
   }
 
-  if ("status" in data && !["AKTIF", "NONAKTIF"].includes(data.status))
+  if ("status" in data && !STATUS.includes(data.status))
     return { error: "status harus AKTIF atau NONAKTIF" };
 
   return { data };
 }
 
+async function getAdminContext(user, penyelenggaraId) {
+  if (user?.peran === "SUPER_ADMIN") return { isAdminView: true };
+  if (user?.peran !== "ADMIN_EVENT") return { isAdminView: false };
+
+  const pengguna = await prisma.pengguna.findUnique({
+    where: { id: user.id },
+    select: { penyelenggaraId: true },
+  });
+
+  return {
+    isAdminView: pengguna?.penyelenggaraId === penyelenggaraId,
+  };
+}
+
 export async function GET(request, context) {
-  const penyelenggaraId = Number((await context.params).id);
-  if (!Number.isInteger(penyelenggaraId) || penyelenggaraId <= 0) {
-    return NextResponse.json(
-      { error: "ID penyelenggara tidak valid" },
-      { status: 400 },
-    );
+  const penyelenggaraId = parseId((await context.params).id);
+  if (!penyelenggaraId) {
+    return badRequest("ID penyelenggara tidak valid");
   }
+
+  const user = getAuthUser(request);
 
   try {
     const penyelenggara = await prisma.penyelenggara.findUnique({
       where: { id: penyelenggaraId },
+      select: ADMIN_SELECT,
     });
     if (!penyelenggara) {
       return NextResponse.json(
@@ -64,6 +122,23 @@ export async function GET(request, context) {
         { status: 404 },
       );
     }
+
+    const { isAdminView } = await getAdminContext(user, penyelenggaraId);
+
+    if (!isAdminView) {
+      if (penyelenggara.status !== "AKTIF") {
+        return NextResponse.json(
+          { error: "Penyelenggara tidak ditemukan" },
+          { status: 404 },
+        );
+      }
+      const { pengguna, _count, ...publicData } = penyelenggara;
+      return NextResponse.json({
+        ...publicData,
+        jumlahEvent: _count.event,
+      });
+    }
+
     return NextResponse.json(penyelenggara);
   } catch (err) {
     return NextResponse.json(
@@ -80,8 +155,8 @@ export async function PUT(request, context) {
   ]);
   if (response) return response;
 
-  const penyelenggaraId = Number((await context.params).id);
-  if (!Number.isInteger(penyelenggaraId) || penyelenggaraId <= 0) {
+  const penyelenggaraId = parseId((await context.params).id);
+  if (!penyelenggaraId) {
     return badRequest("ID penyelenggara tidak valid");
   }
 
@@ -90,6 +165,14 @@ export async function PUT(request, context) {
 
   const { data, error } = validateBody(body);
   if (error) return badRequest(error);
+
+  const isSuperAdmin = user.peran === "SUPER_ADMIN";
+  if (!isSuperAdmin && "status" in data) {
+    return NextResponse.json(
+      { error: "Hanya SUPER_ADMIN yang dapat mengubah status" },
+      { status: 403 },
+    );
+  }
 
   try {
     const existing = await prisma.penyelenggara.findUnique({
@@ -103,20 +186,7 @@ export async function PUT(request, context) {
       );
     }
 
-    if (user.peran === "SUPER_ADMIN") {
-      if (!data.status || (data.status && Object.keys(data).length > 1)) {
-        return badRequest(
-          "SUPER_ADMIN Tidak bisa mengubah profil penyelenggara",
-        );
-      }
-      const penyelenggara = await prisma.penyelenggara.update({
-        where: { id: penyelenggaraId },
-        data,
-      });
-      return NextResponse.json(penyelenggara);
-    }
-
-    if (user.peran === "ADMIN_EVENT") {
+    if (!isSuperAdmin) {
       const pengguna = await prisma.pengguna.findUnique({
         where: { id: user.id },
         select: { penyelenggaraId: true },
@@ -127,13 +197,14 @@ export async function PUT(request, context) {
       if (pengguna.penyelenggaraId !== penyelenggaraId) {
         return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
       }
-      const penyelenggara = await prisma.penyelenggara.update({
-        where: { id: penyelenggaraId },
-        data,
-      });
-
-      return NextResponse.json(penyelenggara);
     }
+
+    const penyelenggara = await prisma.penyelenggara.update({
+      where: { id: penyelenggaraId },
+      data,
+    });
+
+    return NextResponse.json(penyelenggara);
   } catch (err) {
     return NextResponse.json(
       { error: "Gagal memperbarui penyelenggara" },
@@ -143,3 +214,48 @@ export async function PUT(request, context) {
 }
 
 export const PATCH = PUT;
+
+export async function DELETE(request, context) {
+  const { response } = requireRole(request, "SUPER_ADMIN");
+  if (response) return response;
+
+  const penyelenggaraId = parseId((await context.params).id);
+  if (!penyelenggaraId) {
+    return badRequest("ID penyelenggara tidak valid");
+  }
+
+  try {
+    const existing = await prisma.penyelenggara.findUnique({
+      where: { id: penyelenggaraId },
+      select: { id: true, status: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Penyelenggara tidak ditemukan" },
+        { status: 404 },
+      );
+    }
+
+    if (existing.status === "NONAKTIF") {
+      return NextResponse.json({
+        message: "Penyelenggara sudah nonaktif",
+        id: existing.id,
+      });
+    }
+
+    const penyelenggara = await prisma.penyelenggara.update({
+      where: { id: penyelenggaraId },
+      data: { status: "NONAKTIF" },
+    });
+
+    return NextResponse.json({
+      message: "Penyelenggara berhasil dinonaktifkan",
+      penyelenggara,
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { error: "Gagal menonaktifkan penyelenggara" },
+      { status: 500 },
+    );
+  }
+}
