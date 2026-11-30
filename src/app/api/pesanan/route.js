@@ -13,11 +13,56 @@ function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
 }
 
-export async function GET() {
-  const data = await prisma.pesanan.findMany();
-  return NextResponse.json(
-    data.length >= 1 ? data : { message: "pesanan kosong" },
-  );
+export async function GET(request) {
+  const { user, response } = requireRole(request, "ADMIN_EVENT");
+  if (response) return response;
+
+  const eventIdParam = request.nextUrl.searchParams.get("eventId");
+  const where = {};
+
+  if (eventIdParam !== null) {
+    const eventId = Number(eventIdParam);
+    if (!Number.isInteger(eventId) || eventId <= 0) {
+      return badRequest("eventId tidak valid");
+    }
+    where.eventId = eventId;
+  }
+
+  const page = Math.max(1, Number(request.nextUrl.searchParams.get("page") || 1));
+  const limit = Math.min(100, Math.max(1, Number(request.nextUrl.searchParams.get("limit") || 20)));
+  const skip = (page - 1) * limit;
+
+  try {
+    const [total, data] = await prisma.$transaction([
+      prisma.pesanan.count({ where }),
+      prisma.pesanan.findMany({
+        where,
+        include: {
+          event: { select: { id: true, nama: true, lokasi: true } },
+          pengguna: { select: { id: true, nama: true, email: true } },
+          item: {
+            include: {
+              kategoriTiket: { select: { id: true, nama: true, harga: true } },
+              paketBundling: {
+                select: { id: true, nama: true, jumlah: true, harga: true },
+              },
+            },
+          },
+          pembayaran: true,
+        },
+        skip,
+        take: limit,
+        orderBy: { dibuatPada: "desc" },
+      }),
+    ]);
+
+    return NextResponse.json({
+      data: data.length === 0 ? { message: "Data pesanan kosong" } : data,
+      meta: { page, limit, total },
+    });
+  } catch (err) {
+    return NextResponse.json({ error: "Gagal mengambil pesanan" }, { status: 500 });
+  }
 }
 
 // Handler POST /api/pesanan: membuat pesanan baru untuk pembeli.

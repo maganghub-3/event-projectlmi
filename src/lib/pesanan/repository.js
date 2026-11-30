@@ -2,6 +2,7 @@
 // Semua query Prisma dan transaksi database ditempatkan di sini agar
 // service tetap fokus pada aturan bisnis.
 import { prisma } from "@/lib/prisma";
+import { CheckoutError } from "./errors";
 
 // Status pesanan yang dianggap masih mengunci kuota tiket.
 const STATUS_PESANAN_AKTIF = ["MENUNGGU", "DIBAYAR"];
@@ -62,6 +63,7 @@ export function createOrderWithPayment({
   pesananData,
   itemData,
   kodePromoId,
+  kodePromoKuota,
   metode,
   total,
 }) {
@@ -76,11 +78,18 @@ export function createOrderWithPayment({
     });
 
     // Tambah counter pemakaian promo jika pesanan memakai promo.
-    if (kodePromoId) {
-      await tx.kodePromo.update({
-        where: { id: kodePromoId },
+    if (kodePromoId && Number.isInteger(kodePromoKuota)) {
+      const hasil = await tx.kodePromo.updateMany({
+        where: {
+          id: kodePromoId,
+          aktif: true,
+          jumlahDipakai: { lt: kodePromoKuota },
+        },
         data: { jumlahDipakai: { increment: 1 } },
       });
+      if (hasil.count === 0) {
+        throw new CheckoutError("Kuota kode promo sudah habis");
+      }
     }
 
     // Buat record pembayaran dengan status menunggu.
