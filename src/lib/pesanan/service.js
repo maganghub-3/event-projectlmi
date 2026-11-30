@@ -21,6 +21,7 @@ import {
   rollbackCheckout,
 } from "./repository";
 import { createPayment } from "./payment";
+import { validatePromoAvailability } from "@/lib/kodePromo/validation";
 
 // Membuat pesanan baru untuk pembeli.
 // `user` berasal dari token (id/email/peran) dan `input` adalah hasil
@@ -137,22 +138,10 @@ export async function createPesanan({ user, input }) {
     // Cari kode promo pada event ini.
     kodePromo = await findPromo(input.eventId, kode);
 
-    // Promo harus ada dan berstatus aktif.
-    if (!kodePromo || !kodePromo.aktif) {
-      throw new CheckoutError("Kode promo tidak valid");
-    }
-
-    // Cek masa berlaku promo.
-    const sekarang = new Date();
-    if (kodePromo.berlakuDari && sekarang < kodePromo.berlakuDari) {
-      throw new CheckoutError("Kode promo belum berlaku");
-    }
-    if (kodePromo.berlakuSampai && sekarang > kodePromo.berlakuSampai) {
-      throw new CheckoutError("Kode promo sudah kedaluwarsa");
-    }
-    // Cek sisa kuota pemakaian promo.
-    if (kodePromo.jumlahDipakai >= kodePromo.kuota) {
-      throw new CheckoutError("Kuota kode promo sudah habis");
+    // Pastikan promo ada, aktif, dalam masa berlaku, dan masih punya kuota.
+    const promoError = validatePromoAvailability(kodePromo);
+    if (promoError) {
+      throw new CheckoutError(promoError);
     }
 
     // Hitung nominal potongan berdasarkan jenis promo (PERSEN/NOMINAL).
@@ -206,6 +195,7 @@ export async function createPesanan({ user, input }) {
     },
     itemData,
     kodePromoId: kodePromo?.id ?? null,
+    kodePromoKuota: kodePromo?.kuota ?? null,
     metode: input.metodePembayaran,
     total,
   });
