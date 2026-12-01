@@ -245,6 +245,7 @@ model Event {
   nama            String           @db.VarChar(200)
   poster          String?          @db.VarChar(255)
   lokasi          String?          @db.VarChar(200)
+  googleMapsLink  String?          @map("google_maps_link") @db.VarChar(255)
   kota            String?          @db.VarChar(100)
   deskripsi       String?          @db.Text
   syaratKetentuan String?          @map("syarat_ketentuan") @db.Text

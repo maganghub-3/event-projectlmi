@@ -9,6 +9,7 @@ const STRING_FIELDS = [
   "nama",
   "poster",
   "lokasi",
+  "googleMapsLink",
   "kota",
   "deskripsi",
   "syaratKetentuan",
