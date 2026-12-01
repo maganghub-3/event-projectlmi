@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 
-export async function GET() {
+export async function GET(request) {
+  const user = getAuthUser(request);
+  const isAdmin =
+    user?.peran === "SUPER_ADMIN" || user?.peran === "ADMIN_EVENT";
+  const where = isAdmin ? {} : { status: "PUBLISH", visibilitas: "PUBLIK" };
+
   try {
-    const events = await prisma.event.findMany();
+    const events = await prisma.event.findMany({ where });
     return NextResponse.json(
       events.length == 0 ? { message: "Data Events Kosong" } : events,
     );
@@ -27,6 +32,7 @@ export async function POST(request) {
       nama,
       poster,
       lokasi,
+      googleMapsLink,
       kota,
       deskripsi,
       syaratKetentuan,
@@ -59,6 +65,7 @@ export async function POST(request) {
         nama,
         poster: poster ?? null,
         lokasi: lokasi ?? null,
+        googleMapsLink: googleMapsLink ?? null,
         kota: kota ?? null,
         deskripsi: deskripsi ?? null,
         syaratKetentuan: syaratKetentuan ?? null,

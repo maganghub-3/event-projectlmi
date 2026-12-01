@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 import {
   parseId,
   validateUpdatePaketBundling,
@@ -12,7 +12,7 @@ import {
   findPaketBundling,
 } from "@/lib/paketBundling/service";
 
-const EVENT_SELECT = { id: true, nama: true, status: true };
+const EVENT_SELECT = { id: true, nama: true, status: true, visibilitas: true };
 
 const KATEGORI_SELECT = {
   id: true,
@@ -31,12 +31,21 @@ export async function GET(request, context) {
   const id = parseId((await context.params).id);
   if (!id) return badRequest("ID paket bundling tidak valid");
 
+  const user = getAuthUser(request);
+  const isAdmin =
+    user?.peran === "SUPER_ADMIN" || user?.peran === "ADMIN_EVENT";
+
   try {
     const paket = await prisma.paketBundling.findUnique({
       where: { id },
       include: { kategoriTiket: { select: KATEGORI_SELECT } },
     });
-    if (!paket) {
+    if (
+      !paket ||
+      (!isAdmin &&
+        (paket.kategoriTiket?.event?.status !== "PUBLISH" ||
+          paket.kategoriTiket?.event?.visibilitas !== "PUBLIK"))
+    ) {
       return NextResponse.json(
         { error: "Paket bundling tidak ditemukan" },
         { status: 404 },

@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 import {
   parseId,
   validateCreateKategoriTiket,
 } from "@/lib/kategoriTiket/validation";
 import { findOwnedEvent } from "@/lib/kategoriTiket/service";
 
-const EVENT_SELECT = { id: true, nama: true, status: true };
+const EVENT_SELECT = { id: true, nama: true, status: true, visibilitas: true };
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -16,12 +16,19 @@ function badRequest(error) {
 // GET /api/kategori-tiket: daftar kategori tiket, opsional filter ?eventId=
 export async function GET(request) {
   const eventIdParam = request.nextUrl.searchParams.get("eventId");
+  const user = getAuthUser(request);
+  const isAdmin =
+    user?.peran === "SUPER_ADMIN" || user?.peran === "ADMIN_EVENT";
   const where = {};
 
   if (eventIdParam !== null) {
     const eventId = parseId(eventIdParam);
     if (!eventId) return badRequest("eventId tidak valid");
     where.eventId = eventId;
+  }
+
+  if (!isAdmin) {
+    where.event = { ...(where.event || {}), status: "PUBLISH", visibilitas: "PUBLIK" };
   }
 
   try {

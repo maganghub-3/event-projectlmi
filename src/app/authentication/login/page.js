@@ -69,7 +69,9 @@ async function loginWithPassword(email, password) {
 
   // Cek apakah cocok dengan salah satu akun dummy terdaftar
   const found = DUMMY_ACCOUNTS.find(
-    (acc) => acc.email.toLowerCase() === email.toLowerCase() && acc.password === password
+    (acc) =>
+      acc.email.toLowerCase() === email.toLowerCase() &&
+      acc.password === password,
   );
 
   if (found) {
@@ -100,7 +102,9 @@ async function loginWithPassword(email, password) {
 
 function CompanyPhoto({ className = "" }) {
   return (
-    <div className={`overflow-hidden bg-gradient-to-br from-brand-700 to-brand-900 ${className}`}>
+    <div
+      className={`overflow-hidden bg-linear-to-br from-brand-700 to-brand-900 ${className}`}
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={COMPANY_PHOTO}
@@ -110,7 +114,7 @@ function CompanyPhoto({ className = "" }) {
           e.currentTarget.style.display = "none";
         }}
       />
-      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to from-slate-950/60 via-transparent to-transparent" />
     </div>
   );
 }
@@ -137,10 +141,14 @@ export default function LoginPage() {
       const { user } = await loginWithPassword(cleanEmail, values.password);
       saveSession(user, { remember: values.rememberMe });
       notify.toast("Login berhasil!");
-      const redirect = new URLSearchParams(window.location.search).get("redirect");
+      const redirect = new URLSearchParams(window.location.search).get(
+        "redirect",
+      );
       router.push(safeRedirect(redirect, getHomePath(user)));
     } catch {
-      setAuthError("Email atau kata sandi tidak cocok. Silakan periksa kembali.");
+      setAuthError(
+        "Email atau kata sandi tidak cocok. Silakan periksa kembali.",
+      );
     }
   };
 
@@ -184,20 +192,28 @@ export default function LoginPage() {
             <span className="text-brand-600">.</span>
           </p>
 
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Masuk ke {BRAND.name}</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Masuk ke {BRAND.name}
+          </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-500">
             Masukkan email dan kata sandi Anda untuk mengakses akun.
           </p>
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="mt-8 space-y-4">
+            <form
+              onSubmit={form.handleSubmit(onSubmit)}
+              noValidate
+              className="mt-8 space-y-4"
+            >
               {/* Input Email */}
               <FormField
                 control={form.control}
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-sm font-medium text-slate-700">Email</FormLabel>
+                    <FormLabel className="text-sm font-medium text-slate-700">
+                      Email
+                    </FormLabel>
                     <FormControl>
                       <Input
                         type="email"
@@ -254,9 +270,16 @@ export default function LoginPage() {
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
                         className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
-                        aria-label={showPassword ? "Sembunyikan kata sandi" : "Lihat kata sandi"}
+                        aria-label={
+                          showPassword
+                            ? "Sembunyikan kata sandi"
+                            : "Lihat kata sandi"
+                        }
                       >
-                        <Icon name={showPassword ? "eyeOff" : "eye"} className="h-5 w-5" />
+                        <Icon
+                          name={showPassword ? "eyeOff" : "eye"}
+                          className="h-5 w-5"
+                        />
                       </button>
                     </div>
                     <FormMessage />
@@ -287,7 +310,11 @@ export default function LoginPage() {
 
               {/* Pesan Error */}
               {authError && (
-                <p id="form-error" role="alert" className="text-sm text-red-600">
+                <p
+                  id="form-error"
+                  role="alert"
+                  className="text-sm text-red-600"
+                >
                   {authError}
                 </p>
               )}
@@ -335,7 +362,8 @@ export default function LoginPage() {
           </div>
 
           <p className="mt-6 text-xs leading-relaxed text-slate-400">
-            Dengan masuk, Anda menyetujui Syarat &amp; Ketentuan dan Kebijakan Privasi {BRAND.name}.
+            Dengan masuk, Anda menyetujui Syarat &amp; Ketentuan dan Kebijakan
+            Privasi {BRAND.name}.
           </p>
         </div>
       </main>

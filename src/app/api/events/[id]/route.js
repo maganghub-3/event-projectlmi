@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 
 // helper function
 const VISIBILITAS = ["PUBLIK", "PRIVAT"];
@@ -9,6 +9,7 @@ const STRING_FIELDS = [
   "nama",
   "poster",
   "lokasi",
+  "googleMapsLink",
   "kota",
   "deskripsi",
   "syaratKetentuan",
@@ -63,12 +64,22 @@ function validateBody(body) {
 
 //Endpoint
 export async function GET(request, context) {
+  const user = getAuthUser(request);
+  const isAdmin =
+    user?.peran === "SUPER_ADMIN" || user?.peran === "ADMIN_EVENT";
+
   try {
     const { id } = await context.params;
     const event = await prisma.event.findUnique({
       where: { id: Number(id) },
     });
     if (!event) {
+      return NextResponse.json(
+        { error: "Event tidak ditemukan" },
+        { status: 404 },
+      );
+    }
+    if (!isAdmin && (event.status !== "PUBLISH" || event.visibilitas !== "PUBLIK")) {
       return NextResponse.json(
         { error: "Event tidak ditemukan" },
         { status: 404 },

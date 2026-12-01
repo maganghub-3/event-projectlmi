@@ -22,6 +22,9 @@ function parseId(value) {
 
 // GET /api/pesanan/[id]: mengambil detail satu pesanan.
 export async function GET(request, context) {
+  const { user, response } = requireRole(request, ["ADMIN_EVENT", "SUPER_ADMIN"]);
+  if (response) return response;
+
   const id = parseId((await context.params).id);
   if (!id) return badRequest("ID pesanan tidak valid");
 
@@ -30,7 +33,13 @@ export async function GET(request, context) {
       where: { id },
       include: {
         event: {
-          select: { id: true, nama: true, lokasi: true, mulaiPada: true },
+          select: {
+            id: true,
+            nama: true,
+            lokasi: true,
+            mulaiPada: true,
+            penyelenggaraId: true,
+          },
         },
         pengguna: { select: { id: true, nama: true, email: true } },
         item: {
@@ -51,6 +60,20 @@ export async function GET(request, context) {
         { status: 404 },
       );
     }
+
+    if (user.peran === "ADMIN_EVENT") {
+      const pengguna = await prisma.pengguna.findUnique({
+        where: { id: user.id },
+        select: { penyelenggaraId: true },
+      });
+      if (!pengguna?.penyelenggaraId) {
+        return badRequest("Akun admin belum terhubung ke penyelenggara");
+      }
+      if (pesanan.event.penyelenggaraId !== pengguna.penyelenggaraId) {
+        return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+      }
+    }
+
     return NextResponse.json(pesanan);
   } catch (err) {
     return NextResponse.json(
