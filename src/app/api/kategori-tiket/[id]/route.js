@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 import { sumTiketTerjual } from "@/lib/pesanan/repository";
 import {
   parseId,
@@ -12,7 +12,7 @@ import {
   findOwnedEvent,
 } from "@/lib/kategoriTiket/service";
 
-const EVENT_SELECT = { id: true, nama: true, status: true };
+const EVENT_SELECT = { id: true, nama: true, status: true, visibilitas: true };
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -54,12 +54,21 @@ export async function GET(request, context) {
   const id = parseId((await context.params).id);
   if (!id) return badRequest("ID kategori tiket tidak valid");
 
+  const user = getAuthUser(request);
+  const isAdmin =
+    user?.peran === "SUPER_ADMIN" || user?.peran === "ADMIN_EVENT";
+
   try {
     const kategori = await prisma.kategoriTiket.findUnique({
       where: { id },
       include: { event: { select: EVENT_SELECT }, paketBundling: true },
     });
-    if (!kategori) {
+    if (
+      !kategori ||
+      (!isAdmin &&
+        (kategori.event?.status !== "PUBLISH" ||
+          kategori.event?.visibilitas !== "PUBLIK"))
+    ) {
       return NextResponse.json(
         { error: "Kategori tiket tidak ditemukan" },
         { status: 404 },

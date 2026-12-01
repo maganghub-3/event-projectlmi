@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 import {
   parseId,
   validateCreatePaketBundling,
 } from "@/lib/paketBundling/validation";
 import { ensureOwnedKategoriTiket } from "@/lib/paketBundling/service";
 
-const EVENT_SELECT = { id: true, nama: true, status: true };
+const EVENT_SELECT = { id: true, nama: true, status: true, visibilitas: true };
 
 const KATEGORI_SELECT = {
   id: true,
@@ -26,6 +26,9 @@ export async function GET(request) {
   const params = request.nextUrl.searchParams;
   const kategoriTiketIdParam = params.get("kategoriTiketId");
   const eventIdParam = params.get("eventId");
+  const user = getAuthUser(request);
+  const isAdmin =
+    user?.peran === "SUPER_ADMIN" || user?.peran === "ADMIN_EVENT";
   const where = {};
 
   if (kategoriTiketIdParam !== null) {
@@ -37,7 +40,14 @@ export async function GET(request) {
   if (eventIdParam !== null) {
     const eventId = parseId(eventIdParam);
     if (!eventId) return badRequest("eventId tidak valid");
-    where.kategoriTiket = { eventId };
+    where.kategoriTiket = { ...(where.kategoriTiket || {}), eventId };
+  }
+
+  if (!isAdmin) {
+    where.kategoriTiket = {
+      ...(where.kategoriTiket || {}),
+      event: { status: "PUBLISH", visibilitas: "PUBLIK" },
+    };
   }
 
   try {

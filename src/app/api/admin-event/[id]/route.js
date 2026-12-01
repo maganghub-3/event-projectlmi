@@ -93,10 +93,51 @@ export async function DELETE(request, context) {
   const id = parseId((await context.params).id);
   if (!id) return badRequest("ID pengguna tidak valid");
 
-  const { response } = requireRole(request, "SUPER_ADMIN");
+  const { user, response } = requireRole(request, "SUPER_ADMIN");
   if (response) return response;
 
+  if (user.id === id) {
+    return badRequest("Tidak dapat menghapus akun sendiri");
+  }
+
   try {
+    const existing = await prisma.pengguna.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        nama: true,
+        email: true,
+        penyelenggaraId: true,
+        _count: { select: { berita: true, validasiTiket: true } },
+      },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Pengguna tidak ditemukan" },
+        { status: 404 },
+      );
+    }
+
+    if (existing.penyelenggaraId) {
+      return NextResponse.json(
+        {
+          error:
+            "Pengguna tidak dapat dihapus karena masih terhubung ke penyelenggara",
+        },
+        { status: 409 },
+      );
+    }
+    if (existing._count.berita > 0 || existing._count.validasiTiket > 0) {
+      return NextResponse.json(
+        {
+          error:
+            "Pengguna tidak dapat dihapus karena masih memiliki data terkait",
+        },
+        { status: 409 },
+      );
+    }
+
     const pengguna = await prisma.pengguna.delete({
       where: { id },
       select: {
@@ -111,6 +152,15 @@ export async function DELETE(request, context) {
       { status: 200 },
     );
   } catch (err) {
+    if (err?.code === "P2003") {
+      return NextResponse.json(
+        {
+          error:
+            "Pengguna tidak dapat dihapus karena masih memiliki data terkait",
+        },
+        { status: 409 },
+      );
+    }
     return NextResponse.json(
       { error: "Gagal menghapus pengguna" },
       { status: 500 },

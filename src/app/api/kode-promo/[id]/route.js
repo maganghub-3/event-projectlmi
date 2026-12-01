@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 import {
   parseId,
   validateUpdateKodePromo,
@@ -11,7 +11,7 @@ import {
   findKodePromo,
 } from "@/lib/kodePromo/service";
 
-const EVENT_SELECT = { id: true, nama: true, status: true };
+const EVENT_SELECT = { id: true, nama: true, status: true, visibilitas: true };
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -21,12 +21,22 @@ export async function GET(request, context) {
   const id = parseId((await context.params).id);
   if (!id) return badRequest("ID kode promo tidak valid");
 
+  const user = getAuthUser(request);
+  const isAdmin =
+    user?.peran === "SUPER_ADMIN" || user?.peran === "ADMIN_EVENT";
+
   try {
     const promo = await prisma.kodePromo.findUnique({
       where: { id },
       include: { event: { select: EVENT_SELECT } },
     });
-    if (!promo) {
+    if (
+      !promo ||
+      (!isAdmin &&
+        (!promo.aktif ||
+          promo.event?.status !== "PUBLISH" ||
+          promo.event?.visibilitas !== "PUBLIK"))
+    ) {
       return NextResponse.json(
         { error: "Kode promo tidak ditemukan" },
         { status: 404 },

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { hashPassword, verifyPassword } from "@/lib/auth";
 import { requireAuth } from "@/lib/authMiddleware";
 
 function badRequest(error) {
@@ -48,7 +49,7 @@ export async function PATCH(request) {
 
   try {
     const body = await request.json();
-    const { nama, noHp, kota } = body ?? {};
+    const { nama, noHp, kota, kataSandiLama, kataSandiBaru } = body ?? {};
 
     const updateData = {};
     if (nama !== undefined) {
@@ -62,6 +63,29 @@ export async function PATCH(request) {
     }
     if (kota !== undefined) {
       updateData.kota = kota ?? null;
+    }
+
+    if (kataSandiLama !== undefined || kataSandiBaru !== undefined) {
+      if (!kataSandiLama || !kataSandiBaru) {
+        return badRequest("kataSandiLama dan kataSandiBaru wajib diisi");
+      }
+      if (typeof kataSandiBaru !== "string" || kataSandiBaru.length < 6) {
+        return badRequest("kataSandiBaru minimal 6 karakter");
+      }
+      const current = await prisma.pengguna.findUnique({
+        where: { id: user.id },
+        select: { kataSandiHash: true },
+      });
+      if (!current) {
+        return NextResponse.json(
+          { error: "Pengguna tidak ditemukan" },
+          { status: 404 },
+        );
+      }
+      if (!verifyPassword(kataSandiLama, current.kataSandiHash)) {
+        return badRequest("kataSandiLama tidak sesuai");
+      }
+      updateData.kataSandiHash = hashPassword(kataSandiBaru);
     }
 
     if (Object.keys(updateData).length === 0) {

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
 import { findPromo } from "@/lib/pesanan/repository";
 import { hitungPotonganPromo } from "@/lib/pesanan/pricing";
 import {
@@ -26,7 +27,27 @@ export async function POST(request) {
     const error = validatePromoAvailability(kodePromo);
     if (error) return badRequest(error);
 
-    const hasil = { valid: true, kodePromo };
+    const event = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { status: true, visibilitas: true },
+    });
+    if (!event || event.status !== "PUBLISH" || event.visibilitas !== "PUBLIK") {
+      return badRequest("Kode promo tidak valid");
+    }
+
+    const hasil = {
+      valid: true,
+      kodePromo: {
+        id: kodePromo.id,
+        eventId: kodePromo.eventId,
+        kode: kodePromo.kode,
+        jenisPotongan: kodePromo.jenisPotongan,
+        nilaiPotongan: kodePromo.nilaiPotongan,
+        berlakuDari: kodePromo.berlakuDari,
+        berlakuSampai: kodePromo.berlakuSampai,
+        aktif: kodePromo.aktif,
+      },
+    };
 
     if (body.subtotal !== undefined) {
       const subtotal = Number(body.subtotal);
