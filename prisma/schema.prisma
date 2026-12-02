@@ -412,6 +412,7 @@ model Event {
   posterUrl       String?          @db.VarChar(255)
   lokasi          String?          @db.VarChar(200)
   address         String?          @db.VarChar(255)
+  googleMapsLink  String?          @map("google_maps_link") @db.VarChar(255)
   kota            String?          @db.VarChar(100)
   mapUrl          String?          @db.VarChar(255)
   onlineUrl       String?          @db.VarChar(255)

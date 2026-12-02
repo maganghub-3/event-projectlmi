@@ -56,7 +56,7 @@ export async function POST(request) {
       sid: tokenId,
     });
 
-    return NextResponse.json({
+    const res = NextResponse.json({
       id: user.id,
       nama: user.nama,
       email: user.email,
@@ -64,6 +64,14 @@ export async function POST(request) {
       penyelenggaraId: user.penyelenggaraId,
       token,
     });
+    res.cookies.set("token", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 7 * 24 * 60 * 60, //7 hari
+      secure: process.env.NODE_ENV === "production",
+    });
+    return res;
   } catch (err) {
     console.error("[api/login] gagal memproses login", {
       name: err?.name,
