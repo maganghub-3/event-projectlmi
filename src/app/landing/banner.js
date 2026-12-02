@@ -5,47 +5,51 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import Icon from "./Icon";
 
 // ============================================================================
-// DATA BANNER GAMBAR (CUSTOM BANNER UNTUK KEBUTUHAN WEBSITE ANDA)
+// DATA BANNER GAMBAR FULL-HERO (UKURAN IDEAL DESAIN: 1920 x 720 px / RASIO ~8:3)
 // ============================================================================
-// Cukup ganti URL gambar di bawah dengan gambar banner promo/event buatan Anda
-// (Bisa dari file lokal di folder /public, URL Canva, Figma, CDN, dll).
+// Ganti URL gambar di bawah dengan desain kampanye / foto dokumentasi LMI Event
+// (Bisa dari folder /public/images/banner/..., CDN, dll).
 // ============================================================================
 export const DEFAULT_BANNERS = [
   {
     id: 1,
-    image: "https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1600&q=85",
-    alt: "Banner Promo 1",
-    link: "#",
+    image:
+      "/images/banner/pos1.jpg",
+    alt: "Jakarta Indie Music Vibes 2026",
+    link: "/event/jakarta-indie-music-vibes-2026",
   },
   {
     id: 2,
-    image: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1600&q=85",
-    alt: "Banner Promo 2",
+    image:
+      "/images/banner/che1.jpg",
+    alt: "Banner Utama LMI Event 2",
     link: "#",
   },
   {
     id: 3,
-    image: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1600&q=85",
-    alt: "Banner Promo 3",
+    image:
+      "/images/banner/pos3.jpg",
+    alt: "Banner Utama LMI Event 3",
     link: "#",
   },
   {
     id: 4,
-    image: "/images/banner/hogwarts.jpg",
-    alt: "Banner Promo 4",
+    image: "/images/banner/pos4.jpg",
+    alt: "Banner Utama LMI Event 4",
     link: "#",
   },
   {
     id: 5,
-    image: "https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=1600&q=85",
-    alt: "Banner Promo 5",
+    image:
+      "/images/banner/pos5.jpg",
+    alt: "Banner Utama LMI Event 5",
     link: "#",
   },
 ];
 
 export default function HeroBanner({
   banners = DEFAULT_BANNERS,
-  autoPlayInterval = 4000,
+  autoPlayInterval = 4500,
   onSlideClick,
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
@@ -55,6 +59,7 @@ export default function HeroBanner({
 
   const dragStartXRef = useRef(0);
   const isMouseDownRef = useRef(false);
+  const didSwipeRef = useRef(false);
 
   const total = banners.length;
 
@@ -66,34 +71,35 @@ export default function HeroBanner({
     setActiveIndex((prev) => (prev - 1 + total) % total);
   }, [total]);
 
-  // Auto-scroll bergantian
+  // Auto-slide bergantian penuh seukuran Hero
   useEffect(() => {
-    if (isPaused || isDragging) return;
+    if (isPaused || isDragging || total <= 1) return;
     const interval = setInterval(() => {
       nextSlide();
     }, autoPlayInterval);
     return () => clearInterval(interval);
-  }, [isPaused, isDragging, nextSlide, autoPlayInterval]);
+  }, [isPaused, isDragging, nextSlide, autoPlayInterval, total]);
 
-  // Touch Swipe Handlers (HP / Mobile)
+  // Touch Swipe Handlers (Mobile)
   const handleTouchStart = (e) => {
     dragStartXRef.current = e.touches[0].clientX;
+    didSwipeRef.current = false;
     setIsDragging(true);
     setDragOffset(0);
   };
 
   const handleTouchMove = (e) => {
     if (!isDragging) return;
-    const currentX = e.touches[0].clientX;
-    const diff = currentX - dragStartXRef.current;
-    setDragOffset(Math.max(-140, Math.min(140, diff)));
+    const diff = e.touches[0].clientX - dragStartXRef.current;
+    if (Math.abs(diff) > 8) didSwipeRef.current = true;
+    setDragOffset(diff);
   };
 
   const handleTouchEnd = () => {
     if (!isDragging) return;
-    if (dragOffset < -45) {
+    if (dragOffset < -50) {
       nextSlide();
-    } else if (dragOffset > 45) {
+    } else if (dragOffset > 50) {
       prevSlide();
     }
     setIsDragging(false);
@@ -104,6 +110,7 @@ export default function HeroBanner({
   const handleMouseDown = (e) => {
     dragStartXRef.current = e.clientX;
     isMouseDownRef.current = true;
+    didSwipeRef.current = false;
     setIsDragging(true);
     setDragOffset(0);
   };
@@ -111,15 +118,16 @@ export default function HeroBanner({
   const handleMouseMove = (e) => {
     if (!isMouseDownRef.current) return;
     const diff = e.clientX - dragStartXRef.current;
-    setDragOffset(Math.max(-140, Math.min(140, diff)));
+    if (Math.abs(diff) > 8) didSwipeRef.current = true;
+    setDragOffset(diff);
   };
 
   const handleMouseUp = () => {
     if (!isMouseDownRef.current) return;
     isMouseDownRef.current = false;
-    if (dragOffset < -45) {
+    if (dragOffset < -60) {
       nextSlide();
-    } else if (dragOffset > 45) {
+    } else if (dragOffset > 60) {
       prevSlide();
     }
     setIsDragging(false);
@@ -128,7 +136,7 @@ export default function HeroBanner({
 
   return (
     <div
-      className="relative w-full max-w-7xl mx-auto px-2 sm:px-4 select-none my-4 sm:my-6"
+      className="group relative w-full overflow-hidden bg-slate-900 select-none"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => {
         setIsPaused(false);
@@ -141,154 +149,114 @@ export default function HeroBanner({
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
     >
-      {/* 3D COVERFLOW STACK BANNER (GAYA ARTATIX - GAMBAR TOK) */}
-      <div 
-        className="relative w-full h-[180px] xs:h-[220px] sm:h-[280px] md:h-[340px] lg:h-[370px] flex items-center justify-center overflow-hidden py-2 sm:py-4"
-        style={{ perspective: "1200px" }}
+      {/* FULL-HERO SLIDING TRACK */}
+      <div
+        className="flex h-70 xs:h-[320px] sm:h-105 md:h-127.5 lg:h-147.5 xl:h-175 w-full will-change-transform"
+        style={{
+          transform: `translate3d(calc(${-activeIndex * 100}% + ${isDragging ? dragOffset : 0}px), 0, 0)`,
+          transition: isDragging
+            ? "none"
+            : "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
       >
         {banners.map((item, idx) => {
-          let offset = (idx - activeIndex) % total;
-          if (offset < -Math.floor(total / 2)) offset += total;
-          if (offset > Math.floor(total / 2)) offset -= total;
-
-          let transformStyle = "";
-          let zIndex = 1;
-          let opacity = 0;
-          let pointerEvents = "none";
-          let filter = "brightness(0.6)";
-          let isClickable = false;
-
-          if (offset === 0) {
-            // BANNER UTAMA (TENGAH / AKTIF)
-            const dragShift = isDragging ? dragOffset : 0;
-            const rotateDeg = isDragging ? dragOffset * 0.03 : 0;
-            transformStyle = `translate3d(${dragShift}px, 0, 0) scale(1) rotateY(${rotateDeg}deg)`;
-            zIndex = 30;
-            opacity = 1;
-            filter = "brightness(1)";
-            pointerEvents = "auto";
-          } else if (offset === 1) {
-            // BANNER KANAN TINGKAT 1
-            transformStyle = `translate3d(48%, 0, -90px) scale(0.85) rotateY(-8deg)`;
-            zIndex = 20;
-            opacity = 0.8;
-            filter = "brightness(0.85)";
-            isClickable = true;
-            pointerEvents = "auto";
-          } else if (offset === 2) {
-            // BANNER KANAN TINGKAT 2
-            transformStyle = `translate3d(74%, 0, -180px) scale(0.72) rotateY(-14deg)`;
-            zIndex = 10;
-            opacity = 0.45;
-            filter = "brightness(0.7)";
-            isClickable = true;
-            pointerEvents = "auto";
-          } else if (offset === -1) {
-            // BANNER KIRI TINGKAT 1
-            transformStyle = `translate3d(-48%, 0, -90px) scale(0.85) rotateY(8deg)`;
-            zIndex = 20;
-            opacity = 0.8;
-            filter = "brightness(0.85)";
-            isClickable = true;
-            pointerEvents = "auto";
-          } else if (offset === -2) {
-            // BANNER KIRI TINGKAT 2
-            transformStyle = `translate3d(-74%, 0, -180px) scale(0.72) rotateY(14deg)`;
-            zIndex = 10;
-            opacity = 0.45;
-            filter = "brightness(0.7)";
-            isClickable = true;
-            pointerEvents = "auto";
-          } else {
-            // SEMBUNYIKAN DI BELAKANG
-            transformStyle = `translate3d(0, 0, -300px) scale(0.5)`;
-            zIndex = 0;
-            opacity = 0;
-          }
-
+          const isActive = idx === activeIndex;
           return (
             <div
               key={item.id}
               onClick={() => {
-                if (isClickable) {
-                  setActiveIndex(idx);
-                } else if (offset === 0) {
-                  if (onSlideClick) {
-                    onSlideClick(item, idx);
-                  } else if (item.link && item.link !== "#") {
-                    window.location.href = item.link;
-                  }
+                if (didSwipeRef.current) return;
+                if (onSlideClick) {
+                  onSlideClick(item, idx);
+                } else if (item.link && item.link !== "#") {
+                  window.location.href = item.link;
                 }
               }}
-              style={{
-                transform: transformStyle,
-                zIndex,
-                opacity,
-                pointerEvents,
-                filter,
-                transition: isDragging && offset === 0 
-                  ? "none" 
-                  : "transform 650ms cubic-bezier(0.25, 1, 0.5, 1), opacity 500ms ease, filter 500ms ease",
-              }}
-              className={`absolute w-[86%] sm:w-[78%] md:w-[72%] lg:w-[68%] max-w-[860px] h-[160px] xs:h-[190px] sm:h-[240px] md:h-[300px] lg:h-[330px] rounded-2xl sm:rounded-[28px] overflow-hidden border-2 sm:border-4 border-white shadow-2xl shadow-slate-900/25 will-change-transform bg-slate-200 ${
-                isClickable ? "cursor-pointer hover:filter-none" : "cursor-grab active:cursor-grabbing"
+              className={`relative h-full w-full shrink-0 overflow-hidden ${
+                isDragging ? "cursor-grabbing" : "cursor-pointer"
               }`}
             >
-              {/* GAMBAR TOK (PURE BANNER IMAGE TANPA OVERLAY TEKS) */}
               <img
                 src={item.image}
                 alt={item.alt || `Banner ${idx + 1}`}
-                className="w-full h-full object-cover pointer-events-none select-none"
                 draggable={false}
+                className={`h-full w-full object-cover select-none pointer-events-none transition-transform duration-4500 ease-out ${
+                  isActive ? "scale-105" : "scale-100"
+                }`}
+              />
+              {/* Gradasi halus hanya di tepi bawah agar indikator & search bar kontras rapi */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-28 sm:h-36 bg-linear-to-t from-slate-950/55 via-slate-950/15 to-transparent"
               />
             </div>
           );
         })}
-
-        {/* FLOATING NAVIGATION ARROWS */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            prevSlide();
-          }}
-          className="absolute left-1 sm:left-4 md:left-8 top-1/2 -translate-y-1/2 z-40 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-brand-700 shadow-xl border border-slate-200/80 flex items-center justify-center transition-all hover:scale-110 active:scale-95 backdrop-blur-md"
-          aria-label="Banner sebelumnya"
-        >
-          <Icon name="arrowLeft" className="w-5 h-5 sm:w-6 sm:h-6" />
-        </button>
-
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            nextSlide();
-          }}
-          className="absolute right-1 sm:right-4 md:right-8 top-1/2 -translate-y-1/2 z-40 w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-white/90 hover:bg-white text-slate-800 hover:text-brand-700 shadow-xl border border-slate-200/80 flex items-center justify-center transition-all hover:scale-110 active:scale-95 backdrop-blur-md"
-          aria-label="Banner berikutnya"
-        >
-          <Icon name="arrowRight" className="w-5 h-5 sm:w-6 sm:h-6" />
-        </button>
       </div>
 
-      {/* BOTTOM PAGINATION INDICATORS (PERSIS ARTATIX: BULAT-BULAT DENGAN KAPSUL AKTIF) */}
-      <div className="flex items-center justify-center gap-3 mt-3">
-        <div className="flex items-center gap-1.5 bg-white/90 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-slate-200/80 shadow-sm">
-          {banners.map((_, dotIdx) => (
-            <button
-              key={dotIdx}
-              type="button"
-              onClick={() => setActiveIndex(dotIdx)}
-              className={`h-2 transition-all duration-300 rounded-full ${
-                dotIdx === activeIndex
-                  ? "w-8 bg-brand-600 shadow-sm"
-                  : "w-2 bg-slate-300 hover:bg-slate-400"
-              }`}
-              aria-label={`Pindah ke banner ke-${dotIdx + 1}`}
-            />
-          ))}
-        </div>
-      </div>
+      {/* TOMBOL NAVIGASI KIRI & KANAN */}
+      {total > 1 && (
+        <>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              prevSlide();
+            }}
+            aria-label="Banner sebelumnya"
+            className="absolute left-3 sm:left-6 md:left-8 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-white/25 bg-slate-950/35 text-white shadow-lg backdrop-blur-md transition-all hover:scale-110 hover:bg-white hover:text-slate-900 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <Icon name="arrowLeft" className="h-5 w-5 sm:h-6 sm:w-6" />
+          </button>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              nextSlide();
+            }}
+            aria-label="Banner berikutnya"
+            className="absolute right-3 sm:right-6 md:right-8 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-white/25 bg-slate-950/35 text-white shadow-lg backdrop-blur-md transition-all hover:scale-110 hover:bg-white hover:text-slate-900 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
+          >
+            <Icon name="arrowRight" className="h-5 w-5 sm:h-6 sm:w-6" />
+          </button>
+
+          {/* INDIKATOR PROGRES SLIDE (DI ATAS FLOATING SEARCH BAR) */}
+          <div className="absolute inset-x-0 bottom-12 sm:bottom-16 z-20 flex items-center justify-center px-4">
+            <div className="flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/40 px-3.5 py-1.5 backdrop-blur-md">
+              {banners.map((_, dotIdx) => {
+                const active = dotIdx === activeIndex;
+                return (
+                  <button
+                    key={dotIdx}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActiveIndex(dotIdx);
+                    }}
+                    aria-label={`Pindah ke banner ke-${dotIdx + 1}`}
+                    className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 ${
+                      active
+                        ? "w-9 bg-white/35"
+                        : "w-2 bg-white/45 hover:bg-white/80"
+                    }`}
+                  >
+                    {active && !isPaused && !isDragging && (
+                      <span
+                        key={`progress-${activeIndex}`}
+                        className="block h-full w-full rounded-full bg-white animate-slide-progress"
+                      />
+                    )}
+                    {active && (isPaused || isDragging) && (
+                      <span className="block h-full w-full rounded-full bg-white" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }

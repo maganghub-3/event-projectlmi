@@ -33,6 +33,43 @@ enum StatusPenyelenggara {
   @@map("status_penyelenggara")
 }
 
+// Lencana verifikasi EO dikendalikan sistem (tidak bisa diubah EO).
+enum StatusVerifikasiPenyelenggara {
+  BELUM
+  MENUNGGU
+  TERVERIFIKASI
+  DITANGGUHKAN
+
+  @@map("status_verifikasi_penyelenggara")
+}
+
+// Jenis penyelenggara; menentukan daftar dokumen wajib dari konfigurasi.
+enum JenisPenyelenggara {
+  PERORANGAN
+  KOMUNITAS
+  PERUSAHAAN
+
+  @@map("jenis_penyelenggara")
+}
+
+enum StatusDokumenPenyelenggara {
+  BELUM_DIUNGGAH
+  MENUNGGU_VERIFIKASI
+  TERVERIFIKASI
+  DITOLAK
+  KEDALUWARSA
+
+  @@map("status_dokumen_penyelenggara")
+}
+
+enum StatusRekeningPenyelenggara {
+  BELUM_DIVERIFIKASI
+  TERVERIFIKASI
+  MENUNGGU_VERIFIKASI
+
+  @@map("status_rekening_penyelenggara")
+}
+
 enum VisibilitasEvent {
   PUBLIK
   PRIVAT
@@ -43,8 +80,29 @@ enum VisibilitasEvent {
 enum StatusEvent {
   DRAFT
   PUBLISH
+  PENDING_REVIEW
+  PUBLISHED
+  ENDED
+  CANCELLED
 
   @@map("status_event")
+}
+
+enum FormatAcara {
+  OFFLINE
+  ONLINE
+  HYBRID
+
+  @@map("format_acara")
+}
+
+enum KebijakanRefund {
+  TANPA_REFUND
+  REFUND_SEBELUM_HARI_H
+  REFUND_PENGAJUAN
+  REFUND_FULL
+
+  @@map("kebijakan_refund")
 }
 
 enum JenisPotongan {
@@ -75,6 +133,15 @@ enum StatusPesanan {
   DIBATALKAN
 
   @@map("status_pesanan")
+}
+
+enum StatusPengajuanRefund {
+  DIAJUKAN
+  DIPROSES
+  DISETUJUI
+  DITOLAK
+
+  @@map("status_pengajuan_refund")
 }
 
 enum MetodePembayaran {
@@ -150,6 +217,8 @@ model Pengguna {
   kota            String?        @db.VarChar(100)
   tanggalLahir    DateTime?      @map("tanggal_lahir") @db.Date
   noIdentitas     String?        @map("no_identitas") @db.VarChar(50)
+  preferensiEmail Boolean        @default(true) @map("preferensi_email")
+  versiSesi       Int            @default(0) @map("versi_sesi")
   dibuatPada      DateTime       @default(now()) @map("dibuat_pada")
 
   penyelenggara Penyelenggara? @relation(fields: [penyelenggaraId], references: [id], onDelete: Restrict)
@@ -160,10 +229,29 @@ model Pengguna {
   resetKataSandi ResetKataSandi[]
   logAudit       LogAudit[]
   berita         Berita[]
+  sesi           SesiPengguna[]
+  pengajuanRefund PengajuanRefund[]
 
   @@index([penyelenggaraId])
   @@index([peran])
   @@map("pengguna")
+}
+
+model SesiPengguna {
+  id               Int       @id @default(autoincrement())
+  penggunaId       Int       @map("pengguna_id")
+  tokenId          String    @unique @map("token_id") @db.VarChar(64)
+  namaPerangkat    String    @map("nama_perangkat") @db.VarChar(200)
+  userAgent        String?   @map("user_agent") @db.VarChar(500)
+  dibuatPada       DateTime  @default(now()) @map("dibuat_pada")
+  terakhirAktifPada DateTime @default(now()) @map("terakhir_aktif_pada")
+  kedaluwarsaPada  DateTime  @map("kedaluwarsa_pada")
+  dicabutPada      DateTime? @map("dicabut_pada")
+
+  pengguna Pengguna @relation(fields: [penggunaId], references: [id], onDelete: Cascade)
+
+  @@index([penggunaId, dicabutPada])
+  @@map("sesi_pengguna")
 }
 
 model ResetKataSandi {
@@ -204,19 +292,89 @@ model LogAudit {
 model Penyelenggara {
   id             Int                 @id @default(autoincrement())
   nama           String              @db.VarChar(150)
+  // Slug publik unik; dibuat otomatis dari nama, bisa diubah; kata cadangan ditolak.
+  slug           String?             @unique @db.VarChar(40)
   logo           String?             @db.VarChar(255)
+  banner         String?             @db.VarChar(255)
   deskripsi      String?             @db.Text
+  // Kota/domisili wajib di profil.
+  kota           String?             @db.VarChar(100)
+  // Kategori acara yang biasa dibuat.
+  kategori       String[]            @default([])
+  jenis          JenisPenyelenggara  @default(KOMUNITAS)
+  // Kontak publik terpisah dari email akun PIC; minimal salah satu.
+  emailPublik    String?             @map("email_publik") @db.VarChar(191)
+  whatsapp       String?             @db.VarChar(30)
+  // Kontak pribadi PIC (akun) — TIDAK PERNAH tampil ke publik.
   emailKontak    String?             @map("email_kontak") @db.VarChar(191)
   teleponKontak  String?             @map("telepon_kontak") @db.VarChar(30)
   status         StatusPenyelenggara @default(AKTIF)
+  statusVerifikasi StatusVerifikasiPenyelenggara @default(BELUM) @map("status_verifikasi")
+  // Perubahan nama EO terverifikasi jadi pengajuan; nama lama tetap sampai disetujui.
+  namaPengajuan             String?  @map("nama_pengajuan") @db.VarChar(150)
+  namaPengajuanDiajukanPada DateTime? @map("nama_pengajuan_diajukan_pada")
   dibuatPada     DateTime            @default(now()) @map("dibuat_pada")
   diperbaruiPada DateTime            @updatedAt @map("diperbarui_pada")
 
-  pengguna      Pengguna?
-  event         Event[]
-  penarikanDana PenarikanDana[]
+  pengguna         Pengguna?
+  event            Event[]
+  penarikanDana    PenarikanDana[]
+  dokumen          DokumenPenyelenggara[]
+  rekening         RekeningPenyelenggara?
+  riwayatRekening  RiwayatRekening[]
 
   @@map("penyelenggara")
+}
+
+// Dokumen verifikasi. `pathPrivat` hanya untuk backend; tidak pernah diekspos publik.
+model DokumenPenyelenggara {
+  id             Int                         @id @default(autoincrement())
+  penyelenggaraId Int                        @map("penyelenggara_id")
+  jenis          String                      @db.VarChar(64)
+  label          String                      @db.VarChar(150)
+  status         StatusDokumenPenyelenggara  @default(BELUM_DIUNGGAH)
+  alasan         String?                     @db.Text
+  pathPrivat     String?                     @map("path_privat") @db.VarChar(255)
+  diunggahPada   DateTime?                   @map("diunggah_pada")
+  diunggahOleh   String?                     @map("diunggah_oleh") @db.VarChar(150)
+
+  penyelenggara Penyelenggara @relation(fields: [penyelenggaraId], references: [id], onDelete: Cascade)
+
+  @@index([penyelenggaraId])
+  @@map("dokumen_penyelenggara")
+}
+
+// Rekening pencairan. Nomor rekening penuh tidak pernah ditampilkan publik/di riwayat.
+model RekeningPenyelenggara {
+  id              Int                          @id @default(autoincrement())
+  penyelenggaraId Int                          @unique @map("penyelenggara_id")
+  namaBank        String                       @map("nama_bank") @db.VarChar(100)
+  // TODO(backend): simpan terenkripsi; hanya 4 digit terakhir boleh ditampilkan.
+  nomorRekening   String                       @map("nomor_rekening") @db.VarChar(50)
+  namaPemilik     String                       @map("nama_pemilik") @db.VarChar(150)
+  status          StatusRekeningPenyelenggara  @default(BELUM_DIVERIFIKASI)
+  penarikanTerkunci Boolean                    @default(true) @map("penarikan_terkunci")
+  diperbaruiPada  DateTime                     @updatedAt @map("diperbarui_pada")
+
+  penyelenggara Penyelenggara @relation(fields: [penyelenggaraId], references: [id], onDelete: Cascade)
+
+  @@map("rekening_penyelenggara")
+}
+
+// Riwayat perubahan rekening (siapa & kapan, tanpa nomor lengkap).
+model RiwayatRekening {
+  id                     Int       @id @default(autoincrement())
+  penyelenggaraId        Int       @map("penyelenggara_id")
+  aktor                  String    @db.VarChar(150)
+  namaBank               String?   @map("nama_bank") @db.VarChar(100)
+  nomorRekeningTerakhir4 String?   @map("nomor_rekening_terakhir4") @db.VarChar(4)
+  catatan                String?   @db.Text
+  dibuatPada             DateTime  @default(now()) @map("dibuat_pada")
+
+  penyelenggara Penyelenggara @relation(fields: [penyelenggaraId], references: [id], onDelete: Cascade)
+
+  @@index([penyelenggaraId])
+  @@map("riwayat_rekening")
 }
 
 model PenarikanDana {
@@ -241,17 +399,32 @@ model PenarikanDana {
 
 model Event {
   id              Int              @id @default(autoincrement())
+  // organizerId = penyelenggaraId (field lama dipertahankan untuk kompatibilitas API)
   penyelenggaraId Int              @map("penyelenggara_id")
+  // title = nama, description = deskripsi, terms = syaratKetentuan,
+  // startAt = mulaiPada, endAt = selesaiPada, venueName = lokasi, city = kota
   nama            String           @db.VarChar(200)
+  slug            String?          @unique @db.VarChar(220)
+  categoryId      String?          @db.VarChar(64)
+  subCategoryId   String?          @db.VarChar(64)
+  format          FormatAcara      @default(OFFLINE)
   poster          String?          @db.VarChar(255)
+  posterUrl       String?          @db.VarChar(255)
   lokasi          String?          @db.VarChar(200)
+  address         String?          @db.VarChar(255)
   kota            String?          @db.VarChar(100)
+  mapUrl          String?          @db.VarChar(255)
+  onlineUrl       String?          @db.VarChar(255)
+  capacity        Int?
+  refundPolicy    KebijakanRefund?
   deskripsi       String?          @db.Text
   syaratKetentuan String?          @map("syarat_ketentuan") @db.Text
   mulaiPada       DateTime         @map("mulai_pada")
   selesaiPada     DateTime?        @map("selesai_pada")
+  timezone        String           @default("Asia/Jakarta") @db.VarChar(64)
   visibilitas     VisibilitasEvent @default(PUBLIK)
   status          StatusEvent      @default(DRAFT)
+  publishedAt     DateTime?        @map("diterbitkan_pada")
   dibuatPada      DateTime         @default(now()) @map("dibuat_pada")
   diperbaruiPada  DateTime         @updatedAt @map("diperbarui_pada")
 
@@ -272,10 +445,18 @@ model Event {
 
 model KategoriTiket {
   id               Int       @id @default(autoincrement())
+  // name = nama, price = harga (bilangan bulat rupiah), quota = kuota,
+  // saleStart = penjualanMulai, saleEnd = penjualanSelesai
   eventId          Int       @map("event_id")
   nama             String    @db.VarChar(150)
+  description      String?   @db.Text
   harga            Decimal   @db.Decimal(14, 2)
   kuota            Int
+  sold             Int       @default(0)
+  admits           Int       @default(1)
+  stageGroup       String?   @map("stage_group") @db.VarChar(64)
+  maxPerOrder      Int       @default(4) @map("max_per_order")
+  sortOrder        Int       @default(0) @map("sort_order")
   jadwalPada       DateTime? @map("jadwal_pada")
   penjualanMulai   DateTime? @map("penjualan_mulai")
   penjualanSelesai DateTime? @map("penjualan_selesai")
@@ -350,6 +531,7 @@ model Pesanan {
   kodePromo  KodePromo?    @relation(fields: [kodePromoId], references: [id], onDelete: SetNull)
   item       ItemPesanan[]
   pembayaran Pembayaran[]
+  pengajuanRefund PengajuanRefund[]
 
   @@index([eventId])
   @@index([penggunaId])
@@ -357,6 +539,23 @@ model Pesanan {
   @@index([dijualOleh])
   @@index([status, dibuatPada])
   @@map("pesanan")
+}
+
+model PengajuanRefund {
+  id          Int                   @id @default(autoincrement())
+  pesananId   Int                   @map("pesanan_id")
+  penggunaId  Int                   @map("pengguna_id")
+  alasan      String                @db.Text
+  status      StatusPengajuanRefund @default(DIAJUKAN)
+  diajukanPada DateTime             @default(now()) @map("diajukan_pada")
+  diperbaruiPada DateTime           @updatedAt @map("diperbarui_pada")
+
+  pesanan  Pesanan  @relation(fields: [pesananId], references: [id], onDelete: Restrict)
+  pengguna Pengguna @relation(fields: [penggunaId], references: [id], onDelete: Restrict)
+
+  @@index([pesananId, diajukanPada])
+  @@index([penggunaId, status])
+  @@map("pengajuan_refund")
 }
 
 model ItemPesanan {

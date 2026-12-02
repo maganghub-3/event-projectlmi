@@ -181,6 +181,102 @@ body {
   animation: badgePop 3s ease-in-out infinite;
 }
 
+@keyframes kenBurnsSlow {
+  0% {
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: scale(1.08) translate3d(-1.2%, -1%, 0);
+  }
+}
+
+@keyframes fadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes slideProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes orbitSlow {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbitReverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes logoSheen {
+  0%, 65% {
+    transform: translateX(-140%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(240%) skewX(-18deg);
+  }
+}
+
+.animate-ken-burns {
+  animation: kenBurnsSlow 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-slide-progress {
+  transform-origin: left center;
+  animation: slideProgress 4.5s linear forwards;
+}
+
+.animate-orbit-slow {
+  animation: orbitSlow 26s linear infinite;
+}
+
+.animate-orbit-reverse {
+  animation: orbitReverse 34s linear infinite;
+}
+
+.animate-logo-sheen {
+  animation: logoSheen 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ken-burns,
+  .animate-fade-up,
+  .animate-slide-progress,
+  .animate-orbit-slow,
+  .animate-orbit-reverse,
+  .animate-logo-sheen,
+  .animate-float,
+  .animate-float-alt,
+  .animate-pulse-glow {
+    animation: none !important;
+  }
+}
+
 /* Scroll Reveal Animations (Slide in from sides / bottom) */
 [data-reveal] {
   opacity: 0;

@@ -1,25 +1,27 @@
 "use client";
 
+import { toast as sonnerToast } from "sonner";
+
 /**
  * ============================================================================
- * SWEETALERT2 — SATU PINTU UNTUK SEMUA NOTIFIKASI & KONFIRMASI
+ * NOTIFIKASI & KONFIRMASI TERPUSAT (SONNER + SWEETALERT2)
  * ============================================================================
  * Semua kebutuhan notifikasi/konfirmasi di aplikasi cukup import dari file ini:
  *
  *   import notify from "@/lib/sweetalert";
  *
- *   notify.toast("Pesan biasa"); // popup besar, auto-tutup 3 detik, ada tombol Oke & X
+ *   // Toast kecil non-blocking (Sonner):
+ *   notify.toast("Login berhasil!");
  *   notify.success("Berhasil disimpan");
  *   notify.error("Gagal memproses");
  *   notify.warning("Stok tiket hampir habis");
  *   notify.info("Info singkat");
  *
+ *   // Dialog konfirmasi & alert modal (SweetAlert2):
  *   const ok = await notify.confirm({ title: "Hapus data?" });
- *   await notify.alert({ title: "Berhasil!", icon: "success" });
+ *   await notify.alert({ title: "Informasi", icon: "info" });
  *   await notify.loading("Memproses...");
  *   await notify.close();
- *
- * SweetAlert2 di-load dinamis (hanya di browser) supaya aman untuk SSR.
  * ============================================================================
  */
 
@@ -37,42 +39,30 @@ function getSwal() {
 }
 
 /* -------------------------------------------------------------------------- */
-/* Notifikasi (toast, non-blocking)                                            */
+/* Notifikasi toast kecil non-blocking (Sonner)                               */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Notifikasi berupa popup besar (bukan toast kecil).
- * Tutup otomatis setelah 3 detik, tapi bisa juga diklik "Oke" atau tombol X.
+ * Menampilkan toast kecil di pojok layar menggunakan Sonner.
  *
  * @param {string} message
- * @param {{ icon?: "success"|"error"|"warning"|"info"|"question", timer?: number }} [options]
+ * @param {{ icon?: "success"|"error"|"warning"|"info", timer?: number, description?: string }} [options]
  */
-export async function toast(message, options = {}) {
-  const { icon, timer = 3000 } = options;
-  const Swal = await getSwal();
+export function toast(message, options = {}) {
+  const { icon, timer = 3500, description } = options;
+  const sonnerOpts = {
+    duration: timer,
+    ...(description ? { description } : {}),
+  };
 
-  return Swal.fire({
-    icon,
-    title: message,
-    width: "min(560px, 94vw)",
-    padding: "2rem 2.25rem 1.75rem",
-    timer,
-    timerProgressBar: true,
-    showCloseButton: true,
-    closeButtonAriaLabel: "Tutup notifikasi",
-    showConfirmButton: true,
-    confirmButtonText: "Oke",
-    confirmButtonColor: BRAND,
-    customClass: {
-      popup: "lmi-toast-big",
-      title: "lmi-toast-big-title",
-      confirmButton: "lmi-toast-big-btn",
-    },
-    didOpen: (element) => {
-      element.addEventListener("mouseenter", Swal.stopTimer);
-      element.addEventListener("mouseleave", Swal.resumeTimer);
-    },
-  });
+  let id;
+  if (icon === "success") id = sonnerToast.success(message, sonnerOpts);
+  else if (icon === "error") id = sonnerToast.error(message, sonnerOpts);
+  else if (icon === "warning") id = sonnerToast.warning(message, sonnerOpts);
+  else if (icon === "info") id = sonnerToast.info(message, sonnerOpts);
+  else id = sonnerToast.success(message, sonnerOpts);
+
+  return Promise.resolve(id);
 }
 
 export function success(message, options = {}) {

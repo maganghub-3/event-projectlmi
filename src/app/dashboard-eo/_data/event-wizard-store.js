@@ -1,0 +1,499 @@
+// Store tiruan untuk wizard acara baru. Berperan sebagai "server layer":
+// semua perubahan/publikasi melewati fungsi di sini, bukan hanya Zod di klien.
+// Data disimpan di localStorage agar draft bisa dilanjutkan setelah tab ditutup.
+
+import {
+  CATEGORIES,
+  formatDateTimeId,
+  makeEventSlug,
+  publishSchema,
+  schemaForStep,
+} from "@/lib/schemas/event-wizard";
+import {
+  isShortMapLink,
+  parseMapCoordinates,
+  publishPublicEvent,
+} from "@/lib/public-event-store";
+
+const STORAGE_KEY = "lmi_event_wizard_v1";
+const listeners = new Set();
+const snapshotCache = new Map();
+
+export function subscribeEvents(listener) {
+  listeners.add(listener);
+  if (typeof window === "undefined") return () => listeners.delete(listener);
+  const onStorage = (event) => {
+    if (event.key === STORAGE_KEY) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function emit() {
+  listeners.forEach((listener) => listener());
+}
+
+function readAll() {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeAll(events) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+    emit();
+  } catch {
+    // Kuota localStorage penuh — dipanggil balik oleh UI lewat nilai return.
+  }
+}
+
+function createId() {
+  return `evt-w-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function emptyDraft(penyelenggaraId, title = "") {
+  return {
+    id: createId(),
+    penyelenggaraId,
+    title,
+    slug: title ? makeEventSlug(title) : "",
+    categoryId: "",
+    subCategoryId: "",
+    format: "OFFLINE",
+    posterData: "",
+    posterUrl: "",
+    description: "",
+    terms: "",
+    tags: [],
+    ageLimit: "",
+    startAt: "",
+    endAt: "",
+    timezone: "Asia/Jakarta",
+    venueName: "",
+    address: "",
+    city: "",
+    mapUrl: "",
+    latitude: "",
+    longitude: "",
+    onlineUrl: "",
+    capacity: 100,
+    tickets: [
+      {
+        id: `tt-${createId()}`,
+        name: "Reguler",
+        description: "",
+        price: 100000,
+        quota: 100,
+        sold: 0,
+        paused: false,
+        admits: 1,
+        stageGroup: "",
+        saleStart: "",
+        saleEnd: "",
+        maxPerOrder: 4,
+        sortOrder: 0,
+      },
+    ],
+    feePayer: "PEMBELI",
+    refundPolicy: "",
+    buyerFields: { nama: true, email: true, phone: true, tambahan: "" },
+    contactName: "",
+    contactEmail: "",
+    faq: [],
+    agreedToTerms: false,
+    status: "DRAFT",
+    publishedAt: "",
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    updatedBy: "",
+    changeHistory: [],
+  };
+}
+
+export function createEventDraft(penyelenggaraId, title = "") {
+  const draft = emptyDraft(penyelenggaraId, title);
+  writeAll([draft, ...readAll()]);
+  return draft;
+}
+
+export function getEventDraft(id) {
+  return readAll().find((event) => event.id === id) ?? null;
+}
+
+// Snapshot stabil untuk useSyncExternalStore (tidak ada hydration mismatch).
+export function getEventDraftSnapshot(id) {
+  const raw =
+    typeof window === "undefined"
+      ? null
+      : window.localStorage.getItem(STORAGE_KEY);
+  const key = `${id}||${raw ?? "default"}`;
+  if (!snapshotCache.has(key)) {
+    snapshotCache.set(
+      key,
+      readAll().find((event) => event.id === id) ?? null
+    );
+  }
+  return snapshotCache.get(key);
+}
+
+export function getEventDraftServerSnapshot() {
+  return null;
+}
+
+export function listEvents(penyelenggaraId) {
+  if (!penyelenggaraId) return [];
+  return readAll().filter((event) => event.penyelenggaraId === penyelenggaraId);
+}
+
+// Snapshot stabil untuk daftar (useSyncExternalStore).
+export function listEventsSnapshot(penyelenggaraId) {
+  if (!penyelenggaraId) return [];
+  const raw =
+    typeof window === "undefined"
+      ? null
+      : window.localStorage.getItem(STORAGE_KEY);
+  const key = `${penyelenggaraId}||list||${raw ?? "default"}`;
+  if (!snapshotCache.has(key)) {
+    snapshotCache.set(
+      key,
+      readAll().filter((event) => event.penyelenggaraId === penyelenggaraId)
+    );
+  }
+  return snapshotCache.get(key);
+}
+
+export function patchEvent(id, patch) {
+  let updated = null;
+  let rejected = false;
+
+  const next = readAll().map((event) => {
+    if (event.id !== id) return event;
+
+    // Aturan "sudah terjual" diulang di layer penyimpanan, bukan hanya di UI.
+    if (Array.isArray(patch.tickets)) {
+      for (const before of event.tickets || []) {
+        const after = patch.tickets.find((ticket) => ticket.id === before.id);
+        if (Number(before.sold || 0) > 0) {
+          // Harga boleh diubah setelah ada penjualan asal sudah melewati dialog
+          // konfirmasi di UI. admits tetap terkunci.
+          if (!after || Number(after.admits || 1) !== Number(before.admits || 1)) {
+            rejected = true;
+            return event;
+          }
+        }
+      }
+      if (
+        patch.tickets.some(
+          (ticket) =>
+            Number(ticket.quota || 0) < Number(ticket.sold || 0) ||
+            Number(ticket.admits || 1) < 1 ||
+            Number(ticket.admits || 1) > 50
+        )
+      ) {
+        rejected = true;
+        return event;
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = patch.updatedBy || event.updatedBy || "Penyelenggara";
+    const history = Array.isArray(event.changeHistory) ? [...event.changeHistory] : [];
+
+    const scheduleChanged =
+      ("startAt" in patch && patch.startAt !== event.startAt) ||
+      ("endAt" in patch && patch.endAt !== event.endAt) ||
+      ("timezone" in patch && patch.timezone !== event.timezone);
+    if (scheduleChanged && (event.startAt || event.endAt)) {
+      history.unshift({ at: nowIso, label: "Jadwal acara diubah", by: actor });
+    }
+
+    const locationChanged =
+      ("venueName" in patch && patch.venueName !== event.venueName) ||
+      ("address" in patch && patch.address !== event.address) ||
+      ("city" in patch && patch.city !== event.city) ||
+      ("onlineUrl" in patch && patch.onlineUrl !== event.onlineUrl);
+    if (locationChanged && (event.venueName || event.city || event.onlineUrl)) {
+      history.unshift({ at: nowIso, label: "Lokasi / tautan acara diubah", by: actor });
+    }
+
+    updated = {
+      ...event,
+      ...patch,
+      id: event.id,
+      penyelenggaraId: event.penyelenggaraId,
+      updatedAt: nowIso,
+      changeHistory: history.slice(0, 10),
+    };
+    return updated;
+  });
+
+  if (rejected || !updated) return null;
+  writeAll(next);
+  return updated;
+}
+
+export function deleteEvent(id) {
+  writeAll(readAll().filter((event) => event.id !== id));
+}
+
+export function duplicateEventForWizard(id) {
+  const source = getEventDraft(id);
+  if (!source) return null;
+
+  const copy = {
+    ...source,
+    id: createId(),
+    title: `${source.title} (Salinan)`,
+    slug: makeEventSlug(`${source.title} salinan`, readAll().map((e) => e.slug)),
+    startAt: "",
+    endAt: "",
+    publishedAt: "",
+    status: "DRAFT",
+    agreedToTerms: false,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+    tickets: source.tickets.map((ticket, index) => ({
+      ...ticket,
+      id: `tt-${createId()}`,
+      sold: 0,
+      saleStart: "",
+      saleEnd: "",
+      sortOrder: index,
+    })),
+  };
+  writeAll([copy, ...readAll()]);
+  return copy;
+}
+
+// Validasi per langkah dipanggil sebelum lanjut; draft tetap boleh invalid.
+export function validateStep(event, step) {
+  const schema = schemaForStep(step);
+  if (!schema || !event) return [];
+  const result = schema.safeParse(event);
+  if (result.success) return [];
+  return result.error.issues.map((issue) => ({
+    field: issue.path.join(".") || "form",
+    message: issue.message,
+  }));
+}
+
+function publishBlockers(event, user, profile) {
+  const blockers = [];
+  if (!event) return ["Acara tidak ditemukan."];
+  if (event.penyelenggaraId !== user?.penyelenggaraId) {
+    blockers.push("Anda bukan pemilik acara ini.");
+  }
+  if (user?.organizer?.status !== "approved") {
+    blockers.push("Status akun EO belum disetujui.");
+  }
+  const bankVerified =
+    profile?.bankVerification === "Terverifikasi" ||
+    (!profile?.bankVerification &&
+      (profile?.documents || []).some((doc) => doc.status === "Terverifikasi"));
+  if (!bankVerified) blockers.push("Rekening pencairan belum terverifikasi.");
+  const limit = profile?.maxActiveEvents;
+  if (Number.isFinite(limit)) {
+    const active = listEvents(user?.penyelenggaraId).filter((item) =>
+      ["PUBLISHED", "PENDING_REVIEW"].includes(item.status)
+    ).length;
+    if (active >= limit) {
+      blockers.push(`Batas ${limit} acara aktif sudah tercapai.`);
+    }
+  }
+  return blockers;
+}
+
+export function canPublish(event, user, profile) {
+  return publishBlockers(event, user, profile);
+}
+
+// Validasi penuh "server": Zod + aturan bisnis + kepemilikan.
+export async function publishEvent(id, { user, profile }) {
+  const event = getEventDraft(id);
+  const blockers = publishBlockers(event, user, profile);
+  if (blockers.length) {
+    return { ok: false, blockers, errors: [], message: blockers.join(" ") };
+  }
+
+  const result = publishSchema.safeParse(event);
+  if (!result.success) {
+    const errors = result.error.issues.map((issue) => ({
+      field: issue.path.join(".") || "form",
+      message: issue.message,
+    }));
+    return {
+      ok: false,
+      blockers: [],
+      errors,
+      message: "Lengkapi kolom wajib publikasi terlebih dahulu.",
+    };
+  }
+
+  const status = profile?.moderationEnabled ? "PENDING_REVIEW" : "PUBLISHED";
+  const publishedAt = status === "PUBLISHED" ? new Date().toISOString() : "";
+  let updated = patchEvent(id, { status, publishedAt });
+
+  // Short link Google Maps harus di-resolve saat publish, bukan hanya saat
+  // kolom kehilangan fokus, supaya peta selalu memakai lokasi dari tautan.
+  if (updated?.mapUrl && isShortMapLink(updated.mapUrl)) {
+    try {
+      const response = await fetch(
+        `/api/maps/resolve?url=${encodeURIComponent(updated.mapUrl)}`
+      );
+      const data = await response.json();
+      if (response.ok && data.url) {
+        const coords = parseMapCoordinates(data.url);
+        updated =
+          patchEvent(id, {
+            mapUrl: data.url,
+            ...(coords
+              ? {
+                  latitude: String(coords.lat),
+                  longitude: String(coords.lng),
+                }
+              : {}),
+          }) || updated;
+      }
+    } catch {
+      // Gagal resolusi: fallback ke koordinat kota tetap berlaku.
+    }
+  }
+
+  if (status === "PUBLISHED" && updated) {
+    // Jembatan ke halaman publik. Nanti diganti fetch API saat backend ada.
+    publishPublicEvent(updated, profile);
+  }
+  return { ok: true, status, event: updated };
+}
+
+// Menyimpan perubahan pada acara yang sudah publish: draft dan store publik
+// ikut diperbarui tanpa mengubah status/publishedAt.
+export function syncPublishedEvent(id, profile) {
+  const event = getEventDraft(id);
+  if (!event || event.status !== "PUBLISHED") return null;
+  publishPublicEvent(event, profile);
+  return event;
+}
+
+const WORKSPACE_STATUS = {
+  DRAFT: "draft",
+  PENDING_REVIEW: "menunggu",
+  PUBLISHED: "aktif",
+  PAUSED: "jeda",
+  ENDED: "selesai",
+  CANCELLED: "batal",
+};
+
+// Draft wizard -> bentuk yang dipakai panel workspace EO.
+export function toWorkspaceEvent(record) {
+  if (!record) return null;
+  const tickets = record.tickets || [];
+  const sold = tickets.reduce((sum, ticket) => sum + Number(ticket.sold || 0), 0);
+  const quota = tickets.reduce((sum, ticket) => sum + Number(ticket.quota || 0), 0);
+  const prices = tickets.map((ticket) => Number(ticket.price || 0));
+
+  return {
+    id: record.id,
+    penyelenggaraId: record.penyelenggaraId,
+    title: record.title,
+    slug: record.slug,
+    category:
+      CATEGORIES.find((item) => item.id === record.categoryId)?.label || "Acara",
+    subCategory: record.subCategoryId || "",
+    format: record.format || "OFFLINE",
+    date: record.startAt ? formatDateTimeId(record.startAt, record.timezone) : "-",
+    startAt: record.startAt || "",
+    endAt: record.endAt || "",
+    timezone: record.timezone || "Asia/Jakarta",
+    city: record.city,
+    venue: record.venueName,
+    address: record.address,
+    mapUrl: record.mapUrl || "",
+    onlineUrl: record.onlineUrl || "",
+    capacity: record.capacity,
+    ageLimit: record.ageLimit || "",
+    tags: Array.isArray(record.tags) ? record.tags : [],
+    price: prices.length ? Math.min(...prices) : 0,
+    sold,
+    quota,
+    status: WORKSPACE_STATUS[record.status] || "draft",
+    balance: 0,
+    hasPoster: Boolean(record.posterData || record.posterUrl),
+    poster: record.posterData || record.posterUrl || "/images/lmi-logo.png",
+    description: record.description || "",
+    terms: String(record.terms || "")
+      .split(/\n+/)
+      .map((line) => line.trim())
+      .filter(Boolean),
+    refundPolicy: record.refundPolicy || "",
+    contactName: record.contactName || "",
+    contactEmail: record.contactEmail || "",
+    faq: Array.isArray(record.faq) ? record.faq : [],
+    publishedAt: record.publishedAt || "",
+    createdAt: record.createdAt || "",
+    updatedAt: record.updatedAt || "",
+    updatedBy: record.updatedBy || "",
+    changeHistory: Array.isArray(record.changeHistory) ? record.changeHistory : [],
+    saleStart: tickets[0]?.saleStart || "-",
+    saleEnd: tickets[0]?.saleEnd || "-",
+    dailySales: [],
+    ticketTypes: tickets.map((ticket) => ({
+      id: ticket.id,
+      name: ticket.name,
+      price: Number(ticket.price || 0),
+      quota: Number(ticket.quota || 0),
+      sold: Number(ticket.sold || 0),
+      paused: Boolean(ticket.paused),
+      saleStart: ticket.saleStart,
+      saleEnd: ticket.saleEnd,
+      admits: Number(ticket.admits || 1),
+    })),
+  };
+}
+
+// Response publik: tidak pernah menyertakan tautan acara online / data pembeli.
+export function toPublicEvent(event) {
+  if (!event) return null;
+  return {
+    id: event.id,
+    penyelenggaraId: event.penyelenggaraId,
+    title: event.title,
+    slug: event.slug,
+    categoryId: event.categoryId,
+    subCategoryId: event.subCategoryId,
+    format: event.format,
+    posterUrl: event.posterUrl || event.posterData || "",
+    description: event.description,
+    terms: event.terms,
+    startAt: event.startAt,
+    endAt: event.endAt,
+    timezone: event.timezone,
+    venueName: event.venueName,
+    address: event.address,
+    city: event.city,
+    mapUrl: event.mapUrl,
+    capacity: event.capacity,
+    tickets: (event.tickets || []).map((ticket) => ({
+      id: ticket.id,
+      name: ticket.name,
+      description: ticket.description,
+      price: ticket.price,
+      quota: ticket.quota,
+      sold: ticket.sold,
+      saleStart: ticket.saleStart,
+      saleEnd: ticket.saleEnd,
+    })),
+    status: event.status,
+    publishedAt: event.publishedAt,
+  };
+}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getIdentityRule } from "@/constants/identity";
 
 export const IDENTITY_OPTIONS = [
   { value: "ktp", label: "KTP" },
@@ -20,14 +21,16 @@ export const attendeeSchema = z
       .min(1, "Email wajib diisi")
       .email("Format email tidak valid"),
     identityType: z.enum(["ktp", "sim", "paspor", "kartu-pelajar"]),
-    identityNumber: z.string().trim().min(5, "Nomor identitas minimal 5 karakter"),
+    identityNumber: z.string().trim().min(1, "Nomor identitas wajib diisi"),
   })
   .superRefine((data, ctx) => {
-    if (data.identityType === "ktp" && !/^\d{16}$/.test(data.identityNumber)) {
+    const rule = getIdentityRule(data.identityType);
+    const cleaned = rule.sanitize(data.identityNumber);
+    if (!rule.pattern.test(cleaned)) {
       ctx.addIssue({
         code: "custom",
         path: ["identityNumber"],
-        message: "Nomor KTP harus 16 digit angka",
+        message: rule.errorMessage,
       });
     }
   });

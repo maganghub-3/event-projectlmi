@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
 import notify from "@/lib/sweetalert";
 import { clearSession } from "@/lib/session";
+import { authFetch, clearToken, getToken } from "@/lib/authClient";
 
 export const ADMIN_NAV_ITEMS = [
   {
@@ -49,6 +50,39 @@ export const EO_NAV_ITEMS = [
   },
 ];
 
+export function buildBuyerNavItems(pendingCount = 0) {
+  return [
+    {
+      title: "Menu Utama",
+      items: [
+        { id: "overview", label: "Beranda Akun", href: "/dashboard-user", icon: "dashboard" },
+        { id: "tiket", label: "Tiket Saya", href: "/dashboard-user/tiket", icon: "ticket" },
+        {
+          id: "pesanan",
+          label: "Pesanan",
+          href: "/dashboard-user/pesanan",
+          icon: "creditCard",
+          ...(pendingCount > 0
+            ? {
+                badge: String(pendingCount),
+                badgeColor: "bg-amber-100 text-amber-800",
+              }
+            : {}),
+        },
+      ],
+    },
+    {
+      title: "Akun & Layanan",
+      items: [
+        { id: "profil", label: "Profil & Keamanan", href: "/dashboard-user/profil", icon: "users" },
+        { id: "bantuan", label: "Refund & Bantuan", href: "/dashboard-user/bantuan", icon: "shield" },
+      ],
+    },
+  ];
+}
+
+export const BUYER_NAV_ITEMS = buildBuyerNavItems(0);
+
 export default function Sidebar({
   sidebarOpen = false,
   setSidebarOpen = () => {},
@@ -75,7 +109,11 @@ export default function Sidebar({
     });
 
     if (confirmed) {
+      if (getToken()) {
+        await authFetch("/api/logout", { method: "POST" }).catch(() => null);
+      }
       clearSession();
+      clearToken();
       notify.toast("Berhasil keluar dari akun.");
       router.push("/authentication/login");
     }
@@ -188,7 +226,7 @@ export default function Sidebar({
         <div className="p-4 border-t border-slate-800/80 bg-slate-950/40">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-brand-500 to-purple-600 flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-inner">
+              <div className="w-9 h-9 rounded-xl bg-linear-to-tr from-brand-500 to-purple-600 flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-inner">
                 {user.avatar}
               </div>
               <div className="min-w-0">

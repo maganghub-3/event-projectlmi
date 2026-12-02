@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authMiddleware";
 
 export async function POST(request) {
-  const { response } = requireRole(request, "SUPER_ADMIN");
+  const { response } = await requireRole(request, "SUPER_ADMIN");
   if (response) return response;
 
   try {

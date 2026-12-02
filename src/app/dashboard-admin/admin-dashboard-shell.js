@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import Icon from "@/app/landing/Icon";
-import Sidebar from "@/app/sidebar/Sidebar";
+import Sidebar from "@/components/layout/sidebar";
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import notify from "@/lib/sweetalert";
 import { userInitials } from "@/lib/session";
@@ -41,7 +41,7 @@ export default function AdminDashboardLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
-      {/* 1. SIDEBAR (DARI FOLDER src/app/sidebar) */}
+      {/* 1. SIDEBAR (src/components/layout/sidebar.jsx) */}
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -60,7 +60,7 @@ export default function AdminDashboardLayout({ children }) {
       <div className="flex-1 flex flex-col min-w-0 lg:pl-72 transition-all">
         {/* Topbar Header */}
         <header className="sticky top-0 z-30 h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             {/* Mobile Hamburger Button */}
             <button
               type="button"
@@ -82,7 +82,7 @@ export default function AdminDashboardLayout({ children }) {
           </div>
 
           {/* Topbar Actions */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {/* System Status Pill */}
             <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-bold text-emerald-700">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />

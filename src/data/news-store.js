@@ -1,7 +1,4 @@
-// Sumber data berita bersama (mock, disimpan di localStorage browser).
-// Dipakai both daftar berita dan halaman editor agar sinkron tanpa backend.
-
-import { COLLABORATION_STORIES } from "./blog-stories";
+// Penyimpanan lokal Cerita Event untuk prototipe tanpa backend/database.
 
 export const CATEGORIES = [
   { id: "musik", label: "Konser Musik" },
@@ -25,65 +22,7 @@ export const STATUS_META = {
   },
 };
 
-const INITIAL_NEWS = [
-  ...COLLABORATION_STORIES.map((story) => ({
-    id: story.id,
-    title: story.title,
-    slug: story.slug,
-    category: story.category,
-    categoryLabel: story.categoryLabel,
-    partner: story.partner,
-    city: story.city,
-    photo: story.photo || "",
-    photoCaption: "",
-    photoAlt: story.title,
-    summary: story.summary,
-    content: story.overview,
-    tags: [],
-    metaDescription: story.summary,
-    readTime: story.readTime,
-    status: "published",
-    updatedAt: story.year,
-  })),
-  {
-    id: "draft-contoh",
-    title: "Kolaborasi Festival Seni Pantai Timur 2026",
-    slug: "festival-seni-pantai-timur-2026",
-    category: "workshop",
-    categoryLabel: "Workshop & Summit",
-    partner: "Komunitas Seni Pantai Timur",
-    city: "Malang",
-    photo: "",
-    photoCaption: "",
-    photoAlt: "",
-    summary: "Draf awal liputan kolaborasi festival seni yang rencananya digelar awal tahun depan.",
-    content: "Liputan masih disusun bersama tim EO.",
-    tags: [],
-    metaDescription: "",
-    readTime: "3 menit baca",
-    status: "draft",
-    updatedAt: "2 jam lalu",
-  },
-  {
-    id: "review-contoh",
-    title: "Lari Bareng Komunitas: Jakarta Night Run 10K",
-    slug: "jakarta-night-run-10k",
-    category: "olahraga",
-    categoryLabel: "Olahraga & Komunitas",
-    partner: "Jakarta Runners Club",
-    city: "Jakarta",
-    photo: "",
-    photoCaption: "",
-    photoAlt: "",
-    summary: "Berita dari EO yang menunggu tinjauan super admin sebelum tayang di halaman publik.",
-    content: "Cerita tentang persiapan dan pelaksanaan lari malam bersama komunitas.",
-    tags: [],
-    metaDescription: "",
-    readTime: "3 menit baca",
-    status: "review",
-    updatedAt: "1 hari lalu",
-  },
-];
+const INITIAL_NEWS = [];
 
 const STORAGE_KEY = "lmi_news_items";
 
@@ -138,15 +77,12 @@ export function subscribeNews(onChange) {
 }
 
 function persist(next) {
+  const serialized = JSON.stringify(next);
+  if (typeof window === "undefined") throw new Error("Penyimpanan hanya tersedia di browser.");
+  // Tulis lebih dulu supaya UI tidak menganggap berhasil jika kuota penuh.
+  window.localStorage.setItem(STORAGE_KEY, serialized);
+  cachedRaw = serialized;
   cachedItems = next;
-  cachedRaw = typeof window === "undefined" ? null : JSON.stringify(next);
-  if (typeof window !== "undefined") {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, cachedRaw);
-    } catch {
-      // abaikan
-    }
-  }
   listeners.forEach((listener) => listener());
 }
 
@@ -156,9 +92,14 @@ export function getNewsById(id) {
 
 export function saveNewsItem(payload, editingId = null) {
   const current = getNewsSnapshot();
+  const slug = String(payload.slug || "").trim();
+  const conflictingSlug = current.some(
+    (item) => item.slug?.toLowerCase() === slug.toLowerCase() && item.id !== editingId
+  );
+  if (conflictingSlug) throw new Error("Slug sudah digunakan. Silakan ubah slug artikel.");
   const next = editingId
     ? current.map((item) => (item.id === editingId ? { ...payload, id: editingId } : item))
-    : [{ ...payload, id: `berita-${Date.now()}` }, ...current];
+    : [{ ...payload, slug, id: `berita-${Date.now()}-${Math.random().toString(36).slice(2, 7)}` }, ...current];
   persist(next);
   return next;
 }
@@ -168,9 +109,7 @@ export function deleteNewsItem(id) {
 }
 
 export function updateNewsStatus(id, status) {
-  persist(
-    getNewsSnapshot().map((item) =>
-      item.id === id ? { ...item, status, updatedAt: "Baru saja" } : item
-    )
-  );
+  persist(getNewsSnapshot().map((item) => item.id === id
+    ? { ...item, status, updatedAt: "Baru saja" }
+    : item));
 }

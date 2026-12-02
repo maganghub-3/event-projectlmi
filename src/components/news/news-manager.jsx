@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 /* eslint-disable @next/next/no-img-element */
 
@@ -94,14 +94,18 @@ export default function NewsManager({
   const handleDelete = async (item) => {
     const confirmed = await notify.confirm({
       title: "Hapus berita ini?",
-      text: `"${item.title}" akan dihapus dari daftar. Tindakan ini hanya simulasi pada tampilan.`,
+      text: `"${item.title}" akan dihapus dari penyimpanan browser ini.`,
       confirmText: "Ya, Hapus",
       cancelText: "Batal",
       danger: true,
     });
     if (confirmed) {
-      deleteNewsItem(item.id);
-      notify.toast("Berita dihapus dari daftar (pratinjau UI).");
+      try {
+        deleteNewsItem(item.id);
+        notify.toast("Cerita berhasil dihapus.");
+      } catch {
+        notify.toast("Cerita gagal dihapus. Periksa izin penyimpanan browser.");
+      }
     }
   };
 
@@ -124,12 +128,12 @@ export default function NewsManager({
   };
 
   const handleStatusChange = (item, status) => {
-    updateNewsStatus(item.id, status);
-    notify.toast(
-      status === "published"
-        ? "Berita disetujui dan dipublikasikan (pratinjau UI)."
-        : "Berita dikembalikan ke draft (pratinjau UI)."
-    );
+    try {
+      updateNewsStatus(item.id, status);
+      notify.toast(status === "published" ? "Cerita dipublikasikan." : "Cerita dikembalikan ke draft.");
+    } catch {
+      notify.toast("Perubahan gagal disimpan. Periksa izin penyimpanan browser.");
+    }
   };
 
   const statCards = [
@@ -161,7 +165,7 @@ export default function NewsManager({
           <p className="mt-1 text-sm text-slate-500">
             {isAdmin
               ? "Tulis, tinjau, dan publikasikan cerita kemitraan yang tampil di halaman utama."
-              : "Tulis cerita event Anda dan kirimkan untuk ditinjau oleh super admin."}
+              : "Tulis dan publikasikan cerita event Anda agar tampil di halaman utama."}
           </p>
         </div>
         <Button variant="primary" href={`${basePath}/tulis`} className="shrink-0">
@@ -169,13 +173,12 @@ export default function NewsManager({
         </Button>
       </div>
 
-      {/* INFO SIMULASI */}
+      {/* INFO PENYIMPANAN LOKAL */}
       <div className="flex items-start gap-3 rounded-2xl border border-brand-200/80 bg-brand-50/70 p-4 text-xs leading-relaxed text-brand-900">
         <Icon name="sparkles" className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
         <p>
-          <strong>Tampilan awal (belum terhubung backend).</strong> Semua perubahan di halaman ini
-          hanya simulasi di browser dan tersimpan di perangkat ini. Saat backend siap, berita dan
-          foto akan disimpan di server / object storage.
+          <strong>Penyimpanan browser.</strong> Cerita tersimpan di browser ini dan langsung tampil
+          di beranda pada browser yang sama setelah dipublikasikan. Data belum dibagikan ke perangkat lain.
         </p>
       </div>
 
@@ -286,27 +289,27 @@ export default function NewsManager({
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1.5 self-end sm:self-auto">
+                    {item.status !== "published" && (
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange(item, "published")}
+                        title="Publikasikan cerita"
+                        aria-label="Publikasikan cerita"
+                        className="rounded-lg bg-emerald-50 p-2 text-emerald-700 transition hover:bg-emerald-100"
+                      >
+                        <Icon name="check" className="h-4 w-4" />
+                      </button>
+                    )}
                     {isAdmin && item.status === "review" && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => handleStatusChange(item, "published")}
-                          title="Setujui & publikasikan"
-                          aria-label="Setujui berita"
-                          className="rounded-lg bg-emerald-50 p-2 text-emerald-700 transition hover:bg-emerald-100"
-                        >
-                          <Icon name="check" className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleStatusChange(item, "draft")}
-                          title="Kembalikan ke draft"
-                          aria-label="Kembalikan ke draft"
-                          className="rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-slate-200"
-                        >
-                          <Icon name="xMark" className="h-4 w-4" />
-                        </button>
-                      </>
+                      <button
+                        type="button"
+                        onClick={() => handleStatusChange(item, "draft")}
+                        title="Kembalikan ke draft"
+                        aria-label="Kembalikan ke draft"
+                        className="rounded-lg bg-slate-100 p-2 text-slate-600 transition hover:bg-slate-200"
+                      >
+                        <Icon name="xMark" className="h-4 w-4" />
+                      </button>
                     )}
                     <button
                       type="button"

@@ -1,10 +1,9 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import Navbar from "@/app/landing/Navbar";
 import SiteFooter from "@/components/layout/site-footer";
 import { BRAND } from "@/constants/brand";
 import { getEventBySlug, INITIAL_EVENTS } from "@/app/landing/data";
-import TicketTypesView from "./ticket-types-view";
+import TicketResolver from "./ticket-resolver";
 
 export function generateStaticParams() {
   return INITIAL_EVENTS.map((event) => ({ slug: event.slug }));
@@ -15,7 +14,7 @@ export async function generateMetadata({ params }) {
   const event = getEventBySlug(slug);
 
   if (!event) {
-    return { title: `Tiket Event Tidak Ditemukan - ${BRAND.name}` };
+    return { title: `Pilih Tiket - ${BRAND.name}` };
   }
 
   return {
@@ -24,28 +23,24 @@ export async function generateMetadata({ params }) {
   };
 }
 
+async function Resolver({ paramsPromise }) {
+  const { slug } = await paramsPromise;
+  return <TicketResolver slug={slug} />;
+}
+
 export default function TicketTypesPage({ params }) {
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans">
       <Navbar />
 
-      {/* Konten bergantung pada params URL, dibungkus Suspense agar shell tetap statis. */}
+      {/* Event hasil EO diresolusi di browser, shell tetap statis. */}
       <Suspense fallback={<TicketTypesSkeleton />}>
-        <TicketTypesContent params={params} />
+        <Resolver paramsPromise={params} />
       </Suspense>
 
       <SiteFooter />
     </div>
   );
-}
-
-async function TicketTypesContent({ params }) {
-  const { slug } = await params;
-  const event = getEventBySlug(slug);
-
-  if (!event) notFound();
-
-  return <TicketTypesView event={event} />;
 }
 
 function TicketTypesSkeleton() {

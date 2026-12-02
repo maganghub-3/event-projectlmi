@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
+import { FormSelect } from "@/components/ui/form-select";
 import notify from "@/lib/sweetalert";
 
 // Data dummy metrik super admin
@@ -245,19 +246,27 @@ export default function SuperAdminDashboardPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <select
+          <FormSelect
+            name="period"
             value={period}
-            onChange={(e) => {
-              setPeriod(e.target.value);
-              notify.toast(`Periode waktu diubah ke: ${e.target.options[e.target.selectedIndex].text}`);
+            onValueChange={(nextPeriod) => {
+              const periodLabels = {
+                today: "Hari Ini",
+                "7d": "7 Hari Terakhir",
+                "30d": "30 Hari Terakhir",
+                year: "Tahun Ini (2026)",
+              };
+              setPeriod(nextPeriod);
+              notify.toast(`Periode waktu diubah ke: ${periodLabels[nextPeriod] ?? nextPeriod}`);
             }}
-            className="px-3.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-700 outline-none cursor-pointer focus:bg-white focus:border-brand-500 transition"
-          >
-            <option value="today">Hari Ini</option>
-            <option value="7d">7 Hari Terakhir</option>
-            <option value="30d">30 Hari Terakhir</option>
-            <option value="year">Tahun Ini (2026)</option>
-          </select>
+            className="w-44"
+            options={[
+              { value: "today", label: "Hari Ini" },
+              { value: "7d", label: "7 Hari Terakhir" },
+              { value: "30d", label: "30 Hari Terakhir" },
+              { value: "year", label: "Tahun Ini (2026)" },
+            ]}
+          />
 
           <Button
             variant="outline"

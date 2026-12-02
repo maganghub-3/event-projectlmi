@@ -87,29 +87,7 @@ export default function Navbar() {
 
   return (
     <>
-      {/* 1. TOP PROMO BANNER */}
-      {showPromo && (
-        <div className="bg-gradient-to-r from-brand-600 via-brand-500 to-brand-700 text-white text-xs sm:text-sm font-medium py-2.5 px-4 shadow-sm relative z-40 transition-all">
-          <div className="max-w-6xl mx-auto flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2 mx-auto sm:mx-0">
-              <span className="bg-white/20 px-2 py-0.5 rounded-full text-[11px] font-bold tracking-wide uppercase">
-                Diskon Pengguna Baru
-              </span>
-              <span>
-                Pakai voucher <strong className="bg-white text-brand-700 px-2 py-0.5 rounded font-mono font-bold tracking-wider">{BRAND.voucherCode}</strong> untuk potongan Rp 25.000!
-              </span>
-            </div>
-            <button
-              onClick={() => setShowPromo(false)}
-              className="text-white/80 hover:text-white hover:bg-white/10 rounded-full p-1 transition"
-              aria-label="Tutup promo banner"
-            >
-              <Icon name="close" className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
-
+      
       {/* 2. MAIN NAVBAR & HEADER */}
       <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 transition-all">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
@@ -150,7 +128,7 @@ export default function Navbar() {
                 className={`group relative z-10 px-4 py-2 rounded-full transition-colors duration-200 ${
                   activeId === id
                     ? "text-slate-900 font-bold"
-                    : "text-slate-500 hover:text-slate-800"
+                    : "text-brand-600 hover:text-[#ffaa22]"
                 }`}
               >
                 {label}
@@ -169,20 +147,21 @@ export default function Navbar() {
 
           {/* Action Buttons */}
           <div className="hidden sm:flex items-center gap-3">
-            <Button 
-              href="/authentication/login"
-              variant="ghost"
-              className="text-slate-700 hover:text-brand-700"
-            >
-              Masuk
-            </Button>
             <Button
               href="/hubungi-kami"
               variant="primary"
-              rightIcon={<Icon name="arrowRight" className="h-4 w-4" />}
+              className="bg-brand-600 hover:bg-brand-700"
             >
               Hubungi Kami
             </Button>
+            <Button 
+              href="/authentication/login"
+              variant="primary"
+              className="bg-[#ffaa22] hover:bg-[#e69515] text-white hover:text-slate-50"
+            >
+              Masuk
+            </Button>
+            
           </div>
 
           {/* Mobile Hamburger Button */}

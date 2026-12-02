@@ -10,6 +10,7 @@ import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
+import InfaqSelector from "@/components/booking/infaq-selector";
 import {
   Form,
   FormControl,
@@ -20,9 +21,12 @@ import {
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import notify from "@/lib/sweetalert";
 import { checkoutSchema } from "@/lib/schemas/checkout";
-import { getEventBySlug } from "@/app/landing/data";
-import { availableTickets, completeOrder, getLatestDraft } from "@/lib/booking-store";
+import { resolveLandingEventBySlug } from "@/lib/public-event-store";
+import { availableTickets, completeOrder, getLatestDraft, getOrder, updateOrderInfaq } from "@/lib/booking-store";
+import { getSession } from "@/lib/session";
+import { authFetch, getToken } from "@/lib/authClient";
 import { identityLabel } from "@/constants/identity";
+import { getBuyerOrders, getOrderStatus } from "@/app/dashboard-user/_data/orders";
 
 const MONTH_NAMES = {
   JAN: "Januari", FEB: "Februari", MAR: "Maret", APR: "April",
@@ -50,6 +54,7 @@ export default function CheckoutView() {
   const [event, setEvent] = useState(null);
   const [attendees, setAttendees] = useState([]);
   const [paidOrder, setPaidOrder] = useState(null);
+  const [resumedOrder, setResumedOrder] = useState(null);
   const [invalid, setInvalid] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -61,15 +66,58 @@ export default function CheckoutView() {
   });
 
   useEffect(() => {
-    Promise.resolve().then(() => {
-      const draft = getLatestDraft();
+    let active = true;
+    async function initialize() {
+      const requestedOrderId = new URLSearchParams(window.location.search).get("orderId");
+      const draft = requestedOrderId ? getOrder(requestedOrderId) : getLatestDraft();
+      const session = getSession();
+      if (requestedOrderId && session?.demo && !draft) {
+        const exampleOrder = getBuyerOrders(session.email).find((item) => item.id === requestedOrderId);
+        if (!exampleOrder || getOrderStatus(exampleOrder) !== "Menunggu pembayaran") {
+          if (active) { setInvalid(true); setLoading(false); }
+          return;
+        }
+        if (active) {
+          setResumedOrder({
+            ...exampleOrder,
+            payment: exampleOrder.payment || { metode: exampleOrder.paymentMethod, referensiGateway: "VA-CONTOH-654321" },
+          });
+          setLoading(false);
+        }
+        return;
+      }
+      if (requestedOrderId) {
+        if (!draft && getToken() && /^\d+$/.test(requestedOrderId)) {
+          try {
+            const response = await authFetch(`/api/dashboard-user/pesanan/${requestedOrderId}`, { cache: "no-store" });
+            const result = await response.json();
+            const serverOrder = result.order;
+            const isExpired = !serverOrder || serverOrder.status !== "MENUNGGU" || new Date(serverOrder.expiresAt).getTime() <= new Date(serverOrder.serverTime).getTime();
+            if (!response.ok || isExpired) {
+              if (active) { setInvalid(true); setLoading(false); }
+              return;
+            }
+            if (active) { setResumedOrder(serverOrder); setLoading(false); }
+            return;
+          } catch {
+            if (active) { setInvalid(true); setLoading(false); }
+            return;
+          }
+        }
+        const belongsToBuyer = draft?.buyer?.email?.toLowerCase() === session?.email?.toLowerCase();
+        const isExpired = draft?.expiresAt && new Date(draft.expiresAt).getTime() <= Date.now();
+        if (!draft || !belongsToBuyer || draft.status !== "pending_payment" || isExpired) {
+          if (active) { setInvalid(true); setLoading(false); }
+          return;
+        }
+      }
       if (!draft) {
-        setLoading(false);
+        if (active) setLoading(false);
         return;
       }
 
       const ticketCount = draft.qty * (draft.ticketCount || 1);
-      const foundEvent = getEventBySlug(draft.eventSlug);
+      const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
       const completeDetails =
         draft.attendees?.length === ticketCount &&
         draft.attendees.every(
@@ -78,16 +126,15 @@ export default function CheckoutView() {
         );
 
       if (!foundEvent || ticketCount > availableTickets(foundEvent) || !completeDetails) {
-        setLoading(false);
+        if (active) setLoading(false);
         router.replace("/checkout/pemesan");
         return;
       }
 
-      setOrder(draft);
-      setEvent(foundEvent);
-      setAttendees(draft.attendees);
-      setLoading(false);
-    });
+      if (active) { setOrder(draft); setEvent(foundEvent); setAttendees(draft.attendees); setLoading(false); }
+    }
+    initialize();
+    return () => { active = false; };
   }, [router]);
 
   const onSubmit = (values) => {
@@ -119,6 +166,11 @@ export default function CheckoutView() {
 
         {loading ? (
           <div className="mt-8 h-72 animate-pulse rounded-3xl bg-white" />
+        ) : resumedOrder ? (
+          <section className="mt-7 overflow-hidden rounded-3xl border border-amber-200 bg-white">
+            <div className="bg-amber-50 px-6 py-5"><p className="text-xs font-bold uppercase tracking-wider text-amber-800">Sesi pembayaran tersimpan</p><h1 className="mt-1 text-xl font-black text-slate-900">Lanjutkan pembayaran</h1><p className="mt-1 text-sm text-slate-600">Pesanan {resumedOrder.number} tetap menggunakan sesi pembayaran yang sama.</p></div>
+            <div className="space-y-3 p-6 text-sm"><div className="flex justify-between gap-4"><span className="text-slate-500">Total</span><strong>{formatRupiah(resumedOrder.total)}</strong></div><div className="flex justify-between gap-4"><span className="text-slate-500">Metode pembayaran</span><strong>{resumedOrder.payment?.metode === "VA" ? "Virtual account" : resumedOrder.payment?.metode || "Pembayaran"}</strong></div><div className="flex justify-between gap-4"><span className="text-slate-500">Batas pembayaran</span><strong>{new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date(resumedOrder.expiresAt))} WIB</strong></div>{resumedOrder.payment?.referensiGateway && <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Referensi pembayaran</p><p className="mt-1 break-all font-mono font-bold">{resumedOrder.payment.referensiGateway}</p></div>}<p className="text-xs text-slate-500">Selesaikan pembayaran menggunakan instruksi yang telah dibuat untuk pesanan ini.</p><Link href="/dashboard-user/pesanan" className="inline-flex rounded-full border border-slate-200 px-4 py-2 font-bold text-slate-700">Kembali ke Pesanan</Link></div>
+          </section>
         ) : paidOrder && event ? (
           /* ---------- SUKSES ---------- */
           <>
@@ -127,7 +179,7 @@ export default function CheckoutView() {
             </div>
 
             <section className="mt-4 overflow-hidden rounded-3xl border border-emerald-200 bg-white shadow-sm">
-              <div className="bg-gradient-to-r from-emerald-500 to-emerald-600 px-6 py-8 text-center text-white">
+              <div className="bg-linear-to-r from-emerald-500 to-emerald-600 px-6 py-8 text-center text-white">
                 <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-white/20">
                   <Icon name="check" className="h-8 w-8" />
                 </span>
@@ -146,6 +198,11 @@ export default function CheckoutView() {
                   <div>
                     <p className="font-bold text-slate-400">Total Dibayar</p>
                     <p className="mt-0.5 font-black text-brand-700">{formatRupiah(paidOrder.total)}</p>
+                    {Number(paidOrder.infaq) > 0 && (
+                      <p className="mt-0.5 text-[11px] font-semibold text-emerald-700">
+                        Termasuk infaq kebaikan {formatRupiah(paidOrder.infaq)}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <p className="font-bold text-slate-400">Dikirim ke</p>
@@ -221,11 +278,17 @@ export default function CheckoutView() {
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                   <Link
-                    href="/pesanan"
+                    href="/dashboard-user/tiket"
                     className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-sm font-extrabold text-white shadow-md shadow-brand-600/20 transition hover:bg-brand-700"
                   >
-                    Lihat Pesanan Saya
+                    Buka Tiket Saya
                     <Icon name="arrowRight" className="h-4 w-4" />
+                  </Link>
+                  <Link
+                    href="/pesanan"
+                    className="inline-flex items-center justify-center rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-700 transition hover:border-brand-300 hover:text-brand-700"
+                  >
+                    Lihat Pesanan Saya
                   </Link>
                   <Link
                     href="/#event"
@@ -343,13 +406,22 @@ export default function CheckoutView() {
                     />
                   </section>
 
+                  <InfaqSelector
+                    value={Number(order.infaq || 0)}
+                    inputId="checkout-custom-infaq"
+                    onChange={(nextInfaq) => {
+                      const updated = updateOrderInfaq(order.id, nextInfaq);
+                      if (updated) setOrder(updated);
+                    }}
+                  />
+
                   <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-[11px] leading-relaxed text-amber-800">
                     <strong>Catatan simulasi:</strong> tidak ada pembayaran sungguhan yang diproses. Pesanan hanya disimpan di browser ini dan siap dihubungkan ke API/payment gateway nanti.
                   </div>
 
                   <button
                     type="submit"
-                    className="w-full rounded-2xl bg-gradient-to-r from-brand-600 to-brand-500 py-4 text-sm font-extrabold text-white shadow-lg shadow-brand-600/20 transition hover:from-brand-700 hover:to-brand-600 active:scale-95"
+                    className="w-full rounded-2xl bg-linear-to-r from-brand-600 to-brand-500 py-4 text-sm font-extrabold text-white shadow-lg shadow-brand-600/20 transition hover:from-brand-700 hover:to-brand-600 active:scale-95"
                   >
                     Bayar {formatRupiah(order.total)}
                   </button>
@@ -378,8 +450,16 @@ export default function CheckoutView() {
                   <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs">
                     <div className="flex justify-between text-slate-500">
                       <span>{order.ticketTypeName} × {order.qty} paket</span>
-                      <span className="font-semibold text-slate-700">{formatRupiah(order.total)}</span>
+                      <span className="font-semibold text-slate-700">
+                        {formatRupiah(order.subtotal ?? (order.total - Number(order.infaq || 0)))}
+                      </span>
                     </div>
+                    {Number(order.infaq) > 0 && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Infaq kebaikan</span>
+                        <span className="font-bold">+{formatRupiah(order.infaq)}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-slate-500">
                       <span>Biaya layanan</span>
                       <span className="font-bold text-emerald-600">Gratis</span>

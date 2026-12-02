@@ -1,0 +1,210 @@
+"use client";
+
+import Button from "@/components/button";
+import Icon from "@/app/landing/Icon";
+import { Field, fieldClass } from "./form-field";
+import { FormSelect } from "@/components/ui/form-select";
+import { REFUND_POLICIES } from "@/lib/schemas/event-wizard";
+import notify from "@/lib/sweetalert";
+
+const MASK = (number = "") =>
+  String(number).length > 4 ? `•••• ${String(number).slice(-4)}` : number || "-";
+
+export default function StepPolicies({ form, onChange, errors = {}, onClearError, profile }) {
+  const set = (key, value) => {
+    onChange({ [key]: value });
+    onClearError?.(key);
+  };
+  const buyer = form.buyerFields || { nama: true, email: true, phone: true, tambahan: "" };
+  const faq = form.faq || [];
+
+  const setBuyer = (patch) => {
+    onChange({ buyerFields: { ...buyer, ...patch } });
+    onClearError?.("buyerFields");
+  };
+
+  const setFaq = (index, patch) =>
+    onChange({
+      faq: faq.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+    });
+
+  const removeFaq = async (index) => {
+    const confirmed = await notify.confirm({
+      title: "Hapus FAQ ini?",
+      text: "Pertanyaan dan jawaban ini akan dihapus dari acara.",
+      confirmText: "Ya, hapus",
+      cancelText: "Batal",
+      danger: true,
+    });
+    if (!confirmed) return;
+    onChange({ faq: faq.filter((_, i) => i !== index) });
+    notify.toast(`FAQ "${faq[index]?.question || `ke-${index + 1}`}" dihapus.`);
+  };
+
+  return (
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <Field
+        id="refund-policy"
+        label="Kebijakan refund"
+        required
+        error={errors.refundPolicy}
+        className="sm:col-span-2"
+      >
+        {({ describedBy, invalid }) => (
+          <FormSelect
+            id="refund-policy"
+            name="refundPolicy"
+            value={form.refundPolicy || ""}
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+            onChange={(event) => set("refundPolicy", event.target.value)}
+            placeholder="Pilih kebijakan refund"
+            options={REFUND_POLICIES.map((item) => ({ value: item.id, label: item.label }))}
+          />
+        )}
+      </Field>
+
+      <section className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:col-span-2">
+        <p className="text-xs font-extrabold text-slate-800">Data pembeli yang diminta</p>
+        <div className="flex flex-wrap gap-4">
+          {[
+            ["nama", "Nama"],
+            ["email", "Email"],
+            ["phone", "Nomor HP"],
+          ].map(([key, label]) => (
+            <label key={key} className="flex min-h-[44px] items-center gap-2 text-xs font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={buyer[key] !== false}
+                disabled
+                className="h-4 w-4 accent-brand-600"
+                onChange={() => {}}
+              />
+              {label}
+              <span className="text-[10px] font-normal text-slate-400">(wajib)</span>
+            </label>
+          ))}
+        </div>
+        <Field id="buyer-extra" label="Field tambahan" hint="Opsional, pisahkan dengan koma.">
+          {({ describedBy }) => (
+            <input
+              id="buyer-extra"
+              type="text"
+              value={buyer.tambahan || ""}
+              placeholder="Contoh: institusi, ukuran baju"
+              aria-describedby={describedBy}
+              className={fieldClass(false)}
+              onChange={(event) => setBuyer({ tambahan: event.target.value })}
+            />
+          )}
+        </Field>
+      </section>
+
+      <section className="rounded-2xl border border-brand-200 bg-brand-50/60 p-4 sm:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <p className="text-xs font-extrabold text-slate-800">Rekening pencairan</p>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Diambil dari profil organisasi dan tidak dapat diubah di wizard.
+            </p>
+          </div>
+          <Icon name="wallet" className="h-5 w-5 text-brand-600" />
+        </div>
+        <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-3">
+          <p>
+            <span className="font-semibold text-slate-500">Bank:</span> {profile?.bank?.name || "-"}
+          </p>
+          <p>
+            <span className="font-semibold text-slate-500">Nomor:</span>{" "}
+            {MASK(profile?.bank?.number)}
+          </p>
+          <p>
+            <span className="font-semibold text-slate-500">Atas nama:</span>{" "}
+            {profile?.bank?.holder || "-"}
+          </p>
+        </div>
+      </section>
+
+      <Field id="contact-name" label="Kontak panitia" hint="Opsional.">
+        {({ describedBy }) => (
+          <input
+            id="contact-name"
+            type="text"
+            value={form.contactName || ""}
+            placeholder="Nama / WhatsApp panitia"
+            aria-describedby={describedBy}
+            className={fieldClass(false)}
+            onChange={(event) => set("contactName", event.target.value)}
+          />
+        )}
+      </Field>
+
+      <Field id="contact-email" label="Email kontak" hint="Opsional." error={errors.contactEmail}>
+        {({ describedBy, invalid }) => (
+          <input
+            id="contact-email"
+            type="email"
+            value={form.contactEmail || ""}
+            placeholder="panitia@domain.id"
+            aria-describedby={describedBy}
+            aria-invalid={invalid}
+            className={fieldClass(invalid)}
+            onChange={(event) => set("contactEmail", event.target.value)}
+          />
+        )}
+      </Field>
+
+      <section className="space-y-3 sm:col-span-2">
+        <div className="flex items-center justify-between">
+          <p className="text-xs font-extrabold text-slate-800">FAQ</p>
+          <Button
+            variant="outline"
+            size="sm"
+            rounded="lg"
+            className="min-h-[44px]"
+            leftIcon={<Icon name="plus" className="h-4 w-4" />}
+            onClick={() => onChange({ faq: [...faq, { question: "", answer: "" }] })}
+          >
+            Tambah FAQ
+          </Button>
+        </div>
+        {faq.length === 0 && (
+          <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-[11px] text-slate-400">
+            Belum ada FAQ. FAQ bersifat opsional.
+          </p>
+        )}
+        {faq.map((item, index) => (
+          <div key={index} className="grid gap-2 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+            <input
+              type="text"
+              aria-label={`Pertanyaan FAQ ${index + 1}`}
+              value={item.question || ""}
+              placeholder="Pertanyaan"
+              className={fieldClass(false)}
+              onChange={(event) => setFaq(index, { question: event.target.value })}
+            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                aria-label={`Jawaban FAQ ${index + 1}`}
+                value={item.answer || ""}
+                placeholder="Jawaban"
+                className={fieldClass(false)}
+                onChange={(event) => setFaq(index, { answer: event.target.value })}
+              />
+              <button
+                type="button"
+                aria-label={`Hapus FAQ ${index + 1}`}
+                title="Hapus FAQ"
+                onClick={() => removeFaq(index)}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-rose-500 hover:bg-rose-50"
+              >
+                <Icon name="trash" className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}

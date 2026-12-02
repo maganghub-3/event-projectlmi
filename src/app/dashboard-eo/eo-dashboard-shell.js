@@ -1,17 +1,18 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
-import Sidebar, { EO_NAV_ITEMS } from "@/app/sidebar/Sidebar";
+import Sidebar, { EO_NAV_ITEMS } from "@/components/layout/sidebar";
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
+import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
 import {
   getEventById,
   getOrganization,
-  getProfileStatus,
+  getVerificationBadge,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
 const SECTION_TITLES = {
@@ -120,27 +121,26 @@ export default function EODashboardLayout({ children }) {
   const avatar = userInitials(displayName, "EO");
 
   const orgProfile = getOrganization(user?.penyelenggaraId);
-  const verificationStatus = getProfileStatus(orgProfile);
+  const verificationStatus = getVerificationBadge(orgProfile);
   const pageTitle = inEvent
     ? getEventById(eventId)?.title ?? "Detail Acara"
     : SECTION_TITLES[sectionActiveItem] ?? "Dashboard";
 
+  const isVerifiedBadge = verificationStatus === VERIFICATION_BADGES.TERVERIFIKASI;
+  const isSuspendedBadge = verificationStatus === VERIFICATION_BADGES.DITANGGUHKAN;
   const statusStyle =
-    verificationStatus === "Terverifikasi"
+    isVerifiedBadge
       ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-      : verificationStatus === "Ditolak" || verificationStatus === "Kedaluwarsa"
+      : isSuspendedBadge
         ? "bg-rose-50 border-rose-200 text-rose-700"
         : "bg-amber-50 border-amber-200 text-amber-700";
   const statusDot =
-    verificationStatus === "Terverifikasi"
-      ? "bg-emerald-500"
-      : verificationStatus === "Ditolak" || verificationStatus === "Kedaluwarsa"
-        ? "bg-rose-500"
-        : "bg-amber-500";
+    isVerifiedBadge ? "bg-emerald-500" : isSuspendedBadge ? "bg-rose-500" : "bg-amber-500";
+  const orgName = orgProfile.name || displayName;
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
-      {/* 1. SIDEBAR (DARI FOLDER src/app/sidebar) */}
+      {/* 1. SIDEBAR (src/components/layout/sidebar.jsx) */}
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
@@ -149,7 +149,7 @@ export default function EODashboardLayout({ children }) {
         navItems={sidebarNavItems}
         homeHref="/dashboard-eo"
         user={{
-          name: displayName,
+          name: orgName,
           caption: `PIC: ${orgProfile.picName || displayName}`,
           email: displayEmail,
           role: "EO Mitra",
@@ -161,7 +161,7 @@ export default function EODashboardLayout({ children }) {
       <div className="flex-1 flex flex-col min-w-0 lg:pl-72 transition-all">
         {/* Topbar Header */}
         <header className="sticky top-0 z-30 h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             {/* Mobile Hamburger Button */}
             <button
               type="button"
@@ -190,17 +190,15 @@ export default function EODashboardLayout({ children }) {
           </div>
 
           {/* Topbar Actions */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Status Akun Pill — klik menuju dokumen verifikasi */}
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {/* Status Akun Pill - klik menuju dokumen verifikasi */}
             <Link
-              href="/dashboard-eo/profil#dokumen"
+              href="/dashboard-eo/profil?tab=verifikasi"
               className={`hidden md:flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${statusStyle}`}
               title="Lihat dokumen verifikasi"
             >
               <span className={`h-2 w-2 rounded-full ${statusDot}`} />
-              {verificationStatus === "Terverifikasi"
-                ? "EO Terverifikasi"
-                : verificationStatus}
+              {verificationStatus}
             </Link>
 
             {/* Notification Dropdown */}

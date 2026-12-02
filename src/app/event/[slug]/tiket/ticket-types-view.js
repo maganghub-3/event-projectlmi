@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
 import notify from "@/lib/sweetalert";
 import BookingSteps from "@/components/booking/booking-steps";
+import InfaqSelector from "@/components/booking/infaq-selector";
 import { availableTickets, createDraft } from "@/lib/booking-store";
 
 const MONTH_NAMES = {
@@ -26,23 +27,60 @@ export default function TicketTypesView({ event }) {
   const [selectedTypeId, setSelectedTypeId] = useState("reguler");
   const [qty, setQty] = useState(1);
   const [available, setAvailable] = useState(event.spotsLeft);
+  const [infaqAmount, setInfaqAmount] = useState(0);
 
   useEffect(() => {
     Promise.resolve().then(() => setAvailable(availableTickets(event)));
   }, [event]);
 
-  const selectedType = event.ticketTypes.find((type) => type.id === selectedTypeId) || event.ticketTypes[0];
-  const maxQty = Math.max(0, Math.min(MAX_PACKAGES, Math.floor(available / selectedType.ticketCount)));
-  const total = selectedType.price * qty;
-  const totalTickets = selectedType.ticketCount * qty;
+  const ticketTypes = event.ticketTypes || [];
+  const selectedType =
+    ticketTypes.find((type) => type.id === selectedTypeId) || ticketTypes[0] || null;
+  const maxQty = selectedType
+    ? Math.max(0, Math.min(MAX_PACKAGES, Math.floor(available / selectedType.ticketCount)))
+    : 0;
+  const ticketSubtotal = selectedType ? selectedType.price * qty : 0;
+  const total = ticketSubtotal + infaqAmount;
+  const totalTickets = selectedType ? selectedType.ticketCount * qty : 0;
   const formattedDate = `${event.day} ${MONTH_NAMES[event.month] || event.month} ${event.year}`;
+
+  // Tidak ada tiket yang sedang dijual: periode belum mulai/sudah lewat atau
+  // kuota habis. Tampilkan kondisi kosong, jangan mengakses selectedType.
+  if (!selectedType) {
+    return (
+      <main className="max-w-3xl mx-auto w-full px-4 sm:px-6 py-10 pb-16">
+        <Link
+          href={`/event/${event.slug}`}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline"
+        >
+          <Icon name="arrowLeft" className="h-4 w-4" />
+          Kembali ke Detail Event
+        </Link>
+        <div className="mt-5">
+          <BookingSteps current={1} />
+        </div>
+        <div className="mt-6 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600">
+            <Icon name="ticket" className="h-7 w-7" />
+          </div>
+          <h1 className="mt-4 text-lg font-extrabold text-slate-900">
+            Belum ada tiket yang tersedia
+          </h1>
+          <p className="mx-auto mt-1 max-w-md text-sm text-slate-500">
+            Periode jual mungkin belum dimulai, sudah berakhir, atau kuotanya habis.
+            Silakan cek kembali nanti.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   const handleContinue = () => {
     if (qty > maxQty) {
       notify.error(`Maaf, tersedia ${available} tiket untuk event ini.`);
       return;
     }
-    createDraft(event, qty, selectedType);
+    createDraft(event, qty, selectedType, infaqAmount);
     router.push("/checkout/pemesan");
   };
 
@@ -92,7 +130,7 @@ export default function TicketTypesView({ event }) {
             </span>
           </div>
 
-          {event.ticketTypes.map((type) => {
+          {ticketTypes.map((type) => {
             const isSelected = type.id === selectedTypeId;
             const soldOut = available < type.ticketCount;
 
@@ -173,6 +211,13 @@ export default function TicketTypesView({ event }) {
               </label>
             );
           })}
+
+          {/* Pilihan Infaq Kebaikan (Opsional) */}
+          <InfaqSelector
+            value={infaqAmount}
+            onChange={setInfaqAmount}
+            inputId="ticket-custom-infaq"
+          />
         </section>
 
         {/* Ringkasan & lanjut */}
@@ -219,9 +264,22 @@ export default function TicketTypesView({ event }) {
               </div>
             </div>
 
-            <div className="mt-4 flex items-end justify-between border-t border-slate-100 pt-4">
+            <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs">
+              <div className="flex justify-between text-slate-500">
+                <span>Tiket ({totalTickets} tiket)</span>
+                <span className="font-semibold text-slate-700">{formatRupiah(ticketSubtotal)}</span>
+              </div>
+              {infaqAmount > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Infaq kebaikan</span>
+                  <span className="font-bold">+{formatRupiah(infaqAmount)}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-3">
               <div>
-                <span className="text-xs text-slate-400">Total ({totalTickets} tiket)</span>
+                <span className="text-xs text-slate-400">Total Pembayaran</span>
                 <p className="text-xl font-black text-brand-700">{formatRupiah(total)}</p>
               </div>
               <span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-600">
@@ -233,7 +291,7 @@ export default function TicketTypesView({ event }) {
               type="button"
               onClick={handleContinue}
               disabled={maxQty === 0}
-              className={`mt-4 w-full rounded-2xl bg-gradient-to-r from-brand-600 to-brand-500 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:from-brand-700 hover:to-brand-600 active:scale-95 ${
+              className={`mt-4 w-full rounded-2xl bg-linear-to-r from-brand-600 to-brand-500 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:from-brand-700 hover:to-brand-600 active:scale-95 ${
                 maxQty === 0 ? "cursor-not-allowed opacity-50" : ""
               }`}
             >

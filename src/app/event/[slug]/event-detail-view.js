@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import Icon from "@/app/landing/Icon";
@@ -8,6 +8,20 @@ import notify from "@/lib/sweetalert";
 import { availableTickets } from "@/lib/booking-store";
 import { INITIAL_EVENTS } from "@/app/landing/data";
 import { BRAND } from "@/constants/brand";
+import { organizerSlug } from "@/lib/slug";
+import OrganizerCard from "@/components/events/organizer-card";
+import {
+  getOrganizationBySlug,
+  getOrganizationSnapshot,
+  getVerificationBadge,
+  subscribeProfiles,
+} from "@/app/dashboard-eo/_data/eo-dashboard-data";
+import {
+  getPublicEventsServerSnapshot,
+  getPublicEventsSnapshot,
+  subscribePublicEvents,
+  toLandingEvent,
+} from "@/lib/public-event-store";
 
 const MONTH_NAMES = {
   JAN: "Januari",
@@ -43,12 +57,62 @@ export default function EventDetailView({ event }) {
   const googleMapsDirectionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat}%2C${lng}`;
   const googleMapsEmbedUrl = `https://www.google.com/maps?q=${lat}%2C${lng}&z=16&output=embed&hl=id`;
 
-  const relatedEvents = INITIAL_EVENTS.filter((item) => item.id !== event.id).slice(0, 3);
+  // Rekomendasi event lain: gabungkan katalog landing + event EO yang terbit,
+  // buang event saat ini, tampilkan maksimal 3.
+  const publishedAll = useSyncExternalStore(
+    subscribePublicEvents,
+    getPublicEventsSnapshot,
+    getPublicEventsServerSnapshot
+  );
+  const relatedEvents = (() => {
+    const pool = [
+      ...INITIAL_EVENTS,
+      ...publishedAll.map((record) => toLandingEvent(record)).filter(Boolean),
+    ];
+    const seen = new Set();
+    return pool
+      .filter((item) => {
+        if (String(item.id) === String(event.id)) return false;
+        if (item.slug && item.slug === event.slug) return false;
+        if (item.slug && seen.has(item.slug)) return false;
+        if (item.slug) seen.add(item.slug);
+        return true;
+      })
+      .slice(0, 3);
+  })();
   const formattedDate = `${event.day} ${MONTH_NAMES[event.month] || event.month} ${event.year}`;
-  const startingPrice = Math.min(...event.ticketTypes.map((type) => type.price));
 
-  const handleCopyCoordinates = async () => {
-    const text = `${lat}, ${lng}`;
+  // Logo penyelenggara di kartu "Diselenggarakan oleh" disambung ke profil EO di dashboard.
+  const organizerKey = organizerSlug(event.organizer?.name || "");
+  const readEoProfile = () =>
+    event.penyelenggaraId
+      ? getOrganizationSnapshot(event.penyelenggaraId)
+      : getOrganizationBySlug(organizerKey)?.profile || null;
+  const eoMatch = useSyncExternalStore(subscribeProfiles, readEoProfile, readEoProfile);
+  const organizer = eoMatch
+    ? {
+        ...event.organizer,
+        name: eoMatch.name || event.organizer.name,
+        logo: eoMatch.logoData || eoMatch.logo || event.organizer.logo,
+        slug: eoMatch.slug || event.organizer.slug || organizerKey,
+        verification: getVerificationBadge(eoMatch),
+        kota: eoMatch.kota || event.organizer.kota || "",
+        publicEmail: eoMatch.publicEmail || event.organizer.publicEmail || "",
+        whatsapp: eoMatch.whatsapp || event.organizer.whatsapp || "",
+        socials: event.organizer.socials || [],
+      }
+    : event.organizer;
+  const ticketTypes = event.ticketTypes || [];
+  const startingPrice = ticketTypes.length
+    ? Math.min(...ticketTypes.map((type) => Number(type.price || 0)))
+    : Number(event.price || 0);
+
+  // Salin tautan peta asli (sudah berisi pin), bukan koordinat mentah.
+  // Kalau EO tidak mengisi tautan, pakai URL pencarian berbasis koordinat.
+  const mapShareLink = event.mapUrl || googleMapsUrl;
+
+  const handleCopyMapLink = async () => {
+    const text = mapShareLink;
 
     const legacyCopy = () => {
       const textarea = document.createElement("textarea");
@@ -69,14 +133,12 @@ export default function EventDetailView({ event }) {
       } else if (!legacyCopy()) {
         throw new Error("copy unavailable");
       }
-      notify.toast("Koordinat lokasi berhasil disalin.");
+      notify.toast("Tautan peta berhasil disalin.");
     } catch {
       if (legacyCopy()) {
-        notify.toast("Koordinat lokasi berhasil disalin.");
+        notify.toast("Tautan peta berhasil disalin.");
       } else {
-        notify.error(
-          "Browser tidak mengizinkan penyalinan otomatis. Salin manual dari teks koordinat."
-        );
+        notify.info(`Salin manual tautan ini: ${mapShareLink}`);
       }
     }
   };
@@ -320,12 +382,13 @@ export default function EventDetailView({ event }) {
                 </span>
                 <button
                   type="button"
-                  onClick={handleCopyCoordinates}
-                  aria-label="Salin koordinat GPS"
+                  onClick={handleCopyMapLink}
+                  aria-label="Salin tautan peta"
+                  title="Salin tautan Google Maps yang langsung membuka pin lokasi"
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 font-bold text-slate-600 transition hover:border-brand-300 hover:text-brand-700"
                 >
                   <Icon name="link" className="h-3 w-3" />
-                  Salin
+                  Salin link peta
                 </button>
               </div>
 
@@ -363,24 +426,11 @@ export default function EventDetailView({ event }) {
           <div className="lg:sticky lg:top-24 space-y-4">
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-lg shadow-slate-900/5">
               <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Mulai dari
+                Harga mulai dari
               </span>
               <p className="mt-1 text-3xl font-black text-slate-900">
                 {formatRupiah(startingPrice)}
               </p>
-              <p className="mt-1 text-xs text-slate-500">per orang, harga Early Bird</p>
-
-              <div className="mt-4 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">
-                <span className="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                Sisa {available} tiket
-              </div>
-
-              <div className="mt-4 rounded-2xl border border-brand-200 bg-brand-50/70 p-4">
-                <p className="text-xs font-bold text-slate-800">Beberapa pilihan tiket tersedia</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                  Early Bird, Reguler, dan Bundling. Pilih kategori untuk melihat harga &amp; kuota.
-                </p>
-              </div>
 
               <Link
                 href={`/event/${event.slug}/tiket`}
@@ -388,7 +438,7 @@ export default function EventDetailView({ event }) {
                   available === 0 ? "pointer-events-none cursor-not-allowed opacity-50" : ""
                 }`}
               >
-                {available === 0 ? "Tiket Habis" : "Pilih Kategori Tiket"}
+                {available === 0 ? "Tiket Habis" : "Pesan sekarang"}
                 <Icon name="arrowRight" className="h-4 w-4" />
               </Link>
 
@@ -409,47 +459,10 @@ export default function EventDetailView({ event }) {
             </div>
 
             {/* Penyelenggara + media sosial */}
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-5">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Diselenggarakan oleh
-              </p>
-
-              <div className="mt-3 flex items-center gap-3">
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white">
-                  <Image
-                    src={event.organizer.logo}
-                    alt={`Logo ${event.organizer.name}`}
-                    width={48}
-                    height={48}
-                    className="h-12 w-12 object-contain"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <h3 className="truncate text-sm font-extrabold text-slate-900">
-                    {event.organizer.name}
-                  </h3>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                    {event.organizer.tagline}
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                {event.organizer.socials.map((social) => (
-                  <a
-                    key={social.name}
-                    href={social.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${social.name} ${event.organizer.name}`}
-                    title={social.name}
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
-                  >
-                    <Icon name={social.icon} className="h-4 w-4" />
-                  </a>
-                ))}
-              </div>
-            </div>
+            <OrganizerCard
+              organizer={organizer}
+              contactOverride={event.contactOverride || {}}
+            />
 
             <div className="rounded-2xl border border-slate-200/80 bg-white p-5">
               <p className="text-sm font-bold text-slate-900">Ada pertanyaan soal event ini?</p>

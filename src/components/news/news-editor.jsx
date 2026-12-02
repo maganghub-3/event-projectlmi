@@ -2,16 +2,19 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { FormSelect } from "@/components/ui/form-select";
 import notify from "@/lib/sweetalert";
 import {
   CATEGORIES,
-  getNewsById,
+  getNewsSnapshot,
+  getServerNewsSnapshot,
   saveNewsItem,
+  subscribeNews,
 } from "@/data/news-store";
 
 const EMPTY_FORM = {
@@ -44,6 +47,18 @@ function slugify(text = "") {
     .replace(/-+/g, "-");
 }
 
+function formFromNews(existing) {
+  if (!existing) return { ...EMPTY_FORM };
+  return {
+    ...EMPTY_FORM,
+    ...existing,
+    photo: existing.photo || "",
+    photoCaption: existing.photoCaption || "",
+    photoAlt: existing.photoAlt || existing.title || "",
+    tags: (existing.tags || []).join(", "),
+  };
+}
+
 function Field({ label, hint, children, className = "" }) {
   return (
     <label className={`block ${className}`}>
@@ -54,49 +69,31 @@ function Field({ label, hint, children, className = "" }) {
   );
 }
 
-export default function NewsEditor({ role, basePath }) {
-  const isAdmin = role === "super_admin";
+export default function NewsEditor({ basePath }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const editId = searchParams.get("edit");
-  const existing = editId ? getNewsById(editId) : null;
+  const newsItems = useSyncExternalStore(subscribeNews, getNewsSnapshot, getServerNewsSnapshot);
+  const existing = editId ? newsItems.find((item) => item.id === editId) ?? null : null;
 
-  const [form, setForm] = useState(() => {
-    if (!existing) return { ...EMPTY_FORM };
-    return {
-      title: existing.title || "",
-      slug: existing.slug || "",
-      category: existing.category || "musik",
-      categoryLabel: existing.categoryLabel || "Konser Musik",
-      partner: existing.partner || "",
-      city: existing.city || "",
-      photo: existing.photo || "",
-      photoCaption: existing.photoCaption || "",
-      photoAlt: existing.photoAlt || existing.title || "",
-      summary: existing.summary || "",
-      content: existing.content || "",
-      tags: (existing.tags || []).join(", "),
-      metaDescription: existing.metaDescription || "",
-      readTime: existing.readTime || "3 menit baca",
-      status: existing.status || "draft",
-    };
+  const formKey = existing?.id || `new:${editId || "blank"}`;
+  const [formState, setFormState] = useState(() => ({ key: formKey, value: formFromNews(existing) }));
+  const form = formState.key === formKey ? formState.value : formFromNews(existing);
+  const setForm = (update) => setFormState((current) => {
+    const currentValue = current.key === formKey ? current.value : formFromNews(existing);
+    return { key: formKey, value: typeof update === "function" ? update(currentValue) : update };
   });
 
   const [previewMode, setPreviewMode] = useState(false);
   const [savedAt, setSavedAt] = useState(null);
   const editorRef = useRef(null);
 
+  useEffect(() => {
+    if (editorRef.current) editorRef.current.innerHTML = form.content || "";
+  }, [formKey, form.content]);
+
   const setField = (key, value) =>
     setForm((prev) => ({ ...prev, [key]: value }));
-
-  useEffect(() => {
-    if (!editorRef.current) return;
-    const next = form.content || "";
-    if (editorRef.current.innerHTML !== next) {
-      editorRef.current.innerHTML = next;
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -147,7 +144,20 @@ export default function NewsEditor({ role, basePath }) {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => setField("photo", String(reader.result));
+    reader.onerror = () => notify.toast("Gambar tidak dapat dibaca.");
+    reader.onload = () => {
+      const image = new Image();
+      image.onerror = () => notify.toast("Gambar tidak dapat diproses.");
+      image.onload = () => {
+        const scale = Math.min(1, 1400 / image.width, 1000 / image.height);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(image.width * scale));
+        canvas.height = Math.max(1, Math.round(image.height * scale));
+        canvas.getContext("2d")?.drawImage(image, 0, 0, canvas.width, canvas.height);
+        setField("photo", canvas.toDataURL("image/webp", 0.78));
+      };
+      image.src = String(reader.result);
+    };
     reader.readAsDataURL(file);
   };
 
@@ -163,8 +173,8 @@ export default function NewsEditor({ role, basePath }) {
       .map((tag) => tag.trim())
       .filter(Boolean);
 
-    saveNewsItem(
-      {
+    try {
+      saveNewsItem({
         ...form,
         title,
         slug: form.slug.trim() || slugify(title),
@@ -175,9 +185,13 @@ export default function NewsEditor({ role, basePath }) {
         readTime: `${Math.max(1, Math.ceil(wordCount / 200))} menit baca`,
         status: nextStatus,
         updatedAt: "Baru saja",
-      },
-      existing?.id ?? null
-    );
+      }, existing?.id ?? null);
+    } catch (error) {
+      notify.toast(error?.name === "QuotaExceededError"
+        ? "Penyimpanan browser penuh. Hapus beberapa cerita atau gunakan gambar yang lebih kecil."
+        : error?.message || "Cerita gagal disimpan.");
+      return;
+    }
 
     notify.toast(
       nextStatus === "published"
@@ -381,35 +395,29 @@ export default function NewsEditor({ role, basePath }) {
             Pengaturan Berita
           </p>
           <div className="mt-4 space-y-4">
-            <Field label="Status">
-              <select
-                value={form.status}
-                onChange={(event) => setField("status", event.target.value)}
-                className={fieldClass}
-              >
-                <option value="draft">Draft</option>
-                <option value="review">Menunggu Review</option>
-                {isAdmin && <option value="published">Dipublikasikan</option>}
-              </select>
-            </Field>
+            <FormSelect
+              name="status"
+              label="Status"
+              value={form.status}
+              onChange={(event) => setField("status", event.target.value)}
+              options={[
+                { value: "draft", label: "Draft" },
+                { value: "review", label: "Menunggu Review" },
+                { value: "published", label: "Dipublikasikan" },
+              ]}
+            />
 
-            <Field label="Kategori">
-              <select
-                value={form.category}
-                onChange={(event) => {
-                  const category = CATEGORIES.find((item) => item.id === event.target.value);
-                  setField("category", event.target.value);
-                  setField("categoryLabel", category?.label || "");
-                }}
-                className={fieldClass}
-              >
-                {CATEGORIES.map((category) => (
-                  <option key={category.id} value={category.id}>
-                    {category.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
+            <FormSelect
+              name="category"
+              label="Kategori"
+              value={form.category}
+              onChange={(event) => {
+                const category = CATEGORIES.find((item) => item.id === event.target.value);
+                setField("category", event.target.value);
+                setField("categoryLabel", category?.label || "");
+              }}
+              options={CATEGORIES.map((category) => ({ value: category.id, label: category.label }))}
+            />
 
             <Field label="Slug URL" hint="Otomatis dari judul, bisa diubah manual.">
               <Input
@@ -474,9 +482,9 @@ export default function NewsEditor({ role, basePath }) {
                 variant="primary"
                 fullWidth
                 rounded="xl"
-                onClick={() => handleSubmit(isAdmin ? "published" : "review")}
+                onClick={() => handleSubmit("published")}
               >
-                {isAdmin ? "Publikasikan" : "Kirim untuk Review"}
+                Publikasikan
               </Button>
             </div>
           </div>

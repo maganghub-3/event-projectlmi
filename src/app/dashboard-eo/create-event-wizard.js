@@ -4,6 +4,8 @@ import { useState } from "react";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
+import { FormSelect } from "@/components/ui/form-select";
 import { Textarea } from "@/components/ui/textarea";
 import notify from "@/lib/sweetalert";
 import { useRequireRole } from "@/lib/useRequireRole";
@@ -192,19 +194,13 @@ export default function CreateEventWizard({ onClose, onCreated }) {
               />
             </Field>
           </div>
-          <Field label="Kategori">
-            <select
-              value={values.category}
-              onChange={(e) => setValue("category", e.target.value)}
-              className="h-11 w-full rounded-xl border border-input bg-transparent px-3 text-sm"
-            >
-              {CATEGORIES.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <FormSelect
+            name="category"
+            label="Kategori"
+            value={values.category}
+            onChange={(e) => setValue("category", e.target.value)}
+            options={CATEGORIES.map((cat) => ({ value: cat.id, label: cat.label }))}
+          />
           <Field label="Kota">
             <Input
               placeholder="Contoh: Surabaya"
@@ -220,10 +216,10 @@ export default function CreateEventWizard({ onClose, onCreated }) {
             />
           </Field>
           <Field label="Tanggal Pelaksanaan">
-            <Input
-              type="date"
+            <DatePicker
+              name="date"
               value={values.date}
-              onChange={(e) => setValue("date", e.target.value)}
+              onChange={(val) => setValue("date", val)}
             />
           </Field>
           <div className="sm:col-span-2">
@@ -263,17 +259,17 @@ export default function CreateEventWizard({ onClose, onCreated }) {
             />
           </Field>
           <Field label="Mulai Jual">
-            <Input
-              type="date"
+            <DatePicker
+              name="saleStart"
               value={values.saleStart}
-              onChange={(e) => setValue("saleStart", e.target.value)}
+              onChange={(val) => setValue("saleStart", val)}
             />
           </Field>
           <Field label="Akhir Jual">
-            <Input
-              type="date"
+            <DatePicker
+              name="saleEnd"
               value={values.saleEnd}
-              onChange={(e) => setValue("saleEnd", e.target.value)}
+              onChange={(val) => setValue("saleEnd", val)}
             />
           </Field>
         </div>

@@ -45,19 +45,14 @@ export function escapeHtml(value = "") {
 }
 
 // Tujuan setelah login, ditentukan dari peran & status penyelenggara.
-// Catatan: halaman /organizer/status belum tersedia, jadi EO yang masih
-// menunggu verifikasi diarahkan ke ringkasan organizer.
+// Semua EO (termasuk yang masih menunggu verifikasi) memakai panel /dashboard-eo;
+// status verifikasi ditampilkan di header panel tersebut.
 export function getHomePath(user) {
   const roles = Array.isArray(user?.roles) ? user.roles : [];
-  const organizerStatus = user?.organizer?.status;
 
   if (roles.includes("super_admin")) return "/dashboard-admin";
   if (roles.includes("crew")) return "/scan";
-  if (roles.includes("organizer") && organizerStatus === "approved") {
-    return "/dashboard-eo";
-  }
-  if (roles.includes("organizer") && organizerStatus === "pending") {
-    return "/organizer";
-  }
-  return "/"; // pembeli biasa
+  if (roles.includes("organizer")) return "/dashboard-eo";
+  if (roles.includes("buyer")) return "/dashboard-user";
+  return "/";
 }

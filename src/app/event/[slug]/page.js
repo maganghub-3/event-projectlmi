@@ -1,10 +1,9 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import Navbar from "@/app/landing/Navbar";
 import SiteFooter from "@/components/layout/site-footer";
 import { BRAND } from "@/constants/brand";
 import { getEventBySlug, INITIAL_EVENTS } from "@/app/landing/data";
-import EventDetailView from "./event-detail-view";
+import EventResolver from "./event-resolver";
 
 export function generateStaticParams() {
   return INITIAL_EVENTS.map((event) => ({ slug: event.slug }));
@@ -14,10 +13,10 @@ export async function generateMetadata({ params }) {
   const { slug } = await params;
   const event = getEventBySlug(slug);
 
+  // Event hasil EO hanya ada di localStorage, jadi tidak bisa dibaca saat
+  // generateMetadata. Tetap pakai judul netral; resolver klien yang memutuskan.
   if (!event) {
-    return {
-      title: `Event Tidak Ditemukan - ${BRAND.name}`,
-    };
+    return { title: `Event - ${BRAND.name}` };
   }
 
   return {
@@ -26,29 +25,25 @@ export async function generateMetadata({ params }) {
   };
 }
 
+async function Resolver({ paramsPromise }) {
+  const { slug } = await paramsPromise;
+  return <EventResolver slug={slug} />;
+}
+
 export default function EventDetailPage({ params }) {
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans selection:bg-brand-200 selection:text-brand-900">
       <Navbar />
 
-      {/* Konten bergantung pada `params` URL, dibungkus Suspense agar
-          App Shell tetap statis dan navigasi tetap instan. */}
+      {/* Event hasil EO hanya diketahui di browser, jadi resolver dibungkus
+          Suspense supaya App Shell tetap statis. */}
       <Suspense fallback={<EventDetailSkeleton />}>
-        <EventContent params={params} />
+        <Resolver paramsPromise={params} />
       </Suspense>
 
       <SiteFooter />
     </div>
   );
-}
-
-async function EventContent({ params }) {
-  const { slug } = await params;
-  const event = getEventBySlug(slug);
-
-  if (!event) notFound();
-
-  return <EventDetailView event={event} />;
 }
 
 function EventDetailSkeleton() {

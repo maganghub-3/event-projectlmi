@@ -84,7 +84,7 @@ export async function GET(request, context) {
 }
 
 export async function PUT(request, context) {
-  const { user, response } = requireRole(request, "ADMIN_EVENT");
+  const { user, response } = await requireRole(request, "ADMIN_EVENT");
   if (response) return response;
 
   const eventId = Number((await context.params).id);

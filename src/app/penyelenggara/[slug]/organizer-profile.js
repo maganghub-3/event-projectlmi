@@ -8,23 +8,22 @@ import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import Navbar from "@/app/landing/Navbar";
+import { INITIAL_EVENTS } from "@/app/landing/data";
+import { organizerSlug } from "@/lib/slug";
+import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
+import {
+  getPublicEventsServerSnapshot,
+  getPublicEventsSnapshot,
+  subscribePublicEvents,
+} from "@/lib/public-event-store";
 import {
   EO_EVENTS,
   formatRupiah,
-  getOrganizationServerSnapshot,
-  getOrganizationSnapshot,
-  getProfileStatus,
+  getOrganizationBySlug,
+  getOrganizationServerSnapshotBySlug,
   subscribeProfiles,
+  toPublicProfile,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
-
-function slugify(text = "") {
-  return text
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/-+/g, "-");
-}
 
 const CATEGORY_KEYS = {
   "Musik & Konser": "musik",
@@ -32,27 +31,74 @@ const CATEGORY_KEYS = {
   "Workshop & Kelas": "workshop",
 };
 
+const CATEGORY_LABELS = {
+  musik: "Musik & Konser",
+  festival: "Festival & Kuliner",
+  workshop: "Workshop & Kelas",
+  seni: "Seni & Pameran",
+  olahraga: "Olahraga & Komunitas",
+};
+
+// Profil dari katalog landing (event yang belum punya akun EO di dashboard).
+function landingOrganizerBySlug(slug) {
+  return (
+    INITIAL_EVENTS.find(
+      (event) => organizerSlug(event.organizer?.name || "") === slug
+    )?.organizer || null
+  );
+}
+
+function landingEventsFor(name) {
+  return INITIAL_EVENTS.filter((event) => event.organizer?.name === name).map(
+    (event) => ({
+      id: `landing-${event.id}`,
+      slug: event.slug,
+      title: event.title,
+      category: event.category,
+      date: `${event.day} ${event.month} ${event.year}`,
+      venue: event.venue,
+      city: event.city,
+      price: event.price,
+      soldLabel: `${event.attendeesCount} tiket terjual`,
+    })
+  );
+}
+
+function socialLinksFromHandles(socials = {}) {
+  return [
+    {
+      label: "instagram",
+      icon: "instagram",
+      url: socials.instagram
+        ? `https://instagram.com/${String(socials.instagram).replace(/^@/, "")}`
+        : "",
+    },
+    {
+      label: "tiktok",
+      icon: "tiktok",
+      url: socials.tiktok
+        ? `https://tiktok.com/${String(socials.tiktok).replace(/^@/, "")}`
+        : "",
+    },
+    { label: "website", icon: "globe", url: socials.website || "" },
+  ].filter((social) => social.url);
+}
+
 export default function OrganizerProfile({ slug }) {
-  const pen1 = useSyncExternalStore(
+  const matched = useSyncExternalStore(
     subscribeProfiles,
-    () => getOrganizationSnapshot("pen-1"),
-    () => getOrganizationServerSnapshot("pen-1")
+    () => getOrganizationBySlug(slug),
+    () => getOrganizationServerSnapshotBySlug(slug)
   );
-  const pen2 = useSyncExternalStore(
-    subscribeProfiles,
-    () => getOrganizationSnapshot("pen-2"),
-    () => getOrganizationServerSnapshot("pen-2")
+  const published = useSyncExternalStore(
+    subscribePublicEvents,
+    getPublicEventsSnapshot,
+    getPublicEventsServerSnapshot
   );
 
-  const matched = [
-    { id: "pen-1", profile: pen1 },
-    { id: "pen-2", profile: pen2 },
-  ].find(
-    (entry) =>
-      entry.id === slug || slugify(entry.profile?.name || "") === slug
-  );
+  const landingOrganizer = matched ? null : landingOrganizerBySlug(slug);
 
-  if (!matched) {
+  if (!matched && !landingOrganizer) {
     return (
       <div className="min-h-screen bg-[#F7F8FC] flex flex-col">
         <Navbar />
@@ -69,28 +115,90 @@ export default function OrganizerProfile({ slug }) {
     );
   }
 
-  const { id, profile } = matched;
-  const events = EO_EVENTS.filter((event) => event.penyelenggaraId === id);
-  const status = getProfileStatus(profile);
-  const socials = [
-    ["instagram", `https://instagram.com/${String(profile.socials?.instagram || "").replace(/^@/, "")}`],
-    ["tiktok", `https://tiktok.com/${String(profile.socials?.tiktok || "").replace(/^@/, "")}`],
-    ["website", profile.socials?.website],
-  ].filter(([, url]) => url);
+  // Paket data publik aman — tidak pernah memuat PIC, email akun, rekening, dokumen.
+  const profile = matched
+    ? toPublicProfile(matched.profile)
+    : {
+        name: landingOrganizer.name,
+        slug: organizerSlug(landingOrganizer.name || ""),
+        description: landingOrganizer.tagline || "",
+        logo: landingOrganizer.logo || "",
+        banner: "",
+        kota: "",
+        kategori: [],
+        publicEmail: "",
+        whatsapp: "",
+        socials: {},
+        verification: VERIFICATION_BADGES.TERVERIFIKASI,
+      };
+
+  const socialLinks = matched
+    ? socialLinksFromHandles(profile.socials)
+    : (landingOrganizer.socials || []).map((social) => ({
+        label: social.name,
+        icon: social.icon,
+        url: social.href,
+      }));
+
+  const organizerName = profile.name;
+  const organizerKey = organizerSlug(organizerName);
+
+  const publishedEvents = published
+    .filter(
+      (item) =>
+        organizerSlug(item.organizerName || "") === organizerKey ||
+        item.organizerSlug === profile.slug ||
+        (matched && item.penyelenggaraId === matched.ownerId)
+    )
+    .map((item) => {
+      const prices = (item.tickets || []).map((ticket) => Number(ticket.price || 0));
+      const sold = (item.tickets || []).reduce((sum, ticket) => sum + Number(ticket.sold || 0), 0);
+      return {
+        id: item.id,
+        slug: item.slug,
+        title: item.title,
+        category: item.category,
+        date: `${item.day} ${item.month} ${item.year}`,
+        venue: item.venueName,
+        city: item.city,
+        price: prices.length ? Math.min(...prices) : 0,
+        soldLabel: `${sold} tiket terjual`,
+      };
+    });
+
+  const events = [
+    ...publishedEvents,
+    ...(matched
+      ? EO_EVENTS.filter((event) => event.penyelenggaraId === matched.ownerId).map((event) => ({
+          id: event.id,
+          slug: event.slug,
+          title: event.title,
+          category: event.category,
+          date: event.date,
+          venue: event.venue,
+          city: event.city,
+          price: event.price,
+          soldLabel: `${event.sold} tiket terjual`,
+        }))
+      : landingEventsFor(landingOrganizer.name)),
+  ];
 
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans">
       <Navbar />
 
       <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+        {/* Banner */}
+        <div className="mb-6 h-32 w-full overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-brand-600 to-brand-400 sm:h-44">
+          {profile.banner ? (
+            <img src={profile.banner} alt={`Banner ${profile.name}`} className="h-full w-full object-cover" />
+          ) : null}
+        </div>
+
         <section className="flex flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
           <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-36 sm:w-36">
-            {profile.logoData || profile.logo ? (
-              <img
-                src={profile.logoData || profile.logo}
-                alt={`Logo ${profile.name}`}
-                className="h-full w-full object-cover"
-              />
+            {profile.logo ? (
+              <img src={profile.logo} alt={`Logo ${profile.name}`} className="h-full w-full object-cover" />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-slate-400">
                 <Icon name="building" className="h-10 w-10" />
@@ -103,24 +211,57 @@ export default function OrganizerProfile({ slug }) {
               <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
                 {profile.name}
               </h1>
-              <Badge variant={status === "Terverifikasi" ? "success" : "warning"}>
-                {status}
+              <Badge variant={profile.verification === VERIFICATION_BADGES.TERVERIFIKASI ? "success" : "warning"}>
+                {profile.verification}
               </Badge>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-slate-500">
               {profile.description || "Penyelenggara event mitra LMI Event."}
             </p>
+            <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">
+              {profile.kota && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Icon name="mapPin" className="h-3.5 w-3.5" /> {profile.kota}
+                </span>
+              )}
+              {profile.kategori?.length > 0 && (
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {profile.kategori.map((id) => (
+                    <span key={id} className="rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-600">
+                      {CATEGORY_LABELS[id] || id}
+                    </span>
+                  ))}
+                </span>
+              )}
+            </div>
+
+            {/* Kontak publik (terpisah dari email akun & PIC) */}
+            {(profile.publicEmail || profile.whatsapp) && (
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                {profile.publicEmail && (
+                  <a href={`mailto:${profile.publicEmail}`} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 font-bold transition hover:bg-brand-50 hover:text-brand-700">
+                    <Icon name="mail" className="h-3.5 w-3.5" /> {profile.publicEmail}
+                  </a>
+                )}
+                {profile.whatsapp && (
+                  <a href={`https://wa.me/${String(profile.whatsapp).replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 font-bold transition hover:bg-brand-50 hover:text-brand-700">
+                    <Icon name="chat" className="h-3.5 w-3.5" /> {profile.whatsapp}
+                  </a>
+                )}
+              </div>
+            )}
+
             <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-              {socials.map(([label, url]) => (
+              {socialLinks.map((social) => (
                 <a
-                  key={label}
-                  href={url}
+                  key={social.label}
+                  href={social.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 font-bold capitalize transition hover:bg-brand-50 hover:text-brand-700"
                 >
-                  <Icon name={label === "website" ? "globe" : label} className="h-3.5 w-3.5" />
-                  {label}
+                  <Icon name={social.icon} className="h-3.5 w-3.5" />
+                  {social.label}
                 </a>
               ))}
             </div>
@@ -140,32 +281,44 @@ export default function OrganizerProfile({ slug }) {
             <span className="text-xs text-slate-500">{events.length} acara</span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {events.map((event) => (
-              <Link
-                key={event.id}
-                href={`/sub-kategori?c=${CATEGORY_KEYS[event.category] || "all"}`}
-                className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md"
-              >
-                <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
-                  {event.category}
-                </span>
-                <h3 className="mt-1 text-base font-extrabold text-slate-900">{event.title}</h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  {event.date} • {event.venue}, {event.city}
-                </p>
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-                  <span className="font-bold text-brand-700">{formatRupiah(event.price)}</span>
-                  <span className="text-slate-400">{event.sold} tiket terjual</span>
-                </div>
-              </Link>
-            ))}
-          </div>
+          {events.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-sm text-slate-500">
+              Penyelenggara ini belum memiliki acara publik.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {events.map((event) => {
+                const href = event.slug
+                  ? `/event/${event.slug}`
+                  : `/sub-kategori?c=${CATEGORY_KEYS[event.category] || "all"}`;
+
+                return (
+                  <Link
+                    key={event.id}
+                    href={href}
+                    className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md"
+                  >
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
+                      {event.category}
+                    </span>
+                    <h3 className="mt-1 text-base font-extrabold text-slate-900">{event.title}</h3>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {event.date} • {event.venue}, {event.city}
+                    </p>
+                    <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
+                      <span className="font-bold text-brand-700">{formatRupiah(event.price)}</span>
+                      <span className="text-slate-400">{event.soldLabel || `${event.sold} tiket terjual`}</span>
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </section>
       </main>
 
       <footer className="mt-auto border-t border-slate-200 bg-white py-8 text-center text-xs text-slate-400">
-        Profil ini ditampilkan dari data contoh penyelenggara.
+        Profil penyelenggara ini ditampilkan dari data penyelenggara di LMI Event.
       </footer>
     </div>
   );

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -6,6 +6,13 @@ import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import notify from "@/lib/sweetalert";
 import { escapeHtml } from "@/lib/auth-utils";
 import { useRequireRole } from "@/lib/useRequireRole";
@@ -29,6 +36,7 @@ import {
 import { SalesChart } from "./event/[id]/event-panels";
 import CreateEventWizard from "./create-event-wizard";
 import ProfileView from "./profile-view";
+import { maskBankNumber } from "@/lib/organizer-profile-config";
 
 function PageHeader({ label, title, description, children }) {
   return (
@@ -74,7 +82,7 @@ function MetricCards({ metrics }) {
   );
 }
 
-export default function DashboardView({ section }) {
+export default function DashboardView({ section, initialTab }) {
   const { user } = useRequireRole("organizer");
   const ownerId = user?.penyelenggaraId;
 
@@ -521,30 +529,36 @@ export default function DashboardView({ section }) {
                 className="h-10 rounded-xl text-xs"
                 aria-label="Cari pesanan"
               />
-              <select
-                value={orderStatus}
-                onChange={(e) => setOrderStatus(e.target.value)}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs"
-                aria-label="Filter status pesanan"
-              >
-                <option value="all">Semua status</option>
-                <option value="DIBAYAR">Dibayar</option>
-                <option value="MENUNGGU">Menunggu</option>
-                <option value="DIBATALKAN">Dibatalkan</option>
-              </select>
-              <select
-                value={orderEvent}
-                onChange={(e) => setOrderEvent(e.target.value)}
-                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs"
-                aria-label="Filter acara"
-              >
-                <option value="all">Semua acara</option>
-                {events.map((ev) => (
-                  <option key={ev.id} value={ev.id}>
-                    {ev.title}
-                  </option>
-                ))}
-              </select>
+              <Select value={orderStatus} onValueChange={setOrderStatus}>
+                <SelectTrigger
+                  className="h-10 w-full rounded-xl border-slate-200 bg-white px-3 text-xs shadow-none focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100"
+                  aria-label="Filter status pesanan"
+                >
+                  <SelectValue placeholder="Semua status" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="all" className="text-xs">Semua status</SelectItem>
+                  <SelectItem value="DIBAYAR" className="text-xs">Dibayar</SelectItem>
+                  <SelectItem value="MENUNGGU" className="text-xs">Menunggu</SelectItem>
+                  <SelectItem value="DIBATALKAN" className="text-xs">Dibatalkan</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={orderEvent} onValueChange={setOrderEvent}>
+                <SelectTrigger
+                  className="h-10 w-full rounded-xl border-slate-200 bg-white px-3 text-xs shadow-none focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100"
+                  aria-label="Filter acara"
+                >
+                  <SelectValue placeholder="Semua acara" />
+                </SelectTrigger>
+                <SelectContent position="popper">
+                  <SelectItem value="all" className="text-xs">Semua acara</SelectItem>
+                  {events.map((ev) => (
+                    <SelectItem key={ev.id} value={String(ev.id)} className="text-xs">
+                      {ev.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Input
                 type="text"
                 placeholder="Cari tanggal (contoh: Des)"
@@ -745,7 +759,7 @@ export default function DashboardView({ section }) {
                 </Button>
               </div>
               <div className="mt-3 space-y-1 text-xs text-slate-600">
-                <p><strong className="text-slate-800">{bank?.name || "-"}</strong> • {bank?.number || "-"}</p>
+                <p><strong className="text-slate-800">{bank?.name || "-"}</strong> • {maskBankNumber(bank?.number || "")}</p>
                 <p>a.n. {bank?.holder || "-"}</p>
               </div>
             </section>
@@ -829,7 +843,14 @@ export default function DashboardView({ section }) {
 
   /* --------------------------- PROFIL ORGANISASI -------------------------- */
   if (section === "profil") {
-    return <ProfileView ownerId={ownerId} actorName={user?.name} />;
+    return (
+      <ProfileView
+        ownerId={ownerId}
+        actorName={user?.name}
+        accountEmail={user?.email || ""}
+        initialTab={initialTab}
+      />
+    );
   }
   /* -------------------------------- BANTUAN ------------------------------- */
   if (section === "bantuan") {

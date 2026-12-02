@@ -27,9 +27,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import notify from "@/lib/sweetalert";
-import { getEventBySlug } from "@/app/landing/data";
+import { resolveLandingEventBySlug } from "@/lib/public-event-store";
+import { getSession } from "@/lib/session";
 import { getLatestDraft, makeAttendees, saveAttendees } from "@/lib/booking-store";
-import { identityLabel } from "@/constants/identity";
+import { getIdentityRule, identityLabel } from "@/constants/identity";
 import { pemesanSchema, IDENTITY_OPTIONS } from "@/lib/schemas/pemesan";
 
 const MONTH_NAMES = {
@@ -69,7 +70,7 @@ export default function PemesanView() {
         return;
       }
 
-      const foundEvent = getEventBySlug(draft.eventSlug);
+      const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
       const ticketCount = draft.qty * (draft.ticketCount || 1);
       if (!foundEvent || ticketCount > Math.max(0, foundEvent.spotsLeft)) {
         setInvalid(true);
@@ -81,6 +82,17 @@ export default function PemesanView() {
         draft.attendees?.length === ticketCount
           ? draft.attendees
           : makeAttendees(ticketCount);
+
+      // Prefill nama & email pemesan pertama dari sesi login agar pesanan
+      // langsung tersambung ke akun pembeli setelah pembayaran.
+      const session = getSession();
+      if (session && initial[0]) {
+        initial[0] = {
+          ...initial[0],
+          name: initial[0].name || session.name || "",
+          email: initial[0].email || session.email || "",
+        };
+      }
 
       reset({ attendees: initial });
       setOrder(draft);
@@ -245,7 +257,15 @@ export default function PemesanView() {
                             <FormItem>
                               <FormLabel>Tipe Identitas</FormLabel>
                               <Select
-                                onValueChange={input.onChange}
+                                onValueChange={(nextType) => {
+                                  input.onChange(nextType);
+                                  const nextRule = getIdentityRule(nextType);
+                                  const currentNum = form.getValues(`attendees.${index}.identityNumber`) || "";
+                                  const sanitized = nextRule.sanitize(currentNum);
+                                  form.setValue(`attendees.${index}.identityNumber`, sanitized, {
+                                    shouldValidate: Boolean(currentNum),
+                                  });
+                                }}
                                 value={input.value}
                                 defaultValue={input.value}
                               >
@@ -270,23 +290,46 @@ export default function PemesanView() {
                         <FormField
                           control={control}
                           name={`attendees.${index}.identityNumber`}
-                          render={({ field: input }) => (
-                            <FormItem>
-                              <FormLabel>Nomor Identitas</FormLabel>
-                              <FormControl>
-                                <Input
-                                  {...input}
-                                  placeholder={
-                                    watchedAttendees?.[index]?.identityType === "ktp"
-                                      ? "16 digit nomor KTP"
-                                      : "Nomor identitas"
-                                  }
-                                  className={FIELD_CLASS}
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
+                          render={({ field: input }) => {
+                            const currentType = watchedAttendees?.[index]?.identityType || "ktp";
+                            const rule = getIdentityRule(currentType);
+                            const currentLen = String(input.value || "").length;
+                            const isComplete = rule.pattern.test(String(input.value || ""));
+                            return (
+                              <FormItem>
+                                <div className="flex items-center justify-between gap-2">
+                                  <FormLabel>{rule.label}</FormLabel>
+                                  {rule.exactLength ? (
+                                    <span
+                                      className={`text-[11px] font-semibold ${
+                                        isComplete ? "text-emerald-600" : "text-slate-400"
+                                      }`}
+                                    >
+                                      {currentLen}/{rule.exactLength} digit
+                                    </span>
+                                  ) : (
+                                    <span className="text-[11px] text-slate-400">
+                                      maks. {rule.maxLength} karakter
+                                    </span>
+                                  )}
+                                </div>
+                                <FormControl>
+                                  <Input
+                                    {...input}
+                                    inputMode={rule.inputMode}
+                                    maxLength={rule.maxLength}
+                                    placeholder={rule.placeholder}
+                                    onChange={(e) => {
+                                      input.onChange(rule.sanitize(e.target.value));
+                                    }}
+                                    className={`${FIELD_CLASS} font-mono`}
+                                  />
+                                </FormControl>
+                                <p className="text-[11px] text-slate-400">{rule.hint}</p>
+                                <FormMessage />
+                              </FormItem>
+                            );
+                          }}
                         />
                       </div>
                     </div>
@@ -315,12 +358,20 @@ export default function PemesanView() {
                     <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs">
                       <div className="flex justify-between text-slate-500">
                         <span>{order.ticketTypeName} × {order.qty} paket</span>
-                        <span className="font-semibold text-slate-700">{formatRupiah(order.total)}</span>
+                        <span className="font-semibold text-slate-700">
+                          {formatRupiah(order.subtotal ?? (order.total - Number(order.infaq || 0)))}
+                        </span>
                       </div>
                       <div className="flex justify-between text-slate-500">
                         <span>Total tiket</span>
                         <span className="font-semibold text-slate-700">{fields.length} tiket</span>
                       </div>
+                      {Number(order.infaq) > 0 && (
+                        <div className="flex justify-between text-emerald-700">
+                          <span>Infaq kebaikan</span>
+                          <span className="font-bold">+{formatRupiah(order.infaq)}</span>
+                        </div>
+                      )}
                       <div className="flex justify-between text-slate-500">
                         <span>Biaya layanan</span>
                         <span className="font-bold text-emerald-600">Gratis</span>

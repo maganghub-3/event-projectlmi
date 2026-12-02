@@ -1,4 +1,4 @@
-import { CATEGORIES, INITIAL_EVENTS } from "../landing/data";
+import { CATEGORIES } from "../landing/data";
 import SubKategoriEvents from "./sub-kategori-events";
 import Navbar from "../landing/Navbar";
 
@@ -36,11 +36,6 @@ export default async function Page({ searchParams }) {
   const catId = params.c || "all";
   const cat = CATEGORIES.find((c) => c.id === catId) || CATEGORIES[0];
 
-  const eventsInCat =
-    cat.id === "all"
-      ? INITIAL_EVENTS
-      : INITIAL_EVENTS.filter((e) => e.categoryKey === cat.id);
-
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans selection:bg-brand-200 selection:text-brand-900">
       {/* Navbar & Promo Header */}
@@ -64,7 +59,7 @@ export default async function Page({ searchParams }) {
         </div>
 
         <p className="text-sm text-slate-500 mt-1.5">
-          {eventsInCat.length} event tersedia
+          Jelajahi event dalam kategori ini
         </p>
       </header>
 
