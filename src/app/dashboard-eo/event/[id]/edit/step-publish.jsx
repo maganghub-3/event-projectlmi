@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Button from "@/components/button";
+import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import EventPreview from "@/components/events/event-preview";
 import PublishChecklist from "@/components/events/publish-checklist";

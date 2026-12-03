@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { useRequireRole } from "@/lib/useRequireRole";
 import notify from "@/lib/sweetalert";
-import Button from "@/components/button";
+import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
+import BrandedLoader from "@/components/layout/branded-loader";
 import WizardShell from "@/components/events/wizard-shell";
 import StepBasicInfo from "@/components/events/step-basic-info";
 import StepSchedule from "@/components/events/step-schedule";
@@ -254,12 +255,7 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
   };
 
   if (loading) {
-    return (
-      <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center" aria-busy="true">
-        <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-brand-200 border-t-brand-600" />
-        <p className="mt-3 text-sm text-slate-500">Memuat wizard acara...</p>
-      </div>
-    );
+    return <BrandedLoader mode="inline" label="Memuat wizard acara..." />;
   }
 
   if (!event) {

@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
-import Sidebar, { buildBuyerNavItems } from "@/components/layout/sidebar";
+import Sidebar, {
+  buildBuyerNavItems,
+  resolveActiveNavId,
+} from "@/components/layout/sidebar";
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
@@ -24,7 +27,6 @@ export default function BuyerDashboardShell({ children }) {
   const { user, loading } = useRequireRole("buyer");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [, setActiveItem] = useState("overview");
   const [pendingCount, setPendingCount] = useState(0);
   const notifRef = useRef(null);
 
@@ -70,21 +72,13 @@ export default function BuyerDashboardShell({ children }) {
 
   if (loading) return <DashboardLoading label="Memuat akun pembeli..." />;
 
-  const sectionActiveItem = pathname.startsWith("/dashboard-user/tiket")
-    ? "tiket"
-    : pathname.startsWith("/dashboard-user/pesanan")
-      ? "pesanan"
-      : pathname.startsWith("/dashboard-user/profil")
-        ? "profil"
-        : pathname.startsWith("/dashboard-user/bantuan")
-          ? "bantuan"
-          : "overview";
+  const navItems = buildBuyerNavItems(pendingCount);
+  const sectionActiveItem = resolveActiveNavId(navItems, pathname) || "overview";
 
   const pageTitle = SECTION_TITLES[sectionActiveItem] ?? "Beranda Akun";
   const displayName = user?.name || "Pembeli";
   const displayEmail = user?.email || "user@lmi.id";
   const avatar = userInitials(displayName, "PB");
-  const navItems = buildBuyerNavItems(pendingCount);
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
@@ -92,8 +86,6 @@ export default function BuyerDashboardShell({ children }) {
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
-        activeItem={sectionActiveItem}
-        setActiveItem={setActiveItem}
         navItems={navItems}
         homeHref="/dashboard-user"
         user={{
@@ -225,7 +217,7 @@ export default function BuyerDashboardShell({ children }) {
               <div className="w-8 h-8 rounded-full bg-brand-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
                 {avatar}
               </div>
-              <span className="text-xs font-bold text-slate-800 hidden sm:inline truncate max-w-[160px]">
+              <span className="text-xs font-bold text-slate-800 hidden sm:inline truncate max-w-40">
                 {displayName}
               </span>
             </div>

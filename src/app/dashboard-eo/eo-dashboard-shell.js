@@ -4,7 +4,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
-import Sidebar, { EO_NAV_ITEMS } from "@/components/layout/sidebar";
+import Sidebar, {
+  EO_NAV_ITEMS,
+  resolveActiveNavId,
+} from "@/components/layout/sidebar";
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
@@ -31,16 +34,6 @@ const NOTIFICATIONS = [
   { id: "n1", icon: "ticket", title: "12 tiket baru terjual hari ini", time: "5 menit lalu", href: "/dashboard-eo/transaksi" },
   { id: "n2", icon: "checkBadge", title: "Dokumen verifikasi disetujui", time: "1 jam lalu", href: "/dashboard-eo/profil" },
   { id: "n3", icon: "wallet", title: "Payout Rp 12.500.000 dicairkan", time: "Kemarin", href: "/dashboard-eo/pencairan" },
-];
-
-const EVENT_TAB_IDS = [
-  "ringkasan",
-  "info",
-  "tiket",
-  "pesanan",
-  "peserta",
-  "laporan",
-  "pengaturan",
 ];
 
 // Menu Tingkat 2: muncul di sidebar saat EO membuka salah satu acara.
@@ -75,42 +68,15 @@ export default function EODashboardLayout({ children }) {
   const { user, loading } = useRequireRole("organizer");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [activeItem, setActiveItem] = useState(
-    pathname.includes("/berita") ? "berita" : "overview"
-  );
 
-  const eventMatch = pathname.match(
-    /^\/dashboard-eo\/event\/([^/]+)(?:\/([^/]+))?/
-  );
+  const eventMatch = pathname.match(/^\/dashboard-eo\/event\/([^/]+)/);
   const inEvent = Boolean(eventMatch);
   const eventId = eventMatch?.[1];
-  const eventTab = eventMatch?.[2];
 
   const sidebarNavItems = inEvent ? buildEventNavItems(eventId) : EO_NAV_ITEMS;
-
-  const sectionActiveItem = pathname.startsWith("/dashboard-eo/events")
-    ? "events"
-    : pathname.startsWith("/dashboard-eo/transaksi")
-      ? "transaksi"
-      : pathname.startsWith("/dashboard-eo/pencairan")
-        ? "payout"
-        : pathname.startsWith("/dashboard-eo/laporan")
-          ? "laporan"
-          : pathname.startsWith("/dashboard-eo/profil")
-            ? "profil"
-            : pathname.startsWith("/dashboard-eo/bantuan")
-              ? "bantuan"
-              : pathname.startsWith("/dashboard-eo/panduan")
-                ? "panduan"
-                : pathname.includes("/berita")
-                  ? "berita"
-                  : "overview";
-
-  const sidebarActiveItem = inEvent
-    ? EVENT_TAB_IDS.includes(eventTab)
-      ? eventTab
-      : "ringkasan"
-    : sectionActiveItem;
+  const sectionActiveItem = pathname.startsWith("/dashboard-eo/panduan")
+    ? "panduan"
+    : resolveActiveNavId(EO_NAV_ITEMS, pathname) || "overview";
 
   if (loading) {
     return <DashboardLoading label="Memuat panel EO..." />;
@@ -144,8 +110,6 @@ export default function EODashboardLayout({ children }) {
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
-        activeItem={sidebarActiveItem}
-        setActiveItem={setActiveItem}
         navItems={sidebarNavItems}
         homeHref="/dashboard-eo"
         user={{

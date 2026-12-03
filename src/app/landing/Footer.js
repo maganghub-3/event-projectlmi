@@ -87,9 +87,9 @@ const SOCIAL_LINKS = [
 
 export default function Footer() {
   return (
-    <footer className="bg-slate-900 text-slate-300 pt-16 pb-12 border-t border-slate-800">
+    <footer className="bg-brand-700 text-slate-300 pt-16 pb-12 border-t border-slate-800">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-slate-800 text-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-[#ffaa22] text-sm">
           {/* Brand Column (Logo LMI Event Asli) */}
           <div className="lg:col-span-4 space-y-4">
             <Link href="/#beranda" className="inline-flex items-center" aria-label={`${BRAND.name} - Beranda`}>

@@ -1,33 +1,81 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
 import notify from "@/lib/sweetalert";
 import { clearSession } from "@/lib/session";
 import { authFetch, clearToken, getToken } from "@/lib/authClient";
 
-export const ADMIN_NAV_ITEMS = [
-  {
-    title: "Menu Utama",
-    items: [
-      { id: "overview", label: "Ringkasan", href: "/dashboard-admin", icon: "dashboard" },
-      { id: "events", label: "Kelola Event", href: "/dashboard-admin#events", icon: "ticket", badge: "48" },
-      { id: "berita", label: "Kelola Berita", href: "/dashboard-admin/berita", icon: "news" },
-      { id: "organizers", label: "Verifikasi EO", href: "/dashboard-admin#verifikasi-eo", icon: "building", badge: "3 Baru", badgeColor: "bg-amber-100 text-amber-700" },
-      { id: "transactions", label: "Transaksi & Tiket", href: "/dashboard-admin#transaksi", icon: "chartBar" },
-      { id: "users", label: "Data Pengguna", href: "/dashboard-admin#users", icon: "users" },
-    ],
-  },
-  {
-    title: "Sistem & Konfigurasi",
-    items: [
-      { id: "settings", label: "Pengaturan Platform", href: "/dashboard-admin#pengaturan", icon: "cog" },
-    ],
-  },
-];
+export function buildAdminNavItems(counts = {}) {
+  const {
+    pendingEos = 0,
+    pendingEvents = 0,
+    pendingRefunds = 0,
+    pendingPayouts = 0,
+  } = counts;
+
+  return [
+    {
+      title: "Menu Utama",
+      items: [
+        { id: "overview", label: "Ringkasan", href: "/dashboard-admin", icon: "dashboard" },
+        {
+          id: "eo",
+          label: "Penyelenggara (EO)",
+          href: "/dashboard-admin/eo",
+          icon: "building",
+          ...(pendingEos > 0
+            ? { badge: `${pendingEos} Baru`, badgeColor: "bg-amber-100 text-amber-800" }
+            : {}),
+        },
+        {
+          id: "events",
+          label: "Kelola Event",
+          href: "/dashboard-admin/events",
+          icon: "ticket",
+          ...(pendingEvents > 0
+            ? { badge: `${pendingEvents} Review`, badgeColor: "bg-amber-100 text-amber-800" }
+            : {}),
+        },
+        {
+          id: "transaksi",
+          label: "Transaksi & Refund",
+          href: "/dashboard-admin/transaksi",
+          icon: "creditCard",
+          ...(pendingRefunds > 0
+            ? { badge: `${pendingRefunds} Refund`, badgeColor: "bg-rose-100 text-rose-700" }
+            : {}),
+        },
+      ],
+    },
+    {
+      title: "Keuangan & Konten",
+      items: [
+        {
+          id: "keuangan",
+          label: "Keuangan & Pencairan",
+          href: "/dashboard-admin/keuangan",
+          icon: "wallet",
+          ...(pendingPayouts > 0
+            ? { badge: String(pendingPayouts), badgeColor: "bg-emerald-100 text-emerald-800" }
+            : {}),
+        },
+        { id: "berita", label: "Kelola Berita", href: "/dashboard-admin/berita", icon: "news" },
+      ],
+    },
+    {
+      title: "Pengguna & Sistem",
+      items: [
+        { id: "pengguna", label: "Data Pengguna", href: "/dashboard-admin/pengguna", icon: "users" },
+        { id: "pengaturan", label: "Pengaturan & Audit", href: "/dashboard-admin/pengaturan", icon: "cog" },
+      ],
+    },
+  ];
+}
+
+export const ADMIN_NAV_ITEMS = buildAdminNavItems();
 
 export const EO_NAV_ITEMS = [
   {
@@ -83,11 +131,33 @@ export function buildBuyerNavItems(pendingCount = 0) {
 
 export const BUYER_NAV_ITEMS = buildBuyerNavItems(0);
 
+export function resolveActiveNavId(navItems = [], pathname = "") {
+  if (!pathname) return null;
+  const cleanPath = pathname.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+  let bestId = null;
+  let bestLen = -1;
+
+  for (const section of navItems) {
+    for (const item of section.items || []) {
+      if (!item?.href) continue;
+      const itemPath = item.href.split(/[?#]/)[0].replace(/\/+$/, "") || "/";
+      const isMatch =
+        cleanPath === itemPath || cleanPath.startsWith(`${itemPath}/`);
+      if (isMatch && itemPath.length > bestLen) {
+        bestId = item.id;
+        bestLen = itemPath.length;
+      }
+    }
+  }
+
+  return bestId;
+}
+
 export default function Sidebar({
   sidebarOpen = false,
   setSidebarOpen = () => {},
-  activeItem = "overview",
-  setActiveItem = () => {},
+  activeItem,
+  setActiveItem,
   navItems = ADMIN_NAV_ITEMS,
   homeHref = "/dashboard-admin",
   user = {
@@ -98,6 +168,9 @@ export default function Sidebar({
   },
 }) {
   const router = useRouter();
+  const pathname = usePathname();
+  const resolvedActiveItem =
+    activeItem ?? resolveActiveNavId(navItems, pathname);
 
   const handleLogout = async () => {
     const confirmed = await notify.confirm({
@@ -143,9 +216,9 @@ export default function Sidebar({
               <Image
                 src="/images/lmi-logo.png"
                 alt="LMI Event - Lembaga Manajemen Infaq"
-                width={144}
-                height={70}
-                className="h-auto w-36 transition-transform group-hover:scale-105"
+                width={112}
+                height={54}
+                className="h-auto w-28 transition-transform group-hover:scale-105"
               />
             </Link>
 
@@ -169,13 +242,13 @@ export default function Sidebar({
                 </p>
                 <div className="space-y-1">
                   {section.items.map((item) => {
-                    const isActive = activeItem === item.id;
+                    const isActive = resolvedActiveItem === item.id;
                     return (
                       <Link
                         key={item.id}
                         href={item.href}
                         onClick={() => {
-                          setActiveItem(item.id);
+                          setActiveItem?.(item.id);
                           setSidebarOpen(false);
                         }}
                         className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl font-semibold text-xs transition-all group ${

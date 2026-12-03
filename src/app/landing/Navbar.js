@@ -27,6 +27,21 @@ export default function Navbar() {
   // Jika di sub-kategori, aktifkan menu 'kategori', jika di home gunakan scrollActiveId
   const activeId = pathname.startsWith("/sub-kategori") ? "kategori" : scrollActiveId;
 
+  // Kunci scroll halaman & dukung tombol Escape saat menu mobile layar penuh terbuka
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [mobileMenuOpen]);
+
   // Lacak section aktif berdasarkan posisi scroll (hanya jika di home page)
   useEffect(() => {
     if (!isHome) return;
@@ -89,7 +104,7 @@ export default function Navbar() {
     <>
       
       {/* 2. MAIN NAVBAR & HEADER */}
-      <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 transition-all">
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 transition-all">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
           
           {/* Logo Brand */}
@@ -104,10 +119,10 @@ export default function Navbar() {
             <Image
               src="/images/LMIbiru.png"
               alt="LMI Event - Lembaga Manajemen Infaq"
-              width={144}
-              height={70}
+              width={112}
+              height={54}
               priority
-              className="h-auto w-36 transition-transform group-hover:scale-105"
+              className="h-auto w-24 sm:w-28 transition-transform group-hover:scale-105"
             />
           </a>
 
@@ -165,59 +180,146 @@ export default function Navbar() {
           </div>
 
           {/* Mobile Hamburger Button */}
-          <div className="flex sm:hidden items-center gap-2">
+          <div className="flex md:hidden items-center gap-2">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
+              aria-expanded={mobileMenuOpen}
+              className="p-2.5 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
               aria-label="Menu navigasi"
             >
               <Icon name={mobileMenuOpen ? "close" : "menu"} className="w-6 h-6" />
             </button>
           </div>
         </div>
-
-        {/* Mobile Dropdown Menu */}
-        {mobileMenuOpen && (
-          <div className="md:hidden border-t border-slate-200 bg-white px-5 py-4 space-y-1 shadow-lg">
-            {NAV_LINKS.map(({ id, label }) => (
-              <a
-                key={id}
-                href={isHome ? `#${id}` : `/#${id}`}
-                onClick={() => { setMobileMenuOpen(false); setScrollActiveId(id); }}
-                className={`flex items-center gap-2 font-semibold py-2.5 px-3 rounded-xl transition ${
-                  activeId === id
-                    ? "bg-brand-50 text-brand-700 border-l-4 border-brand-600"
-                    : "text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                {label}
-              </a>
-            ))}
-            <div className="pt-3 flex flex-col gap-2">
-              <Button
-                href="/authentication/login"
-                variant="outline"
-                rounded="xl"
-                fullWidth
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Masuk ke Akun
-              </Button>
-              <Button
-                href="/hubungi-kami"
-                onClick={() => setMobileMenuOpen(false)}
-                variant="primary"
-                rounded="xl"
-                fullWidth
-                rightIcon={<Icon name="arrowRight" className="h-4 w-4" />}
-              >
-                Hubungi Kami
-              </Button>
-            </div>
-          </div>
-        )}
       </header>
+
+      {/* Full-Screen Mobile Menu Overlay */}
+      {mobileMenuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi mobile"
+          className="fixed inset-0 z-50 flex h-dvh w-full flex-col bg-white md:hidden"
+        >
+          {/* Header Menu Full-Screen */}
+          <div className="flex h-20 shrink-0 items-center justify-between border-b border-slate-100 px-5">
+            <a
+              href={isHome ? "#beranda" : "/"}
+              onClick={() => {
+                setMobileMenuOpen(false);
+                if (isHome) setScrollActiveId("");
+              }}
+              className="flex items-center gap-2.5"
+              aria-label="LMI Event - Beranda"
+            >
+              <Image
+                src="/images/LMIbiru.png"
+                alt="LMI Event - Lembaga Manajemen Infaq"
+                width={96}
+                height={46}
+                className="h-auto w-24"
+              />
+            </a>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Tutup menu navigasi"
+              className="flex h-11 w-11 items-center justify-center rounded-xl bg-slate-100 text-slate-700 transition hover:bg-slate-200 cursor-pointer"
+            >
+              <Icon name="close" className="h-6 w-6" />
+            </button>
+          </div>
+
+          {/* Daftar Menu Utama (mengisi ruang penuh layar) */}
+          <nav
+            aria-label="Navigasi utama mobile"
+            className="flex-1 overflow-y-auto px-5 py-6 animate-fade-up"
+          >
+            <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+              Menu Utama
+            </p>
+            <div className="mt-3 space-y-1.5">
+              {NAV_LINKS.map(({ id, label }) => {
+                const isActive = activeId === id;
+                return (
+                  <a
+                    key={id}
+                    href={isHome ? `#${id}` : `/#${id}`}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      setScrollActiveId(id);
+                    }}
+                    className={`flex min-h-13.5 items-center justify-between rounded-2xl px-4 text-base font-bold transition ${
+                      isActive
+                        ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200/80"
+                        : "text-slate-800 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <Icon
+                      name="arrowRight"
+                      className={`h-4 w-4 ${
+                        isActive ? "text-brand-600" : "text-slate-300"
+                      }`}
+                    />
+                  </a>
+                );
+              })}
+            </div>
+
+            <div className="mt-6 border-t border-slate-100 pt-5">
+              <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+                Lainnya
+              </p>
+              <div className="mt-2.5 space-y-1">
+                <Link
+                  href="/tentang-kami"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-11.5 items-center justify-between rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-brand-700"
+                >
+                  <span>Tentang Kami</span>
+                  <Icon name="arrowRight" className="h-4 w-4 text-slate-300" />
+                </Link>
+                <Link
+                  href="/organizer/daftar"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-11.5 items-center justify-between rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-brand-700"
+                >
+                  <span>Daftar Jadi Penyelenggara</span>
+                  <Icon name="arrowRight" className="h-4 w-4 text-slate-300" />
+                </Link>
+              </div>
+            </div>
+          </nav>
+
+          {/* Footer Aksi di Bawah Layar */}
+          <div className="shrink-0 space-y-2.5 border-t border-slate-100 bg-slate-50/80 px-5 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+            <Button
+              href="/authentication/login"
+              variant="ghost"
+              rounded="2xl"
+              size="lg"
+              fullWidth
+              onClick={() => setMobileMenuOpen(false)}
+              className="bg-[#ffaa22] hover:bg-[#e69515] text-white hover:text-slate-50 shadow-sm"
+            >
+              Masuk ke Akun
+            </Button>
+            <Button
+              href="/hubungi-kami"
+              onClick={() => setMobileMenuOpen(false)}
+              variant="primary"
+              rounded="2xl"
+              size="lg"
+              fullWidth
+              rightIcon={<Icon name="arrowRight" className="h-4 w-4" />}
+            >
+              Hubungi Kami
+            </Button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

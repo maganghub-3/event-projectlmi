@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
@@ -110,51 +110,60 @@ function getExampleLogin(email, password) {
   };
 }
 
-async function loginWithPassword(email, password) {
-  // Mode testing UI: prioritaskan akun contoh agar tidak memicu error 503
-  // di Console saat DATABASE_URL belum disambungkan oleh tim backend.
-  const example = getExampleLogin(email, password);
-  if (example) return example;
+function mapPeranToRole(peran) {
+  if (peran === "SUPER_ADMIN") return "super_admin";
+  if (peran === "ADMIN_EVENT") return "organizer";
+  return "buyer";
+}
 
+async function loginWithPassword(email, password) {
   let response;
   try {
     response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
+      credentials: "include",
       body: JSON.stringify({ email, password }),
     });
   } catch {
+    const fallback = getExampleLogin(email, password);
+    if (fallback) return fallback;
     throw new Error(
-      "Layanan akun belum tersambung. Gunakan akun testing di bawah atau periksa koneksi server."
+      "Tidak dapat terhubung ke server login. Periksa koneksi atau coba lagi."
     );
   }
+
   let result = {};
   try {
     result = await response.json();
   } catch {
     /* Respons tanpa JSON: gunakan pesan umum. */
   }
+
+  // Jika database belum terhubung (503), izinkan fallback akun contoh untuk testing UI.
   if (response.status === 503) {
+    const fallback = getExampleLogin(email, password);
+    if (fallback) return fallback;
     throw new Error(
-      "Database belum disambungkan. Gunakan salah satu akun testing di bawah untuk mencoba fitur."
+      result.error ||
+        "Database belum tersambung. Gunakan salah satu akun testing di bawah untuk mencoba UI."
     );
   }
+
   if (!response.ok) {
-    throw new Error(result.error || "Email atau kata sandi tidak cocok.");
+    throw new Error(
+      result.error || "Email atau kata sandi tidak cocok. Silakan periksa kembali."
+    );
   }
-  const role =
-    result.peran === "SUPER_ADMIN"
-      ? "super_admin"
-      : result.peran === "ADMIN_EVENT"
-        ? "organizer"
-        : "buyer";
+
+  const role = mapPeranToRole(result.peran);
   return {
-    token: result.token,
+    token: result.token || null,
     user: {
       id: result.id,
       name: result.nama,
       email: result.email,
-      penyelenggaraId: result.penyelenggaraId,
+      penyelenggaraId: result.penyelenggaraId ?? null,
       peran: result.peran,
       roles: [role],
     },
@@ -327,6 +336,9 @@ export default function LoginPage() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
+  const [forgotSubmitting, setForgotSubmitting] = useState(false);
 
   const form = useForm({
     resolver: zodResolver(loginSchema),
@@ -363,11 +375,38 @@ export default function LoginPage() {
   };
 
   const handleForgotPassword = () => {
-    notify.alert({
-      title: "Lupa Kata Sandi?",
-      html: "<p>Silakan hubungi administrator atau penyelenggara untuk mereset kata sandi akun Anda.</p>",
-      icon: "info",
-    });
+    setForgotEmail(form.getValues("email")?.trim() || "");
+    setForgotOpen(true);
+  };
+
+  const handleSubmitForgotPassword = async (e) => {
+    e.preventDefault();
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      notify.error("Masukkan alamat email akun Anda terlebih dahulu.");
+      return;
+    }
+
+    setForgotSubmitting(true);
+    try {
+      const response = await fetch("/api/auth/forgot-password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || "Gagal memproses permintaan reset kata sandi.");
+      }
+      setForgotOpen(false);
+      notify.success(
+        result.message || "Jika email terdaftar, instruksi reset kata sandi telah dikirim."
+      );
+    } catch (err) {
+      notify.error(err?.message || "Gagal memproses permintaan reset kata sandi.");
+    } finally {
+      setForgotSubmitting(false);
+    }
   };
 
   return (
@@ -640,6 +679,64 @@ export default function LoginPage() {
           </div>
         </div>
       </main>
+
+      {/* Modal Lupa Kata Sandi -> POST /api/auth/forgot-password */}
+      {forgotOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-xs"
+          onClick={() => setForgotOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 className="text-lg font-extrabold text-slate-900">
+              Reset Kata Sandi
+            </h2>
+            <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              Masukkan email akun Anda. Sistem akan membuat token reset kata sandi jika email terdaftar.
+            </p>
+
+            <form onSubmit={handleSubmitForgotPassword} className="mt-4 space-y-4">
+              <div>
+                <label
+                  htmlFor="forgot-email"
+                  className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-600"
+                >
+                  Alamat Email
+                </label>
+                <Input
+                  id="forgot-email"
+                  type="email"
+                  required
+                  value={forgotEmail}
+                  onChange={(e) => setForgotEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  className="h-11 rounded-xl border-slate-200 bg-slate-50/50 text-sm focus-visible:border-brand-500 focus-visible:bg-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setForgotOpen(false)}
+                  className="rounded-xl px-4 py-2 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
+                >
+                  Batal
+                </button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  rounded="xl"
+                  isLoading={forgotSubmitting}
+                >
+                  Kirim Permintaan Reset
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

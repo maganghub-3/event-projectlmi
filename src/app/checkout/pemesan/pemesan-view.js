@@ -10,6 +10,7 @@ import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
+import { CheckoutSkeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import {
   Form,
@@ -120,7 +121,7 @@ export default function PemesanView() {
         </nav>
 
         {loading ? (
-          <div className="mt-8 h-72 animate-pulse rounded-3xl bg-white" />
+          <CheckoutSkeleton />
         ) : invalid ? (
           <div className="mt-8 rounded-3xl border border-amber-200 bg-amber-50 p-8 text-center">
             <Icon name="alert" className="mx-auto h-10 w-10 text-amber-600" />

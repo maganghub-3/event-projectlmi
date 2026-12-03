@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import Button from "@/components/button";
+import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
