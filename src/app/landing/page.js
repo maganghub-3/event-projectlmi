@@ -20,7 +20,7 @@ import KategoriSection from "./kategori";
 import EventSection from "./event";
 import BlogSection from "./blog";
 import BantuanSection from "./bantuan";
-import Footer from "./Footer";
+import SiteFooter from "@/components/layout/site-footer";
 import Icon from "./Icon";
 import { INITIAL_EVENTS } from "./data";
 import { buildTrendingItems } from "./trending";
@@ -334,8 +334,8 @@ export default function LandingPage() {
       {/* 7. BANTUAN SECTION (File: bantuan.js) */}
       <BantuanSection />
 
-      {/* 8. FOOTER (File: Footer.js) */}
-      <Footer />
+      {/* 8. FOOTER (Terpusat: site-footer.jsx) */}
+      <SiteFooter />
 
     </div>
   );

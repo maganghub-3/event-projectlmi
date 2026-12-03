@@ -12,6 +12,7 @@ import {
   getAdminCounts,
   useAdminStore,
 } from "@/data/admin-dashboard-store";
+import { AdminFundDonutChart, AdminTrendChart } from "./admin-charts";
 
 export default function SuperAdminDashboardPage() {
   const { data } = useAdminStore();
@@ -21,6 +22,9 @@ export default function SuperAdminDashboardPage() {
   const counts = getAdminCounts(data);
   const totalGmv = data.events.reduce((acc, ev) => acc + (ev.revenue || 0), 0);
   const totalInfaq = data.events.reduce((acc, ev) => acc + (ev.infaqCollected || 0), 0);
+  const totalPlatformFee = Math.round(
+    totalGmv * ((data.settings?.platformFeeValue || 3.5) / 100)
+  );
   const totalTickets = data.events.reduce((acc, ev) => acc + (ev.sold || 0), 0);
   const publishedEventsCount = data.events.filter((e) => e.status === "PUBLISHED").length;
 
@@ -268,7 +272,43 @@ export default function SuperAdminDashboardPage() {
         ))}
       </section>
 
-      {/* 4. TWO-COLUMN OPERATIONAL SECTIONS */}
+      {/* 4. GRAFIK TREN & DONUT KOMPOSISI ARUS DANA (RECHARTS) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <section className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm flex flex-col justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 className="text-lg font-extrabold text-slate-900 tracking-tight">
+                Tren Transaksi Tiket &amp; Infaq Kebaikan
+              </h3>
+              <p className="text-xs text-slate-500">
+                Perbandingan arus GMV penjualan tiket dan penghimpunan infaq sesuai periode terpilih
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 border border-brand-200/80 px-3 py-1 text-[11px] font-bold text-brand-700 w-fit">
+              Tren Periode
+            </span>
+          </div>
+          <AdminTrendChart period={period} />
+        </section>
+
+        <section className="lg:col-span-4 bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm flex flex-col justify-between">
+          <div className="mb-2">
+            <h3 className="text-base font-extrabold text-slate-900 tracking-tight">
+              Komposisi Arus Dana
+            </h3>
+            <p className="text-xs text-slate-500">
+              Proporsi Hak EO, Infaq Kebaikan, dan Biaya Platform
+            </p>
+          </div>
+          <AdminFundDonutChart
+            gmv={totalGmv}
+            infaq={totalInfaq}
+            platformFee={totalPlatformFee}
+          />
+        </section>
+      </div>
+
+      {/* 5. TWO-COLUMN OPERATIONAL SECTIONS */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* LEFT COLUMN: Tabel Transaksi Terbaru */}
         <div className="lg:col-span-8">
@@ -325,7 +365,7 @@ export default function SuperAdminDashboardPage() {
                         <p className="font-bold text-slate-900">{tx.buyer}</p>
                         <p className="text-[11px] text-slate-400">{tx.email}</p>
                       </td>
-                      <td className="py-3.5 max-w-[200px] truncate text-slate-700">
+                      <td className="py-3.5 max-w-50 truncate text-slate-700">
                         {tx.event}
                         <span className="block text-[10px] text-slate-400">
                           {tx.ticketsCount} tiket • {tx.paymentMethod}

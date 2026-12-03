@@ -6,6 +6,57 @@ const STORAGE_KEY = "lmi_super_admin_store_v1";
 const UPDATE_EVENT = "lmi:admin-store-updated";
 
 export const INITIAL_ADMIN_DATA = {
+  eoApplications: [
+    {
+      id: "app-1",
+      name: "Harmoni Muda Indonesia",
+      jenis: "KOMUNITAS",
+      category: "Sosial & Keagamaan",
+      city: "Surabaya",
+      picName: "Rizky Ramadhan",
+      email: "rizky@harmonimuda.org",
+      phone: "0812-7744-8899",
+      portfolio: "",
+      description:
+        "Komunitas pemuda yang rutin menyelenggarakan kajian akbar, konser amal, dan penggalangan infaq pendidikan di Jawa Timur.",
+      submittedAt: "03 Des 2026, 09:15",
+      status: "MENUNGGU",
+      reviewNote: "",
+    },
+    {
+      id: "app-2",
+      name: "Svara Live Production",
+      jenis: "PERUSAHAAN",
+      category: "Festival Musik",
+      city: "Jakarta Selatan",
+      picName: "Dina Kartika",
+      email: "partnership@svaralive.co.id",
+      phone: "0811-6655-4433",
+      portfolio: "https://svaralive.co.id",
+      description:
+        "Promotor pertunjukan musik indie dan konser akustik skala 1.000–5.000 penonton di Jabodetabek.",
+      submittedAt: "02 Des 2026, 16:40",
+      status: "MENUNGGU",
+      reviewNote: "",
+    },
+    {
+      id: "app-3",
+      name: "Ruang Karya Jogja",
+      jenis: "PERORANGAN",
+      category: "Workshop & Seni",
+      city: "Yogyakarta",
+      picName: "Galih Pratama",
+      email: "galih@ruangkarya.id",
+      phone: "0857-3322-1199",
+      portfolio: "",
+      description:
+        "Kelas akhir pekan untuk kerajinan tangan, ilustrasi, dan fotografi analog bagi kreator pemula.",
+      submittedAt: "01 Des 2026, 11:20",
+      status: "REVISI",
+      reviewNote: "Mohon lengkapi tautan portofolio acara yang pernah diselenggarakan.",
+    },
+  ],
+
   organizers: [
     {
       id: "eo-1",
@@ -113,6 +164,16 @@ export const INITIAL_ADMIN_DATA = {
         namaPemilik: "PT SoundWave Kreasi",
         status: "TERVERIFIKASI",
       },
+      rekeningHistory: [
+        {
+          id: "rh-1",
+          actor: "Nadia Kusuma",
+          namaBank: "Bank BCA",
+          last4: "7710",
+          catatan: "Pendaftaran rekening pencairan awal",
+          createdAt: "10 Okt 2026, 10:00",
+        },
+      ],
     },
     {
       id: "eo-5",
@@ -614,6 +675,46 @@ export function resetAdminStore() {
   return fresh;
 }
 
+export function submitEoApplication(payload) {
+  const now = new Date();
+  const submittedAt = now.toLocaleString("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+  const application = {
+    id: `APP-${String(Date.now()).slice(-5)}`,
+    name: String(payload.name || "").trim(),
+    jenis: payload.jenis || "KOMUNITAS",
+    category: payload.category || "Lainnya",
+    city: String(payload.city || "").trim(),
+    picName: String(payload.picName || "").trim(),
+    email: String(payload.email || "").trim().toLowerCase(),
+    phone: String(payload.phone || "").trim(),
+    portfolio: String(payload.portfolio || "").trim(),
+    description: String(payload.description || "").trim(),
+    submittedAt,
+    status: "MENUNGGU",
+    reviewNote: "",
+  };
+
+  updateAdminStore((prev) => ({
+    ...prev,
+    eoApplications: [application, ...(prev.eoApplications || [])],
+    auditLogs: appendAuditLog(prev, {
+      actor: application.picName || application.name,
+      action: "PENDAFTARAN_EO_BARU",
+      entity: "Penyelenggara",
+      target: application.name,
+      detail: `Pengajuan baru (${application.jenis}, ${application.city}) oleh ${application.picName} (${application.email}).`,
+    }),
+  }));
+
+  return application;
+}
+
 export function appendAuditLog(state, { action, entity, target, detail, actor = "Super Administrator" }) {
   const now = new Date();
   const formatted = now.toLocaleString("id-ID", {
@@ -657,16 +758,24 @@ export function useAdminStore() {
 }
 
 export function getAdminCounts(data) {
-  const pendingEos = (data.organizers || []).filter(
-    (o) =>
-      o.statusVerifikasi === "MENUNGGU" ||
-      o.rekening?.status === "MENUNGGU_VERIFIKASI" ||
-      Boolean(o.namaPengajuan)
+  const pendingEoApplications = (data.eoApplications || []).filter(
+    (a) => a.status === "MENUNGGU"
   ).length;
+  const pendingEoDocs = (data.organizers || []).filter(
+    (o) => o.statusVerifikasi === "MENUNGGU"
+  ).length;
+  const pendingEoBankOrName = (data.organizers || []).filter(
+    (o) =>
+      o.rekening?.status === "MENUNGGU_VERIFIKASI" || Boolean(o.namaPengajuan)
+  ).length;
+  const pendingEos = pendingEoApplications + pendingEoDocs + pendingEoBankOrName;
   const pendingEvents = (data.events || []).filter((e) => e.status === "PENDING_REVIEW").length;
   const pendingRefunds = (data.refunds || []).filter((r) => r.status === "DIAJUKAN").length;
   const pendingPayouts = (data.payouts || []).filter((p) => p.status === "MENUNGGU").length;
   return {
+    pendingEoApplications,
+    pendingEoDocs,
+    pendingEoBankOrName,
     pendingEos,
     pendingEvents,
     pendingRefunds,

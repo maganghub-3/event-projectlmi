@@ -1,47 +1,65 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import Navbar from "@/app/landing/Navbar";
+import SiteFooter from "@/components/layout/site-footer";
 import Icon from "@/app/landing/Icon";
-import Sidebar, {
+import {
   buildBuyerNavItems,
   resolveActiveNavId,
-} from "@/components/layout/sidebar";
+} from "@/constants/dashboard-nav";
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
 import { loadBuyerOrders, getOrderStatus } from "./_data/orders";
 
-const SECTION_TITLES = {
-  overview: "Beranda Akun",
-  tiket: "Tiket Saya",
-  pesanan: "Pesanan",
-  profil: "Profil & Keamanan",
-  bantuan: "Refund & Bantuan",
-};
+function formatRupiah(amount) {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(Number(amount || 0));
+}
 
 export default function BuyerDashboardShell({ children }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { user, loading } = useRequireRole("buyer");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [notifOpen, setNotifOpen] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
-  const notifRef = useRef(null);
+  const [stats, setStats] = useState({
+    pendingCount: 0,
+    activeTickets: 0,
+    totalInfaq: 0,
+    totalOrders: 0,
+  });
 
   useEffect(() => {
     let active = true;
     const refresh = () =>
       loadBuyerOrders(user?.email)
         .then((orders) => {
-          if (active) {
-            setPendingCount(
-              orders.filter(
-                (order) => getOrderStatus(order) === "Menunggu pembayaran"
-              ).length
-            );
-          }
+          if (!active) return;
+          const pendingCount = orders.filter(
+            (order) => getOrderStatus(order) === "Menunggu pembayaran"
+          ).length;
+          const activeTickets = orders.reduce((sum, order) => {
+            if (getOrderStatus(order) !== "Berhasil") return sum;
+            const statuses = order.ticketStatuses || [];
+            if (statuses.length > 0) {
+              return sum + statuses.filter((s) => s === "Aktif").length;
+            }
+            return sum + (order.tickets?.length || order.ticketCount || 0);
+          }, 0);
+          const totalInfaq = orders.reduce((sum, order) => {
+            if (getOrderStatus(order) !== "Berhasil") return sum;
+            return sum + Number(order.infaq || order.infaqAmount || 0);
+          }, 0);
+          setStats({
+            pendingCount,
+            activeTickets,
+            totalInfaq,
+            totalOrders: orders.length,
+          });
         })
         .catch(() => {});
     refresh();
@@ -52,188 +70,185 @@ export default function BuyerDashboardShell({ children }) {
     };
   }, [user]);
 
-  useEffect(() => {
-    if (!notifOpen) return;
-    const onDocClick = (event) => {
-      if (notifRef.current && !notifRef.current.contains(event.target)) {
-        setNotifOpen(false);
-      }
-    };
-    const onKeyDown = (event) => {
-      if (event.key === "Escape") setNotifOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onDocClick);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [notifOpen]);
-
   if (loading) return <DashboardLoading label="Memuat akun pembeli..." />;
 
-  const navItems = buildBuyerNavItems(pendingCount);
-  const sectionActiveItem = resolveActiveNavId(navItems, pathname) || "overview";
+  const navSections = buildBuyerNavItems(stats.pendingCount);
+  const flatNavItems = navSections.flatMap((section) => section.items || []);
+  const activeNavId = resolveActiveNavId(navSections, pathname) || "overview";
 
-  const pageTitle = SECTION_TITLES[sectionActiveItem] ?? "Beranda Akun";
   const displayName = user?.name || "Pembeli";
   const displayEmail = user?.email || "user@lmi.id";
   const avatar = userInitials(displayName, "PB");
+  const avatarUrl = user?.avatarUrl || null;
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
-      {/* 1. SIDEBAR TERPUSAT (sama dengan EO & Super Admin) */}
-      <Sidebar
-        sidebarOpen={sidebarOpen}
-        setSidebarOpen={setSidebarOpen}
-        navItems={navItems}
-        homeHref="/dashboard-user"
-        user={{
-          name: displayName,
-          caption: "Akun Pembeli",
-          email: displayEmail,
-          role: "Pembeli",
-          avatar,
-        }}
-      />
+    <div className="min-h-screen flex flex-col bg-[#F4F6F9] text-slate-800 font-sans selection:bg-brand-200 selection:text-brand-900">
+      {/* 1. TOP NAVBAR PUBLIK */}
+      <Navbar />
 
-      {/* 2. MAIN VIEWPORT WRAPPER */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-72 transition-all">
-        {/* Topbar Header */}
-        <header className="sticky top-0 z-30 h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            {/* Mobile Hamburger Button */}
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition"
-              aria-label="Buka menu navigasi"
-            >
-              <Icon name="menu" className="w-5 h-5" />
-            </button>
+      {/* 2. PROFILE HERO BANNER */}
+      <section className="relative overflow-hidden bg-linear-to-r from-brand-800 via-brand-700 to-brand-600 text-white">
+        {/* Dekorasi halus */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-20 -right-16 h-64 w-64 rounded-full bg-gold/25 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-10 h-60 w-60 rounded-full bg-brand-400/30 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-15"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 1px 1px, rgba(255,255,255,0.45) 1px, transparent 0)",
+            backgroundSize: "24px 24px",
+          }}
+        />
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                <Link href="/dashboard-user" className="hover:text-brand-700">
-                  Dashboard
-                </Link>
-                <span>/</span>
-                <span className="truncate font-semibold text-slate-600">
-                  {pageTitle}
-                </span>
-              </div>
-              <h1 className="truncate text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-                {pageTitle}
-              </h1>
-              <p className="text-xs text-slate-500 hidden sm:block">
-                Panel Akun Pembeli
-              </p>
-            </div>
-          </div>
-
-          {/* Topbar Actions */}
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {pendingCount > 0 ? (
+        <div className="relative z-10 mx-auto max-w-5xl px-4 py-7 sm:px-6 sm:py-9">
+          <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+            {/* Identitas Pembeli */}
+            <div className="flex items-center gap-4 min-w-0">
               <Link
-                href="/dashboard-user/pesanan"
-                className="hidden md:flex items-center gap-2 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-bold text-amber-800 transition hover:bg-amber-100"
+                href="/dashboard-user/profil"
+                className="group relative shrink-0"
+                title="Ganti foto profil"
               >
-                <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
-                {pendingCount} Menunggu Pembayaran
-              </Link>
-            ) : (
-              <Link
-                href="/#event"
-                className="hidden md:flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3 py-1.5 text-[11px] font-bold text-brand-700 transition hover:bg-brand-100"
-              >
-                <Icon name="ticket" className="h-3.5 w-3.5" />
-                Jelajahi Acara
-              </Link>
-            )}
-
-            {/* Notification Dropdown */}
-            <div ref={notifRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setNotifOpen((prev) => !prev)}
-                aria-expanded={notifOpen}
-                aria-label="Notifikasi pembeli"
-                title="Notifikasi"
-                className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 transition"
-              >
-                <Icon name="bell" className="w-5 h-5" />
-                {pendingCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
-                )}
-              </button>
-
-              {notifOpen && (
-                <div className="absolute right-0 top-12 z-40 w-80 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-                  <div className="flex items-center justify-between px-2 py-1.5">
-                    <p className="text-xs font-extrabold text-slate-900">
-                      Notifikasi
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen(false)}
-                      aria-label="Tutup notifikasi"
-                      className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-                    >
-                      <Icon name="close" className="h-4 w-4" />
-                    </button>
-                  </div>
-                  {pendingCount > 0 ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNotifOpen(false);
-                        router.push("/dashboard-user/pesanan");
-                      }}
-                      className="flex w-full items-start gap-3 rounded-xl px-2 py-3 text-left transition hover:bg-slate-50"
-                    >
-                      <span className="rounded-lg bg-amber-50 p-2 text-amber-700">
-                        <Icon name="creditCard" className="h-4 w-4" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-bold text-slate-800">
-                          {pendingCount} pesanan menunggu pembayaran
-                        </span>
-                        <span className="block text-[11px] text-slate-400">
-                          Selesaikan pembayaran sebelum batas waktu habis.
-                        </span>
-                      </span>
-                    </button>
+                <div className="flex h-16 w-16 sm:h-20 sm:w-20 items-center justify-center overflow-hidden rounded-full bg-white/15 text-xl sm:text-2xl font-black text-white shadow-lg ring-4 ring-white/25 transition group-hover:ring-gold/80">
+                  {avatarUrl ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={avatarUrl}
+                      alt={displayName}
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
-                    <p className="px-2 py-4 text-center text-xs text-slate-400">
-                      Belum ada notifikasi baru.
-                    </p>
+                    <span>{avatar}</span>
                   )}
                 </div>
-              )}
+                <span className="absolute right-0 bottom-0 flex h-6 w-6 items-center justify-center rounded-full border-2 border-brand-700 bg-gold text-slate-950 shadow-sm">
+                  <Icon name="camera" className="h-3 w-3" />
+                </span>
+              </Link>
+
+              <div className="min-w-0">
+                
+                <h1 className="mt-1.5 truncate text-xl sm:text-2xl font-black tracking-tight text-white">
+                  {displayName}
+                </h1>
+                <p className="truncate text-xs text-brand-100/90">
+                  {displayEmail}
+                </p>
+              </div>
             </div>
 
-            {/* Profile Avatar Badge */}
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-brand-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
-                {avatar}
+            {/* Ringkasan Cepat Pembeli */}
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3 shrink-0">
+              <Link
+                href="/dashboard-user/tiket"
+                className="rounded-2xl border border-white/15 bg-white/10 px-3.5 py-3 backdrop-blur-md transition hover:bg-white/15"
+              >
+                <p className="text-[10px] font-bold uppercase tracking-wider text-brand-100">
+                  Tiket Aktif
+                </p>
+                <p className="mt-1 text-lg sm:text-xl font-black text-white">
+                  {stats.activeTickets}
+                </p>
+              </Link>
+
+              <Link
+                href="/dashboard-user/pesanan"
+                className={`rounded-2xl border px-3.5 py-3 backdrop-blur-md transition ${
+                  stats.pendingCount > 0
+                    ? "border-gold/60 bg-gold/20 hover:bg-gold/30"
+                    : "border-white/15 bg-white/10 hover:bg-white/15"
+                }`}
+              >
+                <p className="text-[10px] font-bold uppercase tracking-wider text-brand-100">
+                  Menunggu
+                </p>
+                <p className="mt-1 text-lg sm:text-xl font-black text-white">
+                  {stats.pendingCount}
+                </p>
+              </Link>
+
+              <div className="rounded-2xl border border-white/15 bg-white/10 px-3.5 py-3 backdrop-blur-md">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-brand-100">
+                  {stats.totalInfaq > 0 ? "Infaq" : "Pesanan"}
+                </p>
+                <p className="mt-1 text-sm sm:text-base font-black text-gold truncate">
+                  {stats.totalInfaq > 0
+                    ? formatRupiah(stats.totalInfaq)
+                    : stats.totalOrders}
+                </p>
               </div>
-              <span className="text-xs font-bold text-slate-800 hidden sm:inline truncate max-w-40">
-                {displayName}
-              </span>
             </div>
           </div>
-        </header>
+        </div>
+      </section>
 
-        {/* Page Children Content */}
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
-          {user?.demo && (
-            <p className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm font-medium text-amber-900">
-              Mode contoh aktif. Pesanan dan tiket di halaman ini adalah data simulasi.
-            </p>
-          )}
-          {children}
-        </main>
+      {/* 3. HORIZONTAL TAB NAVIGATION BAR */}
+      <div className="sticky top-20 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xs">
+        <div className="mx-auto max-w-5xl px-4 sm:px-6">
+          <nav
+            aria-label="Menu akun pembeli"
+            className="flex items-center gap-1 overflow-x-auto scrollbar-none [&::-webkit-scrollbar]:hidden"
+          >
+            {flatNavItems.map((item) => {
+              const isActive = activeNavId === item.id;
+              return (
+                <Link
+                  key={item.id}
+                  href={item.href}
+                  className={`relative flex shrink-0 items-center gap-2 px-4 py-3.5 text-xs sm:text-sm font-bold transition-colors ${
+                    isActive
+                      ? "text-brand-700"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon
+                    name={item.icon}
+                    className={`h-4 w-4 ${
+                      isActive ? "text-brand-600" : "text-slate-400"
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                  {item.badge && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                        item.badgeColor || "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-3 bottom-0 left-3 h-0.5 rounded-full bg-brand-600"
+                    />
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
+        </div>
       </div>
+
+      {/* 4. MAIN CENTERED CONTENT */}
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {user?.demo && (
+          <p className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm font-medium text-amber-900">
+            Mode contoh aktif. Pesanan dan tiket di halaman ini adalah data simulasi.
+          </p>
+        )}
+        {children}
+      </main>
+
+      {/* 5. FOOTER PUBLIK */}
+      <SiteFooter />
     </div>
   );
 }

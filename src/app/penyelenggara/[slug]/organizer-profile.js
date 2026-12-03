@@ -11,6 +11,7 @@ import Navbar from "@/app/landing/Navbar";
 import { INITIAL_EVENTS } from "@/app/landing/data";
 import { organizerSlug } from "@/lib/slug";
 import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
+import { CONTACT_ORGANIZER_CONFIG } from "@/constants/contact-organizer";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
@@ -211,9 +212,17 @@ export default function OrganizerProfile({ slug }) {
               <h1 className="text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
                 {profile.name}
               </h1>
-              <Badge variant={profile.verification === VERIFICATION_BADGES.TERVERIFIKASI ? "success" : "warning"}>
-                {profile.verification}
-              </Badge>
+              <span
+                title={
+                  profile.verification === VERIFICATION_BADGES.TERVERIFIKASI
+                    ? CONTACT_ORGANIZER_CONFIG.verifiedTooltip
+                    : undefined
+                }
+              >
+                <Badge variant={profile.verification === VERIFICATION_BADGES.TERVERIFIKASI ? "success" : "warning"}>
+                  {profile.verification}
+                </Badge>
+              </span>
             </div>
             <p className="mt-2 text-sm leading-relaxed text-slate-500">
               {profile.description || "Penyelenggara event mitra LMI Event."}
@@ -235,21 +244,7 @@ export default function OrganizerProfile({ slug }) {
               )}
             </div>
 
-            {/* Kontak publik (terpisah dari email akun & PIC) */}
-            {(profile.publicEmail || profile.whatsapp) && (
-              <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-600">
-                {profile.publicEmail && (
-                  <a href={`mailto:${profile.publicEmail}`} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 font-bold transition hover:bg-brand-50 hover:text-brand-700">
-                    <Icon name="mail" className="h-3.5 w-3.5" /> {profile.publicEmail}
-                  </a>
-                )}
-                {profile.whatsapp && (
-                  <a href={`https://wa.me/${String(profile.whatsapp).replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1.5 font-bold transition hover:bg-brand-50 hover:text-brand-700">
-                    <Icon name="chat" className="h-3.5 w-3.5" /> {profile.whatsapp}
-                  </a>
-                )}
-              </div>
-            )}
+            {/* Email dan nomor telepon tidak dicetak sebagai teks di halaman publik untuk mencegah spam. */}
 
             <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-slate-500">
               {socialLinks.map((social) => (

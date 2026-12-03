@@ -120,6 +120,29 @@ export default function AdminEventsPage() {
     );
   };
 
+  const handleToggleContactHidden = (ev) => {
+    const nextHidden = !ev.contactHidden;
+    update((prev) => ({
+      ...prev,
+      events: prev.events.map((item) =>
+        item.id === ev.id ? { ...item, contactHidden: nextHidden } : item
+      ),
+      auditLogs: appendAuditLog(prev, {
+        action: nextHidden ? "SEMBUNYIKAN_KONTAK_PUBLIK" : "TAMPILKAN_KONTAK_PUBLIK",
+        entity: "Event",
+        target: ev.title,
+        detail: nextHidden
+          ? `Menyembunyikan kontak publik pada halaman acara "${ev.title}".`
+          : `Mengaktifkan kembali kontak publik pada halaman acara "${ev.title}".`,
+      }),
+    }));
+    notify.toast(
+      nextHidden
+        ? `Kontak publik "${ev.title}" disembunyikan.`
+        : `Kontak publik "${ev.title}" ditampilkan kembali.`
+    );
+  };
+
   return (
     <div className="space-y-6">
       {/* Summary Strip */}
@@ -223,9 +246,16 @@ export default function AdminEventsPage() {
                       {ev.infaqCollected > 0 ? formatRupiah(ev.infaqCollected) : "-"}
                     </td>
                     <td className="py-3.5 whitespace-nowrap">
-                      <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badge.cls}`}>
-                        {badge.label}
-                      </span>
+                      <div className="flex flex-col items-start gap-1">
+                        <span className={`inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                        {ev.contactHidden && (
+                          <span className="inline-flex px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[10px] font-bold">
+                            Kontak disembunyikan
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3.5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
@@ -280,6 +310,23 @@ export default function AdminEventsPage() {
                             Publikasikan Ulang
                           </button>
                         )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleContactHidden(ev)}
+                          className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition ${
+                            ev.contactHidden
+                              ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
+                              : "border-slate-200 text-slate-600 hover:bg-slate-100"
+                          }`}
+                          title={
+                            ev.contactHidden
+                              ? "Tampilkan kembali kontak publik acara ini"
+                              : "Sembunyikan kontak publik acara ini"
+                          }
+                        >
+                          {ev.contactHidden ? "Tampilkan Kontak" : "Sembunyikan Kontak"}
+                        </button>
 
                         <Link
                           href={`/event/${ev.slug}`}

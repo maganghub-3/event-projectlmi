@@ -76,12 +76,7 @@ export const INITIAL_EVENTS = [
       name: "Kolektif Nada Nusantara",
       logo: "/images/organizers/soundwave.svg",
       tagline: "Komunitas musik indie Jakarta sejak 2018.",
-      socials: [
-        { name: "Instagram", icon: "instagram", href: "https://www.instagram.com/soundwaveproject" },
-        { name: "TikTok", icon: "tiktok", href: "https://www.tiktok.com/@soundwaveproject" },
-        { name: "YouTube", icon: "youtube", href: "https://www.youtube.com/@soundwaveproject" },
-        { name: "Situs web", icon: "globe", href: "https://soundwaveproject.id" },
-      ],
+      socials: [],
     },
     description: [
       "Satu malam penuh energi dari deretan band indie favorit Jakarta dan sekitarnya. Nikmati panggung utama dengan tata suara dan tata cahaya kelas festival, area kuliner, serta ruang komunitas untuk bertemu sesama penikmat musik lokal.",

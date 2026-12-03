@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { organizerSlug as slugify } from "@/lib/slug";
+import { isEmail, normalizePhone } from "@/lib/auth-utils";
 
 /* --------------------------- Opsi baku --------------------------- */
 
@@ -357,21 +358,95 @@ export const step3Schema = z
     }
   });
 
-export const step4Schema = z.object({
-  refundPolicy: z.enum(
-    ["TANPA_REFUND", "REFUND_PENGAJUAN", "REFUND_SEBELUM_HARI_H", "REFUND_FULL"],
-    { error: "Kebijakan refund wajib dipilih." }
-  ),
-  buyerFields: z.object({
-    nama: z.boolean(),
-    email: z.boolean(),
-    phone: z.boolean(),
-    tambahan: z.string().optional(),
-  }),
-  contactName: z.string().trim().optional(),
-  contactEmail: z.union([z.email("Alamat email kontak tidak valid."), z.literal("")]).optional(),
-  faq: z.array(z.object({ question: z.string(), answer: z.string() })).optional(),
-});
+export const DEFAULT_CONTACT_ROLE = "Panitia";
+
+// Normalisasi nomor WhatsApp ke format internasional E.164 (contoh: +6281234567890).
+// Mengembalikan "" jika kosong, atau null jika format tidak sah.
+export function normalizeInternationalWhatsapp(input = "") {
+  const raw = String(input || "").trim();
+  if (!raw) return "";
+  const idPhone = normalizePhone(raw);
+  if (idPhone) return idPhone;
+  if (raw.startsWith("+")) {
+    const digits = raw.replace(/\D/g, "");
+    if (/^[1-9]\d{7,14}$/.test(digits)) {
+      return `+${digits}`;
+    }
+  }
+  return null;
+}
+
+export const step4Schema = z
+  .object({
+    refundPolicy: z.enum(
+      ["TANPA_REFUND", "REFUND_PENGAJUAN", "REFUND_SEBELUM_HARI_H", "REFUND_FULL"],
+      { error: "Kebijakan refund wajib dipilih." }
+    ),
+    buyerFields: z.object({
+      nama: z.boolean(),
+      email: z.boolean(),
+      phone: z.boolean(),
+      tambahan: z.string().optional(),
+    }),
+    contactRole: z
+      .string()
+      .trim()
+      .max(60, "Jabatan tampil maksimal 60 karakter.")
+      .optional(),
+    contactPersonName: z
+      .string()
+      .trim()
+      .max(80, "Nama orang maksimal 80 karakter.")
+      .optional(),
+    enableWhatsappContact: z.boolean().optional(),
+    contactWhatsapp: z.string().trim().optional(),
+    enableEmailContact: z.boolean().optional(),
+    contactEmail: z.string().trim().optional(),
+    publicContactConsent: z.boolean().optional(),
+    contactName: z.string().trim().optional(),
+    faq: z.array(z.object({ question: z.string(), answer: z.string() })).optional(),
+  })
+  .superRefine((data, ctx) => {
+    const whatsappRaw = String(data.contactWhatsapp || "").trim();
+    const emailRaw = String(data.contactEmail || "").trim();
+    const personName = String(data.contactPersonName || "").trim();
+
+    if (whatsappRaw) {
+      const normalized = normalizeInternationalWhatsapp(whatsappRaw);
+      if (!normalized) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["contactWhatsapp"],
+          message:
+            "Nomor WhatsApp tidak valid. Gunakan format internasional, misalnya +6281234567890 atau 081234567890.",
+        });
+      }
+    }
+
+    if (emailRaw && !isEmail(emailRaw)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["contactEmail"],
+        message: "Alamat email organisasi tidak valid.",
+      });
+    }
+
+    const needsConsent =
+      Boolean(personName) ||
+      Boolean(whatsappRaw) ||
+      Boolean(emailRaw) ||
+      Boolean(data.enableWhatsappContact) ||
+      Boolean(data.enableEmailContact);
+
+    if (needsConsent && data.publicContactConsent !== true) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["publicContactConsent"],
+        message:
+          "Centang persetujuan bahwa kontak ini akan tampil di halaman publik acara.",
+      });
+    }
+  });
 
 export const step5Schema = z.object({
   agreedToTerms: z.literal(true, {

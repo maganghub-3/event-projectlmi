@@ -111,6 +111,19 @@ export default function StepPublish({
                       Ke langkah tiket
                     </button>
                   )}
+                  {(field.startsWith("contact") ||
+                    field === "enableWhatsappContact" ||
+                    field === "enableEmailContact" ||
+                    field === "publicContactConsent" ||
+                    field === "refundPolicy") && (
+                    <button
+                      type="button"
+                      onClick={() => onJump?.(4)}
+                      className="font-bold text-brand-700 underline"
+                    >
+                      Ke langkah kebijakan &amp; kontak
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

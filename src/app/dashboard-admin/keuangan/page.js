@@ -10,6 +10,7 @@ import {
   formatRupiah,
   useAdminStore,
 } from "@/data/admin-dashboard-store";
+import { AdminEventRevenueBarChart } from "../admin-charts";
 
 const PAYOUT_BADGE = {
   MENUNGGU: { label: "Menunggu", cls: "bg-amber-100 text-amber-800" },
@@ -108,6 +109,22 @@ export default function AdminFinancePage() {
           </p>
         </div>
       </div>
+
+      {/* Grafik Perbandingan Biaya Platform & Infaq per Event */}
+      <section className="bg-white rounded-3xl border border-slate-200/80 p-6 shadow-sm">
+        <div className="mb-4">
+          <h2 className="text-base font-extrabold text-slate-900">
+            Perbandingan Biaya Platform &amp; Infaq Kebaikan per Event
+          </h2>
+          <p className="text-xs text-slate-500">
+            Visualisasi kontribusi pendapatan platform dan donasi infaq dari 5 event teratas
+          </p>
+        </div>
+        <AdminEventRevenueBarChart
+          events={events}
+          platformFeeRate={data.settings?.platformFeeValue || 3.5}
+        />
+      </section>
 
       {/* Tabs */}
       <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-2">

@@ -370,7 +370,7 @@ const DEFAULT_PROFILE = {
     // Email akun PIC — tidak pernah tampil ke publik.
     email: "eo@lmi.id",
     phone: "0812-3456-7890",
-    socials: { instagram: "@kolektifnada", tiktok: "@kolektifnada", website: "https://kolektifnada.id" },
+    socials: { instagram: "", tiktok: "", website: "" },
     bank: { name: "BCA", number: "1234564821", holder: "Kolektif Nada Nusantara" },
     bankVerification: BANK_VERIFICATION.TERVERIFIKASI,
     payoutLocked: false,
@@ -407,7 +407,7 @@ const DEFAULT_PROFILE = {
     whatsapp: "+6281398765432",
     email: "java@lmi.id",
     phone: "0813-9876-5432",
-    socials: { instagram: "@javasound", tiktok: "@javasound", website: "https://javasound.id" },
+    socials: { instagram: "", tiktok: "", website: "" },
     bank: { name: "Mandiri", number: "9876543210", holder: "Java Sound Collective" },
     bankVerification: BANK_VERIFICATION.MENUNGGU,
     payoutLocked: true,

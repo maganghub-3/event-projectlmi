@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import Icon from "@/app/landing/Icon";
-import Sidebar, {
+import Sidebar from "@/components/layout/sidebar";
+import {
   buildAdminNavItems,
   resolveActiveNavId,
-} from "@/components/layout/sidebar";
+} from "@/constants/dashboard-nav";
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import notify from "@/lib/sweetalert";
 import { userInitials } from "@/lib/session";
@@ -20,7 +21,23 @@ const ROUTE_META = {
   },
   eo: {
     title: "Penyelenggara (EO)",
-    subtitle: "Verifikasi dokumen KYC, rekening pencairan, dan pengajuan ganti nama EO",
+    subtitle: "Kelola pendaftaran, verifikasi dokumen, rekening pencairan, dan direktori EO",
+  },
+  "eo-pendaftaran": {
+    title: "Pendaftaran EO Baru",
+    subtitle: "Tinjau permohonan calon penyelenggara baru sebelum mengaktifkan akun EO",
+  },
+  "eo-verifikasi": {
+    title: "Verifikasi Dokumen EO",
+    subtitle: "Periksa berkas KTP, NPWP, NIB/SIUP, atau SK Komunitas untuk lencana terverifikasi",
+  },
+  "eo-rekening": {
+    title: "Rekening & Ganti Nama EO",
+    subtitle: "Verifikasi rekening pencairan dana, riwayat perubahan rekening, dan ubah nama EO",
+  },
+  "eo-semua": {
+    title: "Semua Penyelenggara (EO)",
+    subtitle: "Direktori seluruh penyelenggara aktif, menunggu, maupun ditangguhkan",
   },
   events: {
     title: "Kelola & Moderasi Event",
