@@ -3,13 +3,8 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authMiddleware";
 import { CheckoutError } from "@/lib/pesanan/errors";
-
-const STATUS_PESANAN = ["MENUNGGU", "DIBAYAR", "KEDALUWARSA", "DIBATALKAN"];
-const STATUS_PESANAN_AKTIF = ["MENUNGGU", "DIBAYAR"];
-
-function isStatusAktif(status) {
-  return STATUS_PESANAN_AKTIF.includes(status);
-}
+import { STATUS_PESANAN, validateStatusTransition } from "@/lib/pesanan/status";
+import { applyPromoCompensation } from "@/lib/pesanan/status-service";
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -20,9 +15,36 @@ function parseId(value) {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
-// GET /api/pesanan/[id]: mengambil detail satu pesanan.
+const includeDetail = {
+  event: {
+    select: {
+      id: true,
+      nama: true,
+      lokasi: true,
+      mulaiPada: true,
+      penyelenggaraId: true,
+    },
+  },
+  pengguna: { select: { id: true, nama: true, email: true } },
+  item: {
+    include: {
+      kategoriTiket: { select: { id: true, nama: true, harga: true } },
+      paketBundling: {
+        select: { id: true, nama: true, jumlah: true, harga: true },
+      },
+      tiket: true,
+    },
+  },
+  pembayaran: true,
+};
+
+// GET /api/pesanan/[id]: detail pesanan (PEMBELI own, ADMIN_EVENT own event, SUPER_ADMIN all).
 export async function GET(request, context) {
-  const { user, response } = requireRole(request, ["ADMIN_EVENT", "SUPER_ADMIN"]);
+  const { user, response } = requireRole(request, [
+    "PEMBELI",
+    "ADMIN_EVENT",
+    "SUPER_ADMIN",
+  ]);
   if (response) return response;
 
   const id = parseId((await context.params).id);
@@ -31,28 +53,7 @@ export async function GET(request, context) {
   try {
     const pesanan = await prisma.pesanan.findUnique({
       where: { id },
-      include: {
-        event: {
-          select: {
-            id: true,
-            nama: true,
-            lokasi: true,
-            mulaiPada: true,
-            penyelenggaraId: true,
-          },
-        },
-        pengguna: { select: { id: true, nama: true, email: true } },
-        item: {
-          include: {
-            kategoriTiket: { select: { id: true, nama: true, harga: true } },
-            paketBundling: {
-              select: { id: true, nama: true, jumlah: true, harga: true },
-            },
-            tiket: true,
-          },
-        },
-        pembayaran: true,
-      },
+      include: includeDetail,
     });
     if (!pesanan) {
       return NextResponse.json(
@@ -61,7 +62,11 @@ export async function GET(request, context) {
       );
     }
 
-    if (user.peran === "ADMIN_EVENT") {
+    if (user.peran === "PEMBELI") {
+      if (pesanan.penggunaId !== user.id) {
+        return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+      }
+    } else if (user.peran === "ADMIN_EVENT") {
       const pengguna = await prisma.pengguna.findUnique({
         where: { id: user.id },
         select: { penyelenggaraId: true },
@@ -83,9 +88,9 @@ export async function GET(request, context) {
   }
 }
 
-// PATCH /api/pesanan/[id]: mengubah status pesanan (khusus ADMIN_EVENT).
+// PATCH /api/pesanan/[id]: ADMIN_EVENT status workflow; PEMBELI cancel own MENUNGGU.
 export async function PATCH(request, context) {
-  const { user, response } = requireRole(request, "ADMIN_EVENT");
+  const { user, response } = requireRole(request, ["PEMBELI", "ADMIN_EVENT"]);
   if (response) return response;
 
   const id = parseId((await context.params).id);
@@ -93,26 +98,20 @@ export async function PATCH(request, context) {
 
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return badRequest("Body tidak valid");
-  if (!STATUS_PESANAN.includes(body.status)) {
+  if (typeof body.status !== "string" || !STATUS_PESANAN.includes(body.status)) {
     return badRequest(
       `status harus salah satu dari ${STATUS_PESANAN.join(", ")}`,
     );
   }
 
   try {
-    const pengguna = await prisma.pengguna.findUnique({
-      where: { id: user.id },
-      select: { penyelenggaraId: true },
-    });
-    if (!pengguna?.penyelenggaraId) {
-      return badRequest("Akun admin belum terhubung ke penyelenggara");
-    }
-
     const existing = await prisma.pesanan.findUnique({
       where: { id },
       select: {
+        id: true,
         status: true,
         kodePromoId: true,
+        penggunaId: true,
         event: { select: { penyelenggaraId: true } },
       },
     });
@@ -122,16 +121,32 @@ export async function PATCH(request, context) {
         { status: 404 },
       );
     }
-    if (existing.event.penyelenggaraId !== pengguna.penyelenggaraId) {
-      return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+
+    if (user.peran === "PEMBELI") {
+      if (existing.penggunaId !== user.id) {
+        return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+      }
+      if (body.status !== "DIBATALKAN") {
+        return badRequest("Pembeli hanya dapat membatalkan pesanan");
+      }
+      if (existing.status !== "MENUNGGU") {
+        return badRequest("Hanya pesanan MENUNGGU yang dapat dibatalkan pembeli");
+      }
+    } else {
+      const pengguna = await prisma.pengguna.findUnique({
+        where: { id: user.id },
+        select: { penyelenggaraId: true },
+      });
+      if (!pengguna?.penyelenggaraId) {
+        return badRequest("Akun admin belum terhubung ke penyelenggara");
+      }
+      if (existing.event.penyelenggaraId !== pengguna.penyelenggaraId) {
+        return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+      }
     }
 
-    if (body.status === "DIBATALKAN" && existing.status === "DIBATALKAN") {
-      return NextResponse.json(
-        { error: "Pesanan sudah dibatalkan" },
-        { status: 400 },
-      );
-    }
+    const transitionError = validateStatusTransition(existing.status, body.status);
+    if (transitionError) return badRequest(transitionError);
 
     const pesanan = await prisma.$transaction(async (tx) => {
       const updated = await tx.pesanan.update({
@@ -139,38 +154,23 @@ export async function PATCH(request, context) {
         data: { status: body.status },
       });
 
-      if (
-        existing.kodePromoId &&
-        isStatusAktif(existing.status) !== isStatusAktif(body.status)
-      ) {
-        if (isStatusAktif(body.status)) {
-          const promo = await tx.kodePromo.findUnique({
-            where: { id: existing.kodePromoId },
-            select: { kuota: true },
-          });
-          if (promo) {
-            const hasil = await tx.kodePromo.updateMany({
-              where: {
-                id: existing.kodePromoId,
-                aktif: true,
-                jumlahDipakai: { lt: promo.kuota },
-              },
-              data: { jumlahDipakai: { increment: 1 } },
-            });
-            if (hasil.count === 0) {
-              throw new CheckoutError("Kuota kode promo sudah habis");
-            }
-          }
-        } else {
-          await tx.kodePromo.updateMany({
-            where: { id: existing.kodePromoId, jumlahDipakai: { gt: 0 } },
-            data: { jumlahDipakai: { decrement: 1 } },
-          });
-        }
+      if (body.status === "DIBATALKAN" || body.status === "KEDALUWARSA") {
+        await tx.pembayaran.updateMany({
+          where: { pesananId: id, status: "MENUNGGU" },
+          data: { status: body.status === "DIBATALKAN" ? "GAGAL" : "KEDALUWARSA" },
+        });
+      }
+      if (body.status === "DIBAYAR") {
+        await tx.pembayaran.updateMany({
+          where: { pesananId: id, status: "MENUNGGU" },
+          data: { status: "BERHASIL", dibayarPada: new Date() },
+        });
       }
 
+      await applyPromoCompensation(tx, existing.kodePromoId, existing.status, body.status);
       return updated;
     });
+
     return NextResponse.json(pesanan);
   } catch (err) {
     if (err instanceof CheckoutError) {
