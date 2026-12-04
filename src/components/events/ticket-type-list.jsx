@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import Button from "@/components/button";
+import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import { Field, fieldClass } from "./form-field";
 import { DateTimePicker } from "@/components/ui/date-picker";

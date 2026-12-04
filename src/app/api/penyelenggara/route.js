@@ -52,7 +52,7 @@ function parsePagination(request) {
 }
 
 export async function POST(request) {
-  const { response } = await requireRole(request, "SUPER_ADMIN");
+  const { response } = requireRole(request, "SUPER_ADMIN");
   if (response) return response;
 
   try {

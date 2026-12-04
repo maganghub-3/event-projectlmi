@@ -14,6 +14,13 @@ import {
   subscribePublicEvents,
   toLandingEvent,
 } from "@/lib/public-event-store";
+import {
+  getFavoritesServerSnapshot,
+  getFavoritesSnapshot,
+  isEventFavorite,
+  subscribeFavorites,
+  toggleFavoriteEvent,
+} from "@/lib/favorite-events";
 export { INITIAL_EVENTS };
 
 export default function EventSection({
@@ -25,7 +32,11 @@ export default function EventSection({
   onClearCity,
   onResetFilters,
 }) {
-  const [favorites, setFavorites] = useState({});
+  const favorites = useSyncExternalStore(
+    subscribeFavorites,
+    getFavoritesSnapshot,
+    getFavoritesServerSnapshot
+  );
   const [selectedBookingEvent, setSelectedBookingEvent] = useState(null);
 
   // Event yang dipublikasikan EO ikut tampil di katalog landing.
@@ -41,18 +52,14 @@ export default function EventSection({
     return [...bySlug.values()];
   }, [published]);
 
-  // Toggle favorite
-  const toggleFavorite = (eventId, eventTitle) => {
-    setFavorites((prev) => {
-      const isFav = !!prev[eventId];
-      const nextState = { ...prev, [eventId]: !isFav };
-      if (!isFav) {
-        notify.toast(`"${eventTitle}" disimpan ke favoritmu!`);
-      } else {
-        notify.toast("Dihapus dari favorit.");
-      }
-      return nextState;
-    });
+  // Toggle favorite (tersimpan & sinkron dengan halaman detail acara)
+  const toggleFavorite = (event) => {
+    const nextFav = toggleFavoriteEvent(event);
+    if (nextFav) {
+      notify.toast(`"${event.title}" disimpan ke favoritmu!`);
+    } else {
+      notify.toast("Dihapus dari favorit.");
+    }
   };
 
   // Filter events realtime (mencocokkan judul, venue, kota, kategori, dan tag)
@@ -201,7 +208,7 @@ export default function EventSection({
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredEvents.map((event, idx) => {
-              const isFav = !!favorites[event.id];
+              const isFav = isEventFavorite(favorites, event);
 
               return (
                 <article
@@ -233,7 +240,7 @@ export default function EventSection({
                     {/* Wishlist / Love Button */}
                     <button
                       type="button"
-                      onClick={() => toggleFavorite(event.id, event.title)}
+                      onClick={() => toggleFavorite(event)}
                       aria-label={`Simpan event ${event.title}`}
                       className={`absolute top-3.5 right-3.5 w-9 h-9 rounded-full flex items-center justify-center transition-all ${
                         isFav

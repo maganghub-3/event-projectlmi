@@ -34,7 +34,6 @@ import {
   updateEvent,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 import { SalesChart } from "./event/[id]/event-panels";
-import CreateEventWizard from "./create-event-wizard";
 import ProfileView from "./profile-view";
 import { maskBankNumber } from "@/lib/organizer-profile-config";
 
@@ -92,7 +91,6 @@ export default function DashboardView({ section, initialTab }) {
       events.some((ev) => ev.id === row.eventId)
     )
   );
-  const [showWizard, setShowWizard] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [eventQuery, setEventQuery] = useState("");
   const [orderStatus, setOrderStatus] = useState("all");
@@ -218,21 +216,14 @@ export default function DashboardView({ section, initialTab }) {
     notify.toast("Laporan pesanan diekspor ke CSV.");
   };
 
-  const wizard = showWizard ? (
-    <CreateEventWizard
-      onClose={() => setShowWizard(false)}
-      onCreated={setEvents}
-    />
-  ) : null;
-
   const createButton = (
     <Button
+      href="/dashboard-eo/event/new"
       variant="primary"
       size="md"
       rounded="xl"
-      onClick={() => setShowWizard((prev) => !prev)}
     >
-      {showWizard ? "Tutup Wizard" : "+ Buat Acara Baru"}
+      + Buat Acara Baru
     </Button>
   );
 
@@ -286,7 +277,6 @@ export default function DashboardView({ section, initialTab }) {
           {createButton}
         </PageHeader>
 
-        {wizard}
         <MetricCards metrics={metrics} />
 
         <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
@@ -400,8 +390,6 @@ export default function DashboardView({ section, initialTab }) {
         >
           {createButton}
         </PageHeader>
-
-        {wizard}
 
         <div className="max-w-sm">
           <Input

@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useRef, useState } from "react";
-import Button from "@/components/button";
+import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import notify from "@/lib/sweetalert";
 

@@ -11,6 +11,9 @@ import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
 import InfaqSelector from "@/components/booking/infaq-selector";
+import BrandedLoader from "@/components/layout/branded-loader";
+import Button from "@/components/ui/button";
+import { CheckoutSkeleton } from "@/components/ui/skeleton";
 import {
   Form,
   FormControl,
@@ -57,6 +60,7 @@ export default function CheckoutView() {
   const [resumedOrder, setResumedOrder] = useState(null);
   const [invalid, setInvalid] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [paying, setPaying] = useState(false);
 
   const form = useForm({
     resolver: zodResolver(checkoutSchema),
@@ -137,8 +141,8 @@ export default function CheckoutView() {
     return () => { active = false; };
   }, [router]);
 
-  const onSubmit = (values) => {
-    if (!order || !event) return;
+  const onSubmit = async (values) => {
+    if (!order || !event || paying) return;
 
     const ticketCount = order.qty * (order.ticketCount || 1);
     if (ticketCount > availableTickets(event)) {
@@ -147,14 +151,24 @@ export default function CheckoutView() {
       return;
     }
 
+    setPaying(true);
+    await new Promise((resolve) => setTimeout(resolve, 750));
     const completed = completeOrder(order.id, attendees[0], values.paymentMethod, attendees);
     setPaidOrder(completed);
+    setPaying(false);
     notify.success("Pembayaran berhasil! E-ticket kamu sudah tersedia.");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans selection:bg-brand-200 selection:text-brand-900">
+      {paying && (
+        <BrandedLoader
+          mode="overlay"
+          label="Memproses pembayaran..."
+          sublabel="Sedang menerbitkan e-ticket untuk pesananmu"
+        />
+      )}
       <Navbar />
 
       <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 pb-16">
@@ -165,7 +179,7 @@ export default function CheckoutView() {
         </nav>
 
         {loading ? (
-          <div className="mt-8 h-72 animate-pulse rounded-3xl bg-white" />
+          <CheckoutSkeleton />
         ) : resumedOrder ? (
           <section className="mt-7 overflow-hidden rounded-3xl border border-amber-200 bg-white">
             <div className="bg-amber-50 px-6 py-5"><p className="text-xs font-bold uppercase tracking-wider text-amber-800">Sesi pembayaran tersimpan</p><h1 className="mt-1 text-xl font-black text-slate-900">Lanjutkan pembayaran</h1><p className="mt-1 text-sm text-slate-600">Pesanan {resumedOrder.number} tetap menggunakan sesi pembayaran yang sama.</p></div>
@@ -419,12 +433,17 @@ export default function CheckoutView() {
                     <strong>Catatan simulasi:</strong> tidak ada pembayaran sungguhan yang diproses. Pesanan hanya disimpan di browser ini dan siap dihubungkan ke API/payment gateway nanti.
                   </div>
 
-                  <button
+                  <Button
                     type="submit"
-                    className="w-full rounded-2xl bg-linear-to-r from-brand-600 to-brand-500 py-4 text-sm font-extrabold text-white shadow-lg shadow-brand-600/20 transition hover:from-brand-700 hover:to-brand-600 active:scale-95"
+                    variant="primary"
+                    size="lg"
+                    rounded="2xl"
+                    fullWidth
+                    isLoading={form.formState.isSubmitting}
+                    className="py-4 text-sm font-extrabold"
                   >
                     Bayar {formatRupiah(order.total)}
-                  </button>
+                  </Button>
                 </form>
               </Form>
 

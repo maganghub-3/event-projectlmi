@@ -3,6 +3,45 @@
 
 const SESSION_KEY = "lmi_session";
 const SESSION_EVENT = "lmi:session";
+const AVATAR_STORE_KEY = "lmi_user_avatars_v1";
+
+function readAvatarMap() {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(AVATAR_STORE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function getSavedAvatar(email) {
+  if (!email) return null;
+  const key = String(email).trim().toLowerCase();
+  return readAvatarMap()[key] || null;
+}
+
+export function saveUserAvatar(email, avatarUrl) {
+  if (typeof window === "undefined" || !email) return;
+  const key = String(email).trim().toLowerCase();
+  try {
+    const map = readAvatarMap();
+    if (avatarUrl) map[key] = avatarUrl;
+    else delete map[key];
+    window.localStorage.setItem(AVATAR_STORE_KEY, JSON.stringify(map));
+  } catch {
+    // Abaikan jika storage penuh / diblokir.
+  }
+
+  const current = getSessionSnapshot();
+  if (current && String(current.email || "").trim().toLowerCase() === key) {
+    const remember = Boolean(window.localStorage.getItem(SESSION_KEY));
+    saveSession(
+      { ...current, avatarUrl: avatarUrl || null },
+      { remember }
+    );
+  }
+}
 
 function getStorage(kind) {
   if (typeof window === "undefined") return null;
@@ -36,10 +75,14 @@ export function saveSession(user, { remember = true } = {}) {
 
   const target = getStorage(remember ? "local" : "session");
   const other = getStorage(remember ? "session" : "local");
+  const mergedUser =
+    user && user.avatarUrl === undefined
+      ? { ...user, avatarUrl: getSavedAvatar(user.email) }
+      : user;
 
   try {
     other?.removeItem(SESSION_KEY);
-    target?.setItem(SESSION_KEY, JSON.stringify(user));
+    target?.setItem(SESSION_KEY, JSON.stringify(mergedUser));
     notifySessionChange();
   } catch {
     // Storage penuh / diblokir: abaikan.

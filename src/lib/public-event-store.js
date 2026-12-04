@@ -3,7 +3,11 @@
 // adapter fetch tanpa mengubah komponen halaman.
 
 import { getSellableTickets } from "@/lib/event-tickets";
-import { CATEGORIES } from "@/lib/schemas/event-wizard";
+import {
+  CATEGORIES,
+  DEFAULT_CONTACT_ROLE,
+  normalizeInternationalWhatsapp,
+} from "@/lib/schemas/event-wizard";
 import { INITIAL_EVENTS } from "@/app/landing/data";
 import { organizerSlug } from "@/lib/slug";
 import { getVerificationBadge } from "@/app/dashboard-eo/_data/eo-dashboard-data";
@@ -215,10 +219,17 @@ export function toPublicRecord(event, profile) {
     organizerCity: profile?.kota || "",
     organizerKategori: Array.isArray(profile?.kategori) ? profile.kategori : [],
     organizerBanner: profile?.bannerData || profile?.banner || "",
-    // Kontak panitia di tingkat acara, jika diisi, menimpa kontak profil.
-    contactName: event.contactName || "",
-    contactEmail: event.contactEmail || "",
-    contactWhatsapp: event.contactWhatsapp || "",
+    // Kontak panitia di tingkat acara (dipakai internal/server & Tiket Saya pembeli lunas).
+    contactRole: String(event.contactRole || "").trim() || DEFAULT_CONTACT_ROLE,
+    contactPersonName: String(event.contactPersonName || "").trim(),
+    enableWhatsappContact: Boolean(event.enableWhatsappContact),
+    contactWhatsapp:
+      normalizeInternationalWhatsapp(event.contactWhatsapp || "") || "",
+    enableEmailContact: Boolean(event.enableEmailContact),
+    contactEmail: String(event.contactEmail || "").trim(),
+    publicContactConsent: Boolean(event.publicContactConsent),
+    contactHiddenByAdmin: Boolean(event.contactHiddenByAdmin),
+    contactName: String(event.contactPersonName || event.contactName || "").trim(),
     title: event.title,
     categoryId: event.categoryId,
     category: CATEGORIES.find((item) => item.id === event.categoryId)?.label || "Acara",
@@ -295,7 +306,11 @@ export function toLandingEvent(record, now = new Date()) {
     day: record.day,
     month: record.month,
     year: record.year,
+    startAt: record.startAt || "",
+    endAt: record.endAt || "",
+    timezone: record.timezone || "Asia/Jakarta",
     time: record.time,
+    contactHiddenByAdmin: Boolean(record.contactHiddenByAdmin),
     city: record.city,
     venue: record.venueName,
     address: record.address,
@@ -335,18 +350,27 @@ export function toLandingEvent(record, now = new Date()) {
       description: record.organizerTagline || "",
       socials: record.organizerSocials || [],
       verification: record.organizerVerification || "",
-      publicEmail: record.organizerPublicEmail || "",
-      whatsapp: record.organizerWhatsapp || "",
       kota: record.organizerCity || "",
       kategori: record.organizerKategori || [],
       banner: record.organizerBanner || "",
     },
-    // Kontak panitia acara menimpa kontak profil bila diisi.
-    contactOverride: {
-      name: record.contactName || "",
-      contactEmail: record.contactEmail || "",
-      email: record.contactEmail || "",
-      whatsapp: record.contactWhatsapp || "",
+    // Pengaturan tampilan kontak publik (email panitia TIDAK pernah dikirim ke klien).
+    publicContact: {
+      displayRole: record.contactRole || DEFAULT_CONTACT_ROLE,
+      personName:
+        record.publicContactConsent && record.contactPersonName
+          ? record.contactPersonName
+          : "",
+      allowPublicPersonName: Boolean(
+        record.publicContactConsent && record.contactPersonName
+      ),
+      enableWhatsapp: Boolean(record.enableWhatsappContact),
+      whatsapp: record.enableWhatsappContact
+        ? normalizeInternationalWhatsapp(
+            record.contactWhatsapp || record.organizerWhatsapp || ""
+          ) || ""
+        : "",
+      enableEmail: Boolean(record.enableEmailContact),
     },
   };
 }

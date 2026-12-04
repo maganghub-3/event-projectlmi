@@ -351,7 +351,15 @@ export function InfoPanel({ event, isWizard = false, bankVerified = false, user 
   const hasPhysicalLocation = Boolean(event.venue || event.address || event.city);
   const tickets = event.ticketTypes || [];
   const faqs = event.faq || [];
-  const hasContact = Boolean(event.contactName || event.contactEmail);
+  const hasContact = Boolean(
+    event.contactRole ||
+      event.contactPersonName ||
+      event.contactName ||
+      event.contactEmail ||
+      event.contactWhatsapp ||
+      event.enableWhatsappContact ||
+      event.enableEmailContact
+  );
   const publishedDate = formatShortDateId(event.publishedAt || event.createdAt);
 
   const publishedSummary =
@@ -688,18 +696,35 @@ export function InfoPanel({ event, isWizard = false, bankVerified = false, user 
           </div>
 
           <div className="border-t border-slate-100 pt-4">
-            <p className="font-bold text-slate-800">Kontak Panitia</p>
+            <p className="font-bold text-slate-800">Kontak Publik Acara</p>
             {hasContact ? (
-              <div className="mt-1.5 flex flex-wrap items-center gap-4 text-slate-600">
-                {event.contactName && (
-                  <span className="font-semibold text-slate-800">{event.contactName}</span>
-                )}
-                {event.contactEmail && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5 text-slate-400" />
-                    {event.contactEmail}
+              <div className="mt-1.5 space-y-1.5 text-slate-600">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-800">
+                    {event.contactRole || "Panitia"}
                   </span>
-                )}
+                  {(event.contactPersonName || event.contactName) && (
+                    <span className="text-slate-500">
+                      ({event.contactPersonName || event.contactName})
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="rounded-full bg-brand-50 px-2.5 py-0.5 font-semibold text-brand-700">
+                    Formulir platform: Aktif
+                  </span>
+                  {event.enableWhatsappContact && (
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-700">
+                      WhatsApp: {event.contactWhatsapp || "Mengikuti Profil Organisasi"}
+                    </span>
+                  )}
+                  {event.enableEmailContact && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-700">
+                      <Mail className="h-3 w-3 text-slate-500" />
+                      {event.contactEmail || "Mengikuti Profil Organisasi"}
+                    </span>
+                  )}
+                </div>
               </div>
             ) : (
               <div className="mt-1">

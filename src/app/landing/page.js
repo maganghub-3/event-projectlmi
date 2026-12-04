@@ -20,7 +20,7 @@ import KategoriSection from "./kategori";
 import EventSection from "./event";
 import BlogSection from "./blog";
 import BantuanSection from "./bantuan";
-import Footer from "./Footer";
+import SiteFooter from "@/components/layout/site-footer";
 import Icon from "./Icon";
 import { INITIAL_EVENTS } from "./data";
 import { buildTrendingItems } from "./trending";
@@ -160,7 +160,7 @@ export default function LandingPage() {
         />
 
         {/* Floating Capsule Search Bar tepat di kaki Hero Banner (sejajar lebar max-w-6xl dengan daftar event) */}
-        <div className="relative z-30 -mt-10 sm:-mt-14 max-w-6xl mx-auto px-4 sm:px-6">
+        <div className="relative z-20 -mt-10 sm:-mt-14 max-w-6xl mx-auto px-4 sm:px-6">
           <div className="bg-white p-4 sm:p-6 rounded-3xl shadow-2xl shadow-slate-900/12 border border-slate-200/90 text-left">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-stretch">
               <div className="sm:col-span-6 lg:col-span-7 flex items-center gap-3 px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200/80 focus-within:border-brand-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-100 transition-all">
@@ -334,8 +334,8 @@ export default function LandingPage() {
       {/* 7. BANTUAN SECTION (File: bantuan.js) */}
       <BantuanSection />
 
-      {/* 8. FOOTER (File: Footer.js) */}
-      <Footer />
+      {/* 8. FOOTER (Terpusat: site-footer.jsx) */}
+      <SiteFooter />
 
     </div>
   );

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useRequireRole } from "@/lib/useRequireRole";
 import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
@@ -68,10 +67,5 @@ export default function BuyerHomePage() {
       <p className="mt-1 text-sm text-amber-800">Lanjutkan sesi pesanan yang sama sebelum batas waktunya.</p>
       <div className="mt-3 space-y-2">{pending.map((order) => <div key={order.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white p-3"><span className="text-sm font-bold">{order.event?.title || "Pesanan tiket"} · {order.id}</span><Button href={`/checkout?orderId=${encodeURIComponent(order.id)}`} variant="secondary" size="sm">Lanjutkan pembayaran</Button></div>)}</div>
     </section>}
-
-    <div className="mt-7 grid gap-4 sm:grid-cols-2">
-      <Link href="/dashboard-user/tiket" className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-brand-300 hover:shadow-sm"><span className="grid h-11 w-11 place-items-center rounded-xl bg-brand-50 text-brand-700"><Icon name="ticket" className="h-5 w-5" /></span><h2 className="mt-4 font-extrabold text-slate-900">Tiket Saya</h2><p className="mt-1 text-sm text-slate-500">Lihat tiket acara yang sudah dibayar.</p></Link>
-      <Link href="/#event" className="group rounded-2xl border border-slate-200 bg-white p-5 transition hover:border-brand-300 hover:shadow-sm"><span className="grid h-11 w-11 place-items-center rounded-xl bg-emerald-50 text-emerald-700"><Icon name="arrowRight" className="h-5 w-5" /></span><h2 className="mt-4 font-extrabold text-slate-900">Jelajahi acara</h2><p className="mt-1 text-sm text-slate-500">Cari pengalaman berikutnya.</p></Link>
-    </div>
   </div>;
 }

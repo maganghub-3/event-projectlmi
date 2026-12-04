@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { FormSelect } from "@/components/ui/form-select";
 import notify from "@/lib/sweetalert";
+import { getSession, saveSession, saveUserAvatar } from "@/lib/session";
 import { organizerSlug } from "@/lib/slug";
 import { CATEGORIES } from "@/lib/schemas/event-wizard";
 import {
@@ -279,6 +280,23 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     setSaved(next);
     setDraft(next);
     saveOrganization(ownerId, next);
+    if (accountEmail) {
+      saveUserAvatar(accountEmail, next.logoData || next.logo || null);
+    }
+    const currentSession = getSession();
+    if (currentSession && next.name) {
+      const remember =
+        typeof window !== "undefined" &&
+        Boolean(window.localStorage.getItem("lmi_session"));
+      saveSession(
+        {
+          ...currentSession,
+          name: next.name,
+          avatarUrl: next.logoData || next.logo || null,
+        },
+        { remember }
+      );
+    }
     if (message) notify.success(message);
   };
 
@@ -1059,7 +1077,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
       {/* ------------------------------ OTP Modal ------------------------------ */}
       {otpOpen && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+        <div className="fixed inset-0 z-110 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>

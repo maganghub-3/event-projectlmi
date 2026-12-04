@@ -59,6 +59,19 @@
   --color-brand-700: #2f357d;
   --color-brand-800: #2a2f6b;
   --color-brand-900: #262a5a;
+
+  /* Palet aksen kuning-emas LMI (gold) — warna dasar: #FFAA23 */
+  --color-gold: #ffaa23;
+  --color-gold-50: #fff9eb;
+  --color-gold-100: #ffefc6;
+  --color-gold-200: #ffde88;
+  --color-gold-300: #ffc74a;
+  --color-gold-400: #ffb62f;
+  --color-gold-500: #ffaa23;
+  --color-gold-600: #e69515;
+  --color-gold-700: #c2750c;
+  --color-gold-800: #9a590f;
+  --color-gold-900: #7c4810;
 }
 
 @theme inline {

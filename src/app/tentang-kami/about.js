@@ -13,7 +13,7 @@ import {
   Users,
 } from "lucide-react";
 import Navbar from "@/app/landing/Navbar";
-import Footer from "@/app/landing/Footer";
+import SiteFooter from "@/components/layout/site-footer";
 import Button from "@/components/ui/button";
 import { BRAND } from "@/constants/brand";
 
@@ -342,7 +342,7 @@ export default function AboutPage() {
         </section>
       </main>
 
-      <Footer />
+      <SiteFooter />
     </div>
   );
 }

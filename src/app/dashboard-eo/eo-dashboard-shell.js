@@ -4,7 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
-import Sidebar, { EO_NAV_ITEMS } from "@/components/layout/sidebar";
+import Sidebar from "@/components/layout/sidebar";
+import {
+  EO_NAV_ITEMS,
+  buildEoEventNavItems,
+  resolveActiveNavId,
+} from "@/constants/dashboard-nav";
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
@@ -33,84 +38,21 @@ const NOTIFICATIONS = [
   { id: "n3", icon: "wallet", title: "Payout Rp 12.500.000 dicairkan", time: "Kemarin", href: "/dashboard-eo/pencairan" },
 ];
 
-const EVENT_TAB_IDS = [
-  "ringkasan",
-  "info",
-  "tiket",
-  "pesanan",
-  "peserta",
-  "laporan",
-  "pengaturan",
-];
-
-// Menu Tingkat 2: muncul di sidebar saat EO membuka salah satu acara.
-function buildEventNavItems(eventId) {
-  const base = `/dashboard-eo/event/${eventId}`;
-  return [
-    {
-      title: "Navigasi",
-      items: [
-        { id: "events", label: "Acara Saya", href: "/dashboard-eo/events", icon: "arrowLeft" },
-        { id: "berita", label: "Cerita Event", href: "/dashboard-eo/berita", icon: "news" },
-      ],
-    },
-    {
-      title: "Menu Acara",
-      items: [
-        { id: "ringkasan", label: "Ringkasan", href: base, icon: "dashboard" },
-        { id: "info", label: "Info Acara", href: `${base}/info`, icon: "news" },
-        { id: "tiket", label: "Tiket", href: `${base}/tiket`, icon: "ticket" },
-        { id: "pesanan", label: "Pesanan", href: `${base}/pesanan`, icon: "creditCard" },
-        { id: "peserta", label: "Peserta & Check-in", href: `${base}/peserta`, icon: "users" },
-        { id: "laporan", label: "Laporan", href: `${base}/laporan`, icon: "chartBar" },
-        { id: "pengaturan", label: "Pengaturan", href: `${base}/pengaturan`, icon: "cog" },
-      ],
-    },
-  ];
-}
-
 export default function EODashboardLayout({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading } = useRequireRole("organizer");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [activeItem, setActiveItem] = useState(
-    pathname.includes("/berita") ? "berita" : "overview"
-  );
 
-  const eventMatch = pathname.match(
-    /^\/dashboard-eo\/event\/([^/]+)(?:\/([^/]+))?/
-  );
+  const eventMatch = pathname.match(/^\/dashboard-eo\/event\/([^/]+)/);
   const inEvent = Boolean(eventMatch);
   const eventId = eventMatch?.[1];
-  const eventTab = eventMatch?.[2];
 
-  const sidebarNavItems = inEvent ? buildEventNavItems(eventId) : EO_NAV_ITEMS;
-
-  const sectionActiveItem = pathname.startsWith("/dashboard-eo/events")
-    ? "events"
-    : pathname.startsWith("/dashboard-eo/transaksi")
-      ? "transaksi"
-      : pathname.startsWith("/dashboard-eo/pencairan")
-        ? "payout"
-        : pathname.startsWith("/dashboard-eo/laporan")
-          ? "laporan"
-          : pathname.startsWith("/dashboard-eo/profil")
-            ? "profil"
-            : pathname.startsWith("/dashboard-eo/bantuan")
-              ? "bantuan"
-              : pathname.startsWith("/dashboard-eo/panduan")
-                ? "panduan"
-                : pathname.includes("/berita")
-                  ? "berita"
-                  : "overview";
-
-  const sidebarActiveItem = inEvent
-    ? EVENT_TAB_IDS.includes(eventTab)
-      ? eventTab
-      : "ringkasan"
-    : sectionActiveItem;
+  const sidebarNavItems = inEvent ? buildEoEventNavItems(eventId) : EO_NAV_ITEMS;
+  const sectionActiveItem = pathname.startsWith("/dashboard-eo/panduan")
+    ? "panduan"
+    : resolveActiveNavId(EO_NAV_ITEMS, pathname) || "overview";
 
   if (loading) {
     return <DashboardLoading label="Memuat panel EO..." />;
@@ -118,9 +60,11 @@ export default function EODashboardLayout({ children }) {
 
   const displayName = user?.name || "Event Organizer";
   const displayEmail = user?.email || "eo@lmi.id";
-  const avatar = userInitials(displayName, "EO");
 
   const orgProfile = getOrganization(user?.penyelenggaraId);
+  const orgName = orgProfile.name || displayName;
+  const avatar = userInitials(orgName, "EO");
+  const avatarUrl = user?.avatarUrl || orgProfile.logoData || orgProfile.logo || null;
   const verificationStatus = getVerificationBadge(orgProfile);
   const pageTitle = inEvent
     ? getEventById(eventId)?.title ?? "Detail Acara"
@@ -136,7 +80,6 @@ export default function EODashboardLayout({ children }) {
         : "bg-amber-50 border-amber-200 text-amber-700";
   const statusDot =
     isVerifiedBadge ? "bg-emerald-500" : isSuspendedBadge ? "bg-rose-500" : "bg-amber-500";
-  const orgName = orgProfile.name || displayName;
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
@@ -144,8 +87,6 @@ export default function EODashboardLayout({ children }) {
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
-        activeItem={sidebarActiveItem}
-        setActiveItem={setActiveItem}
         navItems={sidebarNavItems}
         homeHref="/dashboard-eo"
         user={{
@@ -154,6 +95,7 @@ export default function EODashboardLayout({ children }) {
           email: displayEmail,
           role: "EO Mitra",
           avatar,
+          avatarUrl,
         }}
       />
 
@@ -256,14 +198,27 @@ export default function EODashboardLayout({ children }) {
             </div>
 
             {/* Profile Avatar Badge */}
-            <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-              <div className="w-8 h-8 rounded-full bg-brand-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
-                {avatar}
-              </div>
-              <span className="text-xs font-bold text-slate-800 hidden sm:inline truncate max-w-[160px]">
-                {displayName}
+            <Link
+              href="/dashboard-eo/profil"
+              className="flex items-center gap-2 pl-2 border-l border-slate-200 group"
+              title="Kelola profil & logo organisasi"
+            >
+              {avatarUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={avatarUrl}
+                  alt={orgName}
+                  className="w-8 h-8 rounded-full object-cover shadow-sm ring-2 ring-brand-100 group-hover:ring-brand-300 transition"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-brand-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
+                  {avatar}
+                </div>
+              )}
+              <span className="text-xs font-bold text-slate-800 group-hover:text-brand-700 hidden sm:inline truncate max-w-40 transition">
+                {orgName}
               </span>
-            </div>
+            </Link>
           </div>
         </header>
 

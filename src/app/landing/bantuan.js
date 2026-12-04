@@ -140,7 +140,7 @@ export default function BantuanSection() {
                 />
                 <button
                   type="submit"
-                  className="w-full sm:w-auto px-6 py-3 bg-slate-900 hover:bg-black text-white font-bold rounded-2xl text-sm shrink-0 shadow-md transition"
+                  className="w-full sm:w-auto px-6 py-3 bg-[#ffaa22] hover:bg-gold-600 text-white font-bold rounded-2xl text-sm shrink-0 shadow-md transition"
                 >
                   Langganan
                 </button>

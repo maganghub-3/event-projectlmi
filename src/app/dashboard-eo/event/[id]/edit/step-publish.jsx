@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Button from "@/components/button";
+import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import EventPreview from "@/components/events/event-preview";
 import PublishChecklist from "@/components/events/publish-checklist";
@@ -109,6 +109,19 @@ export default function StepPublish({
                       className="font-bold text-brand-700 underline"
                     >
                       Ke langkah tiket
+                    </button>
+                  )}
+                  {(field.startsWith("contact") ||
+                    field === "enableWhatsappContact" ||
+                    field === "enableEmailContact" ||
+                    field === "publicContactConsent" ||
+                    field === "refundPolicy") && (
+                    <button
+                      type="button"
+                      onClick={() => onJump?.(4)}
+                      className="font-bold text-brand-700 underline"
+                    >
+                      Ke langkah kebijakan &amp; kontak
                     </button>
                   )}
                 </li>

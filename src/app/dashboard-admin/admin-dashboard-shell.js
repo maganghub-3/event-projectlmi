@@ -1,30 +1,92 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 import Icon from "@/app/landing/Icon";
 import Sidebar from "@/components/layout/sidebar";
+import {
+  buildAdminNavItems,
+  resolveActiveNavId,
+} from "@/constants/dashboard-nav";
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import notify from "@/lib/sweetalert";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
+import { getAdminCounts, useAdminStore } from "@/data/admin-dashboard-store";
+
+const ROUTE_META = {
+  overview: {
+    title: "Panel Super Admin",
+    subtitle: "Kendali penuh ekosistem event, tiket, infaq, dan penyelenggara",
+  },
+  eo: {
+    title: "Penyelenggara (EO)",
+    subtitle: "Kelola pendaftaran, verifikasi dokumen, rekening pencairan, dan direktori EO",
+  },
+  "eo-pendaftaran": {
+    title: "Pendaftaran EO Baru",
+    subtitle: "Tinjau permohonan calon penyelenggara baru sebelum mengaktifkan akun EO",
+  },
+  "eo-verifikasi": {
+    title: "Verifikasi Dokumen EO",
+    subtitle: "Periksa berkas KTP, NPWP, NIB/SIUP, atau SK Komunitas untuk lencana terverifikasi",
+  },
+  "eo-rekening": {
+    title: "Rekening & Ganti Nama EO",
+    subtitle: "Verifikasi rekening pencairan dana, riwayat perubahan rekening, dan ubah nama EO",
+  },
+  "eo-semua": {
+    title: "Semua Penyelenggara (EO)",
+    subtitle: "Direktori seluruh penyelenggara aktif, menunggu, maupun ditangguhkan",
+  },
+  events: {
+    title: "Kelola & Moderasi Event",
+    subtitle: "Review event masuk, pantau performa kuota, dan atur event unggulan",
+  },
+  transaksi: {
+    title: "Transaksi & Refund",
+    subtitle: "Pantau arus pembayaran tiket, infaq kebaikan, dan pengajuan refund pembeli",
+  },
+  keuangan: {
+    title: "Keuangan & Pencairan Dana",
+    subtitle: "Proses pencairan dana EO, rekap biaya platform, dan laporan infaq",
+  },
+  berita: {
+    title: "Kelola Berita & Cerita Event",
+    subtitle: "Moderasi dan publikasi artikel cerita event untuk pengunjung",
+  },
+  pengguna: {
+    title: "Data Pengguna",
+    subtitle: "Kelola akun pembeli, admin EO, peran akses, dan status blokir",
+  },
+  pengaturan: {
+    title: "Pengaturan Platform & Log Audit",
+    subtitle: "Atur biaya layanan, nominal infaq kebaikan, dan pantau rekam aktivitas",
+  },
+};
 
 export default function AdminDashboardLayout({ children }) {
   const pathname = usePathname();
   const { user, loading } = useRequireRole("super_admin");
+  const { data } = useAdminStore();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeItem, setActiveItem] = useState(
-    pathname.includes("/berita") ? "berita" : "overview"
-  );
+
+  const counts = getAdminCounts(data);
+  const navItems = buildAdminNavItems(counts);
+  const activeItem = resolveActiveNavId(navItems, pathname) || "overview";
+  const meta = ROUTE_META[activeItem] || ROUTE_META.overview;
 
   const handleNotificationClick = () => {
     notify.alert({
-      title: "Notifikasi Sistem",
+      title: "Ringkasan Antrean Super Admin",
       html: `
-        <div style="text-align: left; font-size: 13px; line-height: 1.6;">
-          <p style="margin-bottom: 8px;"><strong>3 EO Baru Menunggu Verifikasi:</strong><br/>Kolektif Nada, Jakarta Fest, dan Java Sound.</p>
+        <div style="text-align: left; font-size: 13px; line-height: 1.7;">
+          <p style="margin-bottom: 6px;"><strong>Verifikasi EO & Rekening:</strong> ${counts.pendingEos} butuh tinjauan</p>
+          <p style="margin-bottom: 6px;"><strong>Moderasi Event Baru:</strong> ${counts.pendingEvents} menunggu review</p>
+          <p style="margin-bottom: 6px;"><strong>Pencairan Dana EO:</strong> ${counts.pendingPayouts} antrean menunggu</p>
+          <p style="margin-bottom: 8px;"><strong>Pengajuan Refund:</strong> ${counts.pendingRefunds} permintaan baru</p>
           <hr style="margin: 8px 0; border: 0; border-top: 1px solid #e2e8f0;"/>
-          <p style="color: #64748b;">Semua layanan tiket dan pembayaran online berjalan optimal tanpa gangguan.</p>
+          <p style="color: #64748b;">Semua layanan tiket dan pembayaran online berjalan normal.</p>
         </div>
       `,
       icon: "info",
@@ -41,12 +103,10 @@ export default function AdminDashboardLayout({ children }) {
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
-      {/* 1. SIDEBAR (src/components/layout/sidebar.jsx) */}
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
-        activeItem={activeItem}
-        setActiveItem={setActiveItem}
+        navItems={navItems}
         homeHref="/dashboard-admin"
         user={{
           name: displayName,
@@ -56,12 +116,9 @@ export default function AdminDashboardLayout({ children }) {
         }}
       />
 
-      {/* 2. MAIN VIEWPORT WRAPPER */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-72 transition-all">
-        {/* Topbar Header */}
         <header className="sticky top-0 z-30 h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3">
-            {/* Mobile Hamburger Button */}
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -71,25 +128,22 @@ export default function AdminDashboardLayout({ children }) {
               <Icon name="menu" className="w-5 h-5" />
             </button>
 
-            <div>
-              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
-                Panel Super Admin
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+                {meta.title}
               </h1>
-              <p className="text-xs text-slate-500 hidden sm:block">
-                Kendali penuh ekosistem event, tiket, dan penyelenggara
+              <p className="text-xs text-slate-500 hidden sm:block truncate">
+                {meta.subtitle}
               </p>
             </div>
           </div>
 
-          {/* Topbar Actions */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {/* System Status Pill */}
             <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] font-bold text-emerald-700">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
               <span>Sistem Normal</span>
             </div>
 
-            {/* Notification Button */}
             <button
               type="button"
               onClick={handleNotificationClick}
@@ -97,10 +151,11 @@ export default function AdminDashboardLayout({ children }) {
               aria-label="Notifikasi sistem"
             >
               <Icon name="bell" className="w-5 h-5" />
-              <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+              {counts.totalActionable > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+              )}
             </button>
 
-            {/* Profile Avatar Badge */}
             <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
               <div className="w-8 h-8 rounded-full bg-brand-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
                 {avatar}
@@ -112,7 +167,6 @@ export default function AdminDashboardLayout({ children }) {
           </div>
         </header>
 
-        {/* Page Children Content */}
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
           {children}
         </main>
@@ -120,6 +174,3 @@ export default function AdminDashboardLayout({ children }) {
     </div>
   );
 }
-
-
-
