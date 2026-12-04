@@ -1,9 +1,10 @@
 import { DummyPaymentGateway } from "./dummy";
+import { MidtransSnapGateway } from "./midtrans";
 
 // Daftar provider payment gateway yang tersedia.
-// Tambahkan provider baru (misalnya midtrans) di sini saat nanti diintegrasikan.
 const PROVIDERS = {
   dummy: () => new DummyPaymentGateway(),
+  midtrans: () => new MidtransSnapGateway(),
 };
 
 // Mengembalikan instance payment gateway sesuai env PAYMENT_GATEWAY.
