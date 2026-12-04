@@ -116,7 +116,7 @@ export default function AdminDashboardLayout({ children }) {
         }}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-72 transition-all">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
         <header className="sticky top-0 z-30 h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <button

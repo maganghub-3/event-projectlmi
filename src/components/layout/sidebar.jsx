@@ -85,19 +85,19 @@ export default function Sidebar({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-brand-700 text-slate-300 flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 border-r border-gold ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-brand-700 text-slate-300 flex flex-col transition-transform duration-200 ease-out lg:translate-x-0 border-r border-gold contain:[layout_style_paint] ${
           sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
         }`}
       >
         {/* Sidebar Header / Logo */}
         <div className="h-18 shrink-0 px-6 flex items-center justify-between border-b border-gold/80">
-          <Link href={homeHref} className="flex items-center gap-2.5 group" aria-label="LMI Event - Beranda">
+          <Link href={homeHref} prefetch={false} className="flex items-center gap-2.5 group" aria-label="LMI Event - Beranda">
             <Image
               src="/images/lmi-logo.png"
               alt="LMI Event - Lembaga Manajemen Infaq"
               width={112}
               height={54}
-              className="h-auto w-28 transition-transform group-hover:scale-105"
+              className="h-auto w-28"
             />
           </Link>
 
@@ -135,7 +135,7 @@ export default function Sidebar({
                           type="button"
                           onClick={() => toggleGroup(item.id, isOpen)}
                           aria-expanded={isOpen}
-                          className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl font-semibold text-xs transition-all group ${
+                          className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl font-semibold text-xs transition-colors duration-100 group cursor-pointer ${
                             isActive
                               ? "bg-brand-600 text-white shadow-md shadow-brand-600/25"
                               : "text-slate-300 hover:text-white hover:bg-brand-600/70"
@@ -144,7 +144,7 @@ export default function Sidebar({
                           <div className="flex items-center gap-3 min-w-0">
                             <Icon
                               name={item.icon}
-                              className={`w-4 h-4 shrink-0 transition-transform group-hover:scale-110 ${
+                              className={`w-4 h-4 shrink-0 ${
                                 isActive ? "text-white" : "text-slate-300 group-hover:text-white"
                               }`}
                             />
@@ -177,11 +177,12 @@ export default function Sidebar({
                                 <Link
                                   key={child.id}
                                   href={child.href}
+                                  prefetch={false}
                                   onClick={() => {
                                     setActiveItem?.(child.id);
                                     setSidebarOpen(false);
                                   }}
-                                  className={`flex items-center justify-between px-3 py-1.5 rounded-lg font-semibold text-[11px] transition-all ${
+                                  className={`flex items-center justify-between px-3 py-1.5 rounded-lg font-semibold text-[11px] transition-colors duration-100 ${
                                     isChildActive
                                       ? "bg-white/15 text-white font-bold"
                                       : "text-slate-300/90 hover:text-white hover:bg-white/10"
@@ -210,11 +211,12 @@ export default function Sidebar({
                     <Link
                       key={item.id}
                       href={item.href}
+                      prefetch={false}
                       onClick={() => {
                         setActiveItem?.(item.id);
                         setSidebarOpen(false);
                       }}
-                      className={`flex items-center justify-between px-3.5 py-2 rounded-xl font-semibold text-xs transition-all group ${
+                      className={`flex items-center justify-between px-3.5 py-2 rounded-xl font-semibold text-xs transition-colors duration-100 group ${
                         isActive
                           ? "bg-brand-600 text-white shadow-md shadow-brand-600/25"
                           : "text-slate-300 hover:text-white hover:bg-brand-600/70"
@@ -223,7 +225,7 @@ export default function Sidebar({
                       <div className="flex items-center gap-3">
                         <Icon
                           name={item.icon}
-                          className={`w-4 h-4 transition-transform group-hover:scale-110 ${
+                          className={`w-4 h-4 ${
                             isActive ? "text-white" : "text-slate-300 group-hover:text-white"
                           }`}
                         />
@@ -256,12 +258,22 @@ export default function Sidebar({
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               {user.avatarUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={user.avatarUrl}
-                  alt={user.name}
-                  className="w-9 h-9 rounded-xl object-cover shrink-0 ring-2 ring-white/25 shadow-inner"
-                />
+                String(user.avatarUrl).startsWith("/") ? (
+                  <Image
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    width={36}
+                    height={36}
+                    className="w-9 h-9 rounded-xl object-cover shrink-0 ring-2 ring-white/25 shadow-inner"
+                  />
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={user.avatarUrl}
+                    alt={user.name}
+                    className="w-9 h-9 rounded-xl object-cover shrink-0 ring-2 ring-white/25 shadow-inner"
+                  />
+                )
               ) : (
                 <div className="w-9 h-9 rounded-xl bg-linear-to-tr from-brand-500 to-purple-600 flex items-center justify-center text-white font-extrabold text-sm shrink-0 shadow-inner">
                   {user.avatar}

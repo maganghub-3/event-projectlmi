@@ -291,7 +291,7 @@ export default function TicketTypesView({ event }) {
               type="button"
               onClick={handleContinue}
               disabled={maxQty === 0}
-              className={`mt-4 w-full rounded-2xl bg-linear-to-r from-brand-600 to-brand-500 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/20 transition hover:from-brand-700 hover:to-brand-600 active:scale-95 ${
+              className={`mt-4 w-full rounded-2xl bg-brand-700 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-700/20 transition hover:bg-brand-800 active:scale-95 ${
                 maxQty === 0 ? "cursor-not-allowed opacity-50" : ""
               }`}
             >

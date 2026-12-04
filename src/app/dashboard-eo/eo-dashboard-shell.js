@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
@@ -16,8 +17,10 @@ import { useRequireRole } from "@/lib/useRequireRole";
 import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
 import {
   getEventById,
-  getOrganization,
+  getOrganizationServerSnapshot,
+  getOrganizationSnapshot,
   getVerificationBadge,
+  subscribeProfiles,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
 const SECTION_TITLES = {
@@ -44,6 +47,11 @@ export default function EODashboardLayout({ children }) {
   const { user, loading } = useRequireRole("organizer");
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
+  const orgProfile = useSyncExternalStore(
+    subscribeProfiles,
+    () => getOrganizationSnapshot(user?.penyelenggaraId),
+    () => getOrganizationServerSnapshot(user?.penyelenggaraId)
+  );
 
   const eventMatch = pathname.match(/^\/dashboard-eo\/event\/([^/]+)/);
   const inEvent = Boolean(eventMatch);
@@ -61,7 +69,6 @@ export default function EODashboardLayout({ children }) {
   const displayName = user?.name || "Event Organizer";
   const displayEmail = user?.email || "eo@lmi.id";
 
-  const orgProfile = getOrganization(user?.penyelenggaraId);
   const orgName = orgProfile.name || displayName;
   const avatar = userInitials(orgName, "EO");
   const avatarUrl = user?.avatarUrl || orgProfile.logoData || orgProfile.logo || null;
@@ -100,7 +107,7 @@ export default function EODashboardLayout({ children }) {
       />
 
       {/* 2. MAIN VIEWPORT WRAPPER */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-72 transition-all">
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
         {/* Topbar Header */}
         <header className="sticky top-0 z-30 h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -200,16 +207,27 @@ export default function EODashboardLayout({ children }) {
             {/* Profile Avatar Badge */}
             <Link
               href="/dashboard-eo/profil"
+              prefetch={false}
               className="flex items-center gap-2 pl-2 border-l border-slate-200 group"
               title="Kelola profil & logo organisasi"
             >
               {avatarUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={avatarUrl}
-                  alt={orgName}
-                  className="w-8 h-8 rounded-full object-cover shadow-sm ring-2 ring-brand-100 group-hover:ring-brand-300 transition"
-                />
+                String(avatarUrl).startsWith("/") ? (
+                  <Image
+                    src={avatarUrl}
+                    alt={orgName}
+                    width={32}
+                    height={32}
+                    className="w-8 h-8 rounded-full object-cover shadow-sm ring-2 ring-brand-100 group-hover:ring-brand-300 transition-colors"
+                  />
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={avatarUrl}
+                    alt={orgName}
+                    className="w-8 h-8 rounded-full object-cover shadow-sm ring-2 ring-brand-100 group-hover:ring-brand-300 transition-colors"
+                  />
+                )
               ) : (
                 <div className="w-8 h-8 rounded-full bg-brand-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
                   {avatar}

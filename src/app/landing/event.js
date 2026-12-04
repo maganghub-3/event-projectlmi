@@ -366,7 +366,7 @@ export default function EventSection({
               <Link
                 href={`/event/${selectedBookingEvent.slug}/tiket`}
                 onClick={() => setSelectedBookingEvent(null)}
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-brand-600 to-brand-500 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/25 transition-all hover:from-brand-700 hover:to-brand-600 active:scale-95"
+                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-700 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-700/25 transition-all hover:bg-brand-800 active:scale-95"
               >
                 Pilih Kategori Tiket
                 <Icon name="arrowRight" className="h-4 w-4" />

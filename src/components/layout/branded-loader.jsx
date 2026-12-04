@@ -33,7 +33,7 @@ export default function BrandedLoader({
               src="/images/LMIbiru.png"
               alt={BRAND.name}
               width={44}
-              height={22}
+              height={21}
               priority
               className="h-auto w-11 object-contain"
             />

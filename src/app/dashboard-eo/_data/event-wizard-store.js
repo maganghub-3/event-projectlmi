@@ -16,6 +16,7 @@ import {
 } from "@/lib/public-event-store";
 
 const STORAGE_KEY = "lmi_event_wizard_v1";
+const EMPTY_EVENTS = [];
 const listeners = new Set();
 const snapshotCache = new Map();
 
@@ -163,7 +164,7 @@ export function listEvents(penyelenggaraId) {
 
 // Snapshot stabil untuk daftar (useSyncExternalStore).
 export function listEventsSnapshot(penyelenggaraId) {
-  if (!penyelenggaraId) return [];
+  if (!penyelenggaraId) return EMPTY_EVENTS;
   const raw =
     typeof window === "undefined"
       ? null
@@ -176,6 +177,10 @@ export function listEventsSnapshot(penyelenggaraId) {
     );
   }
   return snapshotCache.get(key);
+}
+
+export function listEventsServerSnapshot() {
+  return EMPTY_EVENTS;
 }
 
 export function patchEvent(id, patch) {

@@ -99,8 +99,8 @@ export default function SiteFooter() {
               <Image
                 src="/images/lmi-logo.png"
                 alt="LMI Event - Lembaga Manajemen Infaq"
-                width={144}
-                height={70}
+                width={128}
+                height={62}
                 className="h-auto w-32"
               />
             </Link>

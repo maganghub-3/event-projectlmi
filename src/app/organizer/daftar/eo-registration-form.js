@@ -174,7 +174,7 @@ export default function EoRegistrationForm() {
               src="/images/LMIbiru.png"
               alt="LMI Event"
               width={112}
-              height={52}
+              height={54}
               className="h-auto w-24 sm:w-28"
             />
           </Link>

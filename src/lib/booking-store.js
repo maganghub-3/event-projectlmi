@@ -6,12 +6,21 @@
 
 const STORAGE_KEY = "lmi-event-orders-v1";
 
+export const EMPTY_BUYER = {
+  name: "",
+  phone: "",
+  email: "",
+  identityType: "ktp",
+  identityNumber: "",
+};
+
 export const EMPTY_ATTENDEE = {
   name: "",
   phone: "",
   email: "",
   identityType: "ktp",
   identityNumber: "",
+  gender: "",
 };
 
 export function makeAttendees(count) {
@@ -65,7 +74,7 @@ export function createDraft(event, qty, ticketType, infaq = 0) {
     infaq: safeInfaq,
     total: subtotal + safeInfaq,
     status: "pending_payment",
-    buyer: null,
+    buyer: { ...EMPTY_BUYER },
     attendees: makeAttendees(qty * ticketCount),
     paymentMethod: null,
     tickets: [],
@@ -88,11 +97,11 @@ export function getOrder(id) {
   return readOrders().find((order) => order.id === id) || null;
 }
 
-export function saveAttendees(id, attendees) {
+export function saveAttendees(id, attendees, buyer = null) {
   let updated = null;
   const orders = readOrders().map((order) => {
     if (order.id !== id) return order;
-    updated = { ...order, attendees, buyer: attendees[0] || null };
+    updated = { ...order, attendees, buyer: buyer || order.buyer || attendees[0] || null };
     return updated;
   });
   writeOrders(orders);

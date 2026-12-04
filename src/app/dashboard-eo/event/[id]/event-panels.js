@@ -36,6 +36,15 @@ import {
   getStatusVariant,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
+const SALES_CHART_MARGIN = { top: 12, right: 8, left: 0, bottom: 0 };
+const SALES_AXIS_TICK = { fill: "#94a3b8", fontSize: 11 };
+const SALES_LEGEND_STYLE = { fontSize: 11, color: "#64748b" };
+const SALES_ACTIVE_DOT_TICKETS = { r: 5, fill: "#4f46e5" };
+const SALES_ACTIVE_DOT_REVENUE = { r: 4, fill: "#b93506ff" };
+const formatRevenueAxis = (value) => `${Math.round(value / 1000000)} jt`;
+const formatSalesTooltip = (value, entry) =>
+  entry.dataKey === "revenue" ? formatRupiah(value) : `${value} tiket`;
+
 export function SalesChart({ data }) {
   if (!data?.length) {
     return (
@@ -47,7 +56,7 @@ export function SalesChart({ data }) {
 
   return (
     <ChartContainer height={300}>
-      <AreaChart data={data} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+      <AreaChart data={data} margin={SALES_CHART_MARGIN}>
         <defs>
           <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#4f46e5" stopOpacity={0.4} />
@@ -60,14 +69,14 @@ export function SalesChart({ data }) {
           dataKey="date"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#94a3b8", fontSize: 11 }}
+          tick={SALES_AXIS_TICK}
           dy={8}
         />
         <YAxis
           yAxisId="tickets"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#94a3b8", fontSize: 11 }}
+          tick={SALES_AXIS_TICK}
           width={44}
           allowDecimals={false}
         />
@@ -76,21 +85,17 @@ export function SalesChart({ data }) {
           orientation="right"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#94a3b8", fontSize: 11 }}
-          tickFormatter={(value) => `${Math.round(value / 1000000)} jt`}
+          tick={SALES_AXIS_TICK}
+          tickFormatter={formatRevenueAxis}
           width={52}
         />
 
-        <ChartTooltip
-          formatter={(value, entry) =>
-            entry.dataKey === "revenue" ? formatRupiah(value) : `${value} tiket`
-          }
-        />
+        <ChartTooltip formatter={formatSalesTooltip} />
         <ChartLegend
           verticalAlign="top"
           height={30}
           iconType="circle"
-          wrapperStyle={{ fontSize: 11, color: "#64748b" }}
+          wrapperStyle={SALES_LEGEND_STYLE}
         />
 
         <Area
@@ -101,7 +106,7 @@ export function SalesChart({ data }) {
           stroke="#4f46e5"
           strokeWidth={3}
           fill="url(#salesGradient)"
-          activeDot={{ r: 5, fill: "#4f46e5" }}
+          activeDot={SALES_ACTIVE_DOT_TICKETS}
         />
         <Area
           yAxisId="revenue"
@@ -112,7 +117,7 @@ export function SalesChart({ data }) {
           strokeWidth={2}
           strokeDasharray="5 4"
           fill="none"
-          activeDot={{ r: 4, fill: "#b93506ff" }}
+          activeDot={SALES_ACTIVE_DOT_REVENUE}
         />
       </AreaChart>
     </ChartContainer>
