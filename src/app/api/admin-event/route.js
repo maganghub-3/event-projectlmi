@@ -4,7 +4,7 @@ import { hashPassword } from "@/lib/auth";
 import { requireRole } from "@/lib/authMiddleware";
 
 export async function POST(request) {
-  const { response } = await requireRole(request, "SUPER_ADMIN");
+  const { response } = requireRole(request, "SUPER_ADMIN");
   if (response) return response;
 
   try {
@@ -108,7 +108,7 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
-  const { response } = await requireRole(request, "SUPER_ADMIN");
+  const { response } = requireRole(request, "SUPER_ADMIN");
   if (response) return response;
 
   try {

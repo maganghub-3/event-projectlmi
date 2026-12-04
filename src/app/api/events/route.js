@@ -23,7 +23,7 @@ export async function GET(request) {
 
 export async function POST(request) {
   //autentikasi
-  const { user, response } = await requireRole(request, "ADMIN_EVENT");
+  const { user, response } = requireRole(request, "ADMIN_EVENT");
   if (response) return response;
 
   try {
