@@ -518,8 +518,14 @@ export function getOrganizationSnapshot(penyelenggaraId) {
   return profileCache.get(key);
 }
 
+const serverProfileCache = new Map();
+
 export function getOrganizationServerSnapshot(penyelenggaraId) {
-  return buildOrganization(penyelenggaraId, null);
+  const key = String(penyelenggaraId ?? "__default__");
+  if (!serverProfileCache.has(key)) {
+    serverProfileCache.set(key, buildOrganization(penyelenggaraId, null));
+  }
+  return serverProfileCache.get(key);
 }
 
 export function subscribeProfiles(onChange) {

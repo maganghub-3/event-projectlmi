@@ -15,6 +15,7 @@ import {
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 import {
   duplicateEventForWizard,
+  listEventsServerSnapshot,
   listEventsSnapshot,
   subscribeEvents,
 } from "@/app/dashboard-eo/_data/event-wizard-store";
@@ -55,7 +56,7 @@ export default function EventsView() {
   const wizardEvents = useSyncExternalStore(
     subscribeEvents,
     () => listEventsSnapshot(ownerId),
-    () => []
+    listEventsServerSnapshot
   );
   const legacyEvents = useMemo(
     () => (loading || !ownerId ? [] : getEventsSnapshot(ownerId)),

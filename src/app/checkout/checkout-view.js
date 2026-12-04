@@ -29,6 +29,7 @@ import { availableTickets, completeOrder, getLatestDraft, getOrder, updateOrderI
 import { getSession } from "@/lib/session";
 import { authFetch, getToken } from "@/lib/authClient";
 import { identityLabel } from "@/constants/identity";
+import { genderLabel } from "@/lib/schemas/pemesan";
 import { getBuyerOrders, getOrderStatus } from "@/app/dashboard-user/_data/orders";
 
 const MONTH_NAMES = {
@@ -122,11 +123,21 @@ export default function CheckoutView() {
 
       const ticketCount = draft.qty * (draft.ticketCount || 1);
       const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
+      const hasBuyer =
+        Boolean(draft.buyer?.name) &&
+        Boolean(draft.buyer?.phone) &&
+        Boolean(draft.buyer?.email) &&
+        Boolean(draft.buyer?.identityNumber);
       const completeDetails =
+        hasBuyer &&
         draft.attendees?.length === ticketCount &&
         draft.attendees.every(
           (person) =>
-            person.name && person.phone && person.email && person.identityNumber
+            person.name &&
+            person.phone &&
+            person.email &&
+            person.identityNumber &&
+            person.gender
         );
 
       if (!foundEvent || ticketCount > availableTickets(foundEvent) || !completeDetails) {
@@ -153,7 +164,12 @@ export default function CheckoutView() {
 
     setPaying(true);
     await new Promise((resolve) => setTimeout(resolve, 750));
-    const completed = completeOrder(order.id, attendees[0], values.paymentMethod, attendees);
+    const completed = completeOrder(
+      order.id,
+      order.buyer || attendees[0],
+      values.paymentMethod,
+      attendees
+    );
     setPaidOrder(completed);
     setPaying(false);
     notify.success("Pembayaran berhasil! E-ticket kamu sudah tersedia.");
@@ -219,8 +235,11 @@ export default function CheckoutView() {
                     )}
                   </div>
                   <div>
-                    <p className="font-bold text-slate-400">Dikirim ke</p>
-                    <p className="mt-0.5 font-semibold text-slate-800">{paidOrder.buyer.email}</p>
+                    <p className="font-bold text-slate-400">Dikirim ke Pemesan</p>
+                    <p className="mt-0.5 font-semibold text-slate-800">{paidOrder.buyer?.name}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {paidOrder.buyer?.email} • {paidOrder.buyer?.phone}
+                    </p>
                   </div>
                   <div>
                     <p className="font-bold text-slate-400">Metode</p>
@@ -234,12 +253,18 @@ export default function CheckoutView() {
                   {(paidOrder.attendees || [paidOrder.buyer]).map((person, index) => (
                     <div key={index} className="rounded-2xl border border-slate-200 p-5">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                        {index === 0 ? "Pemesan" : `Peserta ${index}`} • Tiket {index + 1}
+                        Pemegang Tiket {index + 1}
                       </p>
                       <div className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
                         <div>
                           <p className="font-bold text-slate-400">Nama Lengkap</p>
                           <p className="mt-0.5 font-semibold text-slate-800">{person.name}</p>
+                        </div>
+                        <div>
+                          <p className="font-bold text-slate-400">Jenis Kelamin</p>
+                          <p className="mt-0.5 font-semibold text-slate-800">
+                            {genderLabel(person.gender)}
+                          </p>
                         </div>
                         <div>
                           <p className="font-bold text-slate-400">Nomor WhatsApp</p>
@@ -249,7 +274,7 @@ export default function CheckoutView() {
                           <p className="font-bold text-slate-400">Email</p>
                           <p className="mt-0.5 font-semibold text-slate-800">{person.email}</p>
                         </div>
-                        <div>
+                        <div className="sm:col-span-2">
                           <p className="font-bold text-slate-400">Identitas</p>
                           <p className="mt-0.5 font-semibold text-slate-800">
                             {identityLabel(person.identityType)} • {person.identityNumber || "-"}
@@ -490,12 +515,15 @@ export default function CheckoutView() {
                     <span className="text-xl font-black text-brand-700">{formatRupiah(order.total)}</span>
                   </div>
 
-                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Data pemesan sudah diisi
+                      Data pemesan &amp; pemegang tiket
                     </p>
-                    <p className="mt-1 text-xs font-semibold text-slate-700">
-                      {attendees.length} tiket • {attendees[0]?.name}
+                    <p className="text-xs font-bold text-slate-800">
+                      Pemesan: {order.buyer?.name || attendees[0]?.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {order.buyer?.email || attendees[0]?.email} • {attendees.length} pemegang tiket
                     </p>
                   </div>
 

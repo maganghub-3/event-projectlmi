@@ -21,6 +21,7 @@ import {
 import {
   getEventDraftServerSnapshot,
   getEventDraftSnapshot,
+  listEventsServerSnapshot,
   listEventsSnapshot,
   patchEvent,
   publishEvent,
@@ -104,7 +105,7 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
   const allEvents = useSyncExternalStore(
     subscribeEvents,
     () => listEventsSnapshot(user?.penyelenggaraId),
-    () => []
+    listEventsServerSnapshot
   );
   const profile = useSyncExternalStore(
     subscribeProfiles,

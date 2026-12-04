@@ -10,15 +10,12 @@ import {
   ArrowLeft,
   ArrowRight,
   BarChart3,
-  Building2,
   Eye,
   EyeOff,
   Lock,
   Mail,
   QrCode,
-  Shield,
   ShieldCheck,
-  User,
 } from "lucide-react";
 import Button from "@/components/ui/button";
 import {
@@ -37,35 +34,6 @@ import { loginSchema } from "@/lib/schemas/auth";
 import { BRAND } from "@/constants/brand";
 
 const COMPANY_PHOTO = "/images/example.jpg";
-
-const EXAMPLE_ACCOUNTS = [
-  {
-    email: "user@lmi.id",
-    password: "pembeli123",
-    name: "Pembeli Contoh",
-    label: "Pembeli",
-    role: "buyer",
-    icon: User,
-  },
-  {
-    email: "eo@lmi.id",
-    password: "eo12345",
-    name: "EO Contoh LMI",
-    label: "EO Mitra",
-    role: "organizer",
-    penyelenggaraId: "pen-1",
-    organizer: { status: "approved" },
-    icon: Building2,
-  },
-  {
-    email: "admin@lmi.id",
-    password: "admin123",
-    name: "Super Admin Contoh",
-    label: "Admin",
-    role: "super_admin",
-    icon: Shield,
-  },
-];
 
 const SHOWCASE_SLIDES = [
   {
@@ -88,27 +56,6 @@ const SHOWCASE_SLIDES = [
   },
 ];
 
-function getExampleLogin(email, password) {
-  const account = EXAMPLE_ACCOUNTS.find(
-    (item) => item.email === email && item.password === password
-  );
-  if (!account) return null;
-  return {
-    user: {
-      id: `contoh-${account.role}`,
-      name: account.name,
-      email: account.email,
-      roles: [account.role],
-      ...(account.penyelenggaraId
-        ? { penyelenggaraId: account.penyelenggaraId }
-        : {}),
-      ...(account.organizer ? { organizer: account.organizer } : {}),
-      demo: true,
-    },
-    token: null,
-  };
-}
-
 function mapPeranToRole(peran) {
   if (peran === "SUPER_ADMIN") return "super_admin";
   if (peran === "ADMIN_EVENT") return "organizer";
@@ -118,17 +65,15 @@ function mapPeranToRole(peran) {
 async function loginWithPassword(email, password) {
   let response;
   try {
-    response = await fetch("/api/login", {
+    response = await fetch("http://103.145.35.158:3001/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
       body: JSON.stringify({ email, password }),
     });
   } catch {
-    const fallback = getExampleLogin(email, password);
-    if (fallback) return fallback;
     throw new Error(
-      "Tidak dapat terhubung ke server login. Periksa koneksi atau coba lagi."
+      "Tidak dapat terhubung ke server login. Periksa koneksi atau coba lagi.",
     );
   }
 
@@ -139,19 +84,17 @@ async function loginWithPassword(email, password) {
     /* Respons tanpa JSON: gunakan pesan umum. */
   }
 
-  // Jika database belum terhubung (503), izinkan fallback akun contoh untuk testing UI.
   if (response.status === 503) {
-    const fallback = getExampleLogin(email, password);
-    if (fallback) return fallback;
     throw new Error(
       result.error ||
-        "Database belum tersambung. Gunakan salah satu akun testing di bawah untuk mencoba UI."
+        "Layanan sedang tidak tersedia. Silakan coba beberapa saat lagi.",
     );
   }
 
   if (!response.ok) {
     throw new Error(
-      result.error || "Email atau kata sandi tidak cocok. Silakan periksa kembali."
+      result.error ||
+        "Email atau kata sandi tidak cocok. Silakan periksa kembali.",
     );
   }
 
@@ -221,7 +164,7 @@ function LeftBrandShowcase() {
               src="/images/lmi-logo.png"
               alt={BRAND.name}
               width={180}
-              height={88}
+              height={87}
               priority
               className="relative z-10 h-auto w-full object-contain drop-shadow-[0_8px_20px_rgba(15,23,42,0.45)] transition-transform duration-500 group-hover:scale-105"
             />
@@ -310,20 +253,20 @@ export default function LoginPage() {
     try {
       const { user, token } = await loginWithPassword(
         cleanEmail,
-        values.password
+        values.password,
       );
       saveSession(user, { remember: values.rememberMe });
       if (token) setToken(token, { remember: values.rememberMe });
       else clearToken();
       notify.toast("Login berhasil!");
       const redirect = new URLSearchParams(window.location.search).get(
-        "redirect"
+        "redirect",
       );
       router.push(safeRedirect(redirect, getHomePath(user)));
     } catch (err) {
       setAuthError(
         err?.message ||
-          "Email atau kata sandi tidak cocok. Silakan periksa kembali."
+          "Email atau kata sandi tidak cocok. Silakan periksa kembali.",
       );
     }
   };
@@ -351,17 +294,17 @@ export default function LoginPage() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(
-          result.error || "Gagal memproses permintaan reset kata sandi."
+          result.error || "Gagal memproses permintaan reset kata sandi.",
         );
       }
       setForgotOpen(false);
       notify.success(
         result.message ||
-          "Jika email terdaftar, instruksi reset kata sandi telah dikirim."
+          "Jika email terdaftar, instruksi reset kata sandi telah dikirim.",
       );
     } catch (err) {
       notify.error(
-        err?.message || "Gagal memproses permintaan reset kata sandi."
+        err?.message || "Gagal memproses permintaan reset kata sandi.",
       );
     } finally {
       setForgotSubmitting(false);
@@ -408,8 +351,6 @@ export default function LoginPage() {
             <ArrowLeft className="h-3.5 w-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" />
             <span>Kembali ke beranda</span>
           </Link>
-
-          
         </div>
 
         {/* 2 KOLOM: KIRI LOGO DI ATAS BACKGROUND BIRU, KANAN KARTU FORM TRANSPARAN TERPISAH */}
@@ -425,8 +366,8 @@ export default function LoginPage() {
                 <Image
                   src="/images/LMIbiru.png"
                   alt={BRAND.name}
-                  width={120}
-                  height={52}
+                  width={112}
+                  height={54}
                   priority
                   className="h-auto w-28"
                 />
@@ -574,7 +515,7 @@ export default function LoginPage() {
                   rightIcon={
                     <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                   }
-                  className="group relative mt-1 h-12 overflow-hidden rounded-full bg-linear-to-r from-brand-600 to-brand-500 font-extrabold shadow-[0_14px_30px_-10px_rgba(37,99,235,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-10px_rgba(37,99,235,0.75)]"
+                  className="group relative mt-1 h-12 overflow-hidden rounded-full bg-brand-700 hover:bg-brand-800 font-extrabold shadow-[0_14px_30px_-10px_rgba(37,99,235,0.65)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_18px_36px_-10px_rgba(37,99,235,0.75)]"
                 >
                   <span
                     aria-hidden="true"
@@ -584,42 +525,6 @@ export default function LoginPage() {
                 </Button>
               </form>
             </Form>
-
-            {/* Divider + 3 Tombol Akun Testing */}
-            <div className="mt-6 animate-fade-up" style={{ animationDelay: "140ms" }}>
-              <div className="relative flex items-center justify-center">
-                <div className="h-px w-full bg-slate-300/80" />
-                <span className="shrink-0 px-3 text-[11px] font-semibold text-slate-500">
-                  Mode testing cepat
-                </span>
-                <div className="h-px w-full bg-slate-300/80" />
-              </div>
-
-              <div className="mt-3 grid grid-cols-3 gap-2.5">
-                {EXAMPLE_ACCOUNTS.map((acc) => {
-                  const AccIcon = acc.icon;
-                  return (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => {
-                        setAuthError("");
-                        form.setValue("email", acc.email, {
-                          shouldValidate: true,
-                        });
-                        form.setValue("password", acc.password, {
-                          shouldValidate: true,
-                        });
-                      }}
-                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-white/80 bg-white/75 px-2 py-2.5 text-[11px] font-bold text-slate-700 shadow-2xs backdrop-blur-md transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:bg-white hover:text-brand-700"
-                    >
-                      <AccIcon className="h-4 w-4 text-brand-600" />
-                      <span className="truncate">{acc.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
 
             {/* Footer Link */}
             <div className="mt-6 border-t border-slate-300/60 pt-4 text-center text-xs text-slate-600">
@@ -651,7 +556,8 @@ export default function LoginPage() {
               Reset Kata Sandi
             </h2>
             <p className="mt-1 text-xs leading-relaxed text-slate-500">
-              Masukkan email akun Anda. Sistem akan membuat token reset kata sandi jika email terdaftar.
+              Masukkan email akun Anda. Sistem akan membuat token reset kata
+              sandi jika email terdaftar.
             </p>
 
             <form

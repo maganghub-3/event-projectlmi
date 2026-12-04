@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import {
   Area,
   AreaChart,
@@ -54,6 +55,15 @@ const TREND_BY_PERIOD = {
   ],
 };
 
+const CHART_MARGIN = { top: 12, right: 8, left: 0, bottom: 0 };
+const AXIS_TICK_MUTED = { fill: "#94a3b8", fontSize: 11 };
+const AXIS_TICK_SLATE = { fill: "#64748b", fontSize: 11 };
+const AXIS_TICK_AMBER = { fill: "#b45309", fontSize: 11 };
+const LEGEND_WRAPPER_STYLE = { fontSize: 11, color: "#64748b" };
+const ACTIVE_DOT_GMV = { r: 5, fill: "#353aa4" };
+const ACTIVE_DOT_INFAQ = { r: 5, fill: "#ffaa23" };
+const BAR_RADIUS = [8, 8, 0, 0];
+
 function formatCompactJuta(value) {
   if (value >= 1000000) return `${Math.round(value / 1000000)} jt`;
   if (value >= 1000) return `${Math.round(value / 1000)} rb`;
@@ -65,7 +75,7 @@ export function AdminTrendChart({ period = "30d" }) {
 
   return (
     <ChartContainer height={290}>
-      <AreaChart data={series} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+      <AreaChart data={series} margin={CHART_MARGIN}>
         <defs>
           <linearGradient id="adminGmvGradient" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#353aa4" stopOpacity={0.35} />
@@ -82,14 +92,14 @@ export function AdminTrendChart({ period = "30d" }) {
           dataKey="label"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#94a3b8", fontSize: 11 }}
+          tick={AXIS_TICK_MUTED}
           dy={8}
         />
         <YAxis
           yAxisId="gmv"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#94a3b8", fontSize: 11 }}
+          tick={AXIS_TICK_MUTED}
           tickFormatter={formatCompactJuta}
           width={52}
         />
@@ -98,17 +108,17 @@ export function AdminTrendChart({ period = "30d" }) {
           orientation="right"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#b45309", fontSize: 11 }}
+          tick={AXIS_TICK_AMBER}
           tickFormatter={formatCompactJuta}
           width={52}
         />
 
-        <ChartTooltip formatter={(value) => formatRupiah(value)} />
+        <ChartTooltip formatter={formatRupiah} />
         <ChartLegend
           verticalAlign="top"
           height={30}
           iconType="circle"
-          wrapperStyle={{ fontSize: 11, color: "#64748b" }}
+          wrapperStyle={LEGEND_WRAPPER_STYLE}
         />
 
         <Area
@@ -119,7 +129,7 @@ export function AdminTrendChart({ period = "30d" }) {
           stroke="#353aa4"
           strokeWidth={2.5}
           fill="url(#adminGmvGradient)"
-          activeDot={{ r: 5, fill: "#353aa4" }}
+          activeDot={ACTIVE_DOT_GMV}
         />
         <Area
           yAxisId="infaq"
@@ -129,7 +139,7 @@ export function AdminTrendChart({ period = "30d" }) {
           stroke="#ffaa23"
           strokeWidth={2.5}
           fill="url(#adminInfaqGradient)"
-          activeDot={{ r: 5, fill: "#ffaa23" }}
+          activeDot={ACTIVE_DOT_INFAQ}
         />
       </AreaChart>
     </ChartContainer>
@@ -140,11 +150,15 @@ export function AdminFundDonutChart({ gmv = 0, infaq = 0, platformFee = 0 }) {
   const netEo = Math.max(0, gmv - platformFee);
   const grandTotal = netEo + infaq + platformFee;
 
-  const slices = [
-    { key: "eo", name: "Hak EO (Tiket Bersih)", value: netEo, color: "#353aa4" },
-    { key: "infaq", name: "Infaq Kebaikan", value: infaq, color: "#ffaa23" },
-    { key: "fee", name: "Biaya Platform", value: platformFee, color: "#10b981" },
-  ].filter((item) => item.value > 0);
+  const slices = useMemo(
+    () =>
+      [
+        { key: "eo", name: "Hak EO (Tiket Bersih)", value: netEo, color: "#353aa4" },
+        { key: "infaq", name: "Infaq Kebaikan", value: infaq, color: "#ffaa23" },
+        { key: "fee", name: "Biaya Platform", value: platformFee, color: "#10b981" },
+      ].filter((item) => item.value > 0),
+    [netEo, infaq, platformFee]
+  );
 
   if (grandTotal <= 0) {
     return (
@@ -175,7 +189,7 @@ export function AdminFundDonutChart({ gmv = 0, infaq = 0, platformFee = 0 }) {
                 <Cell key={slice.key} fill={slice.color} />
               ))}
             </Pie>
-            <ChartTooltip formatter={(value) => formatRupiah(value)} />
+            <ChartTooltip formatter={formatRupiah} />
           </PieChart>
         </ChartContainer>
 
@@ -222,14 +236,18 @@ export function AdminFundDonutChart({ gmv = 0, infaq = 0, platformFee = 0 }) {
 }
 
 export function AdminEventRevenueBarChart({ events = [], platformFeeRate = 3.5 }) {
-  const chartData = events
-    .filter((ev) => (ev.revenue || 0) > 0 || (ev.infaqCollected || 0) > 0)
-    .slice(0, 5)
-    .map((ev) => ({
-      name: ev.title.length > 20 ? `${ev.title.slice(0, 20)}...` : ev.title,
-      biayaPlatform: Math.round((ev.revenue || 0) * (platformFeeRate / 100)),
-      infaq: ev.infaqCollected || 0,
-    }));
+  const chartData = useMemo(
+    () =>
+      events
+        .filter((ev) => (ev.revenue || 0) > 0 || (ev.infaqCollected || 0) > 0)
+        .slice(0, 5)
+        .map((ev) => ({
+          name: ev.title.length > 20 ? `${ev.title.slice(0, 20)}...` : ev.title,
+          biayaPlatform: Math.round((ev.revenue || 0) * (platformFeeRate / 100)),
+          infaq: ev.infaqCollected || 0,
+        })),
+    [events, platformFeeRate]
+  );
 
   if (!chartData.length) {
     return (
@@ -241,41 +259,41 @@ export function AdminEventRevenueBarChart({ events = [], platformFeeRate = 3.5 }
 
   return (
     <ChartContainer height={270}>
-      <BarChart data={chartData} margin={{ top: 12, right: 8, left: 0, bottom: 0 }} barGap={6}>
+      <BarChart data={chartData} margin={CHART_MARGIN} barGap={6}>
         <CartesianGrid stroke="#e2e8f0" strokeDasharray="4 4" vertical={false} />
         <XAxis
           dataKey="name"
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#64748b", fontSize: 11 }}
+          tick={AXIS_TICK_SLATE}
           dy={6}
         />
         <YAxis
           tickLine={false}
           axisLine={false}
-          tick={{ fill: "#94a3b8", fontSize: 11 }}
+          tick={AXIS_TICK_MUTED}
           tickFormatter={formatCompactJuta}
           width={52}
         />
-        <ChartTooltip formatter={(value) => formatRupiah(value)} />
+        <ChartTooltip formatter={formatRupiah} />
         <ChartLegend
           verticalAlign="top"
           height={30}
           iconType="circle"
-          wrapperStyle={{ fontSize: 11, color: "#64748b" }}
+          wrapperStyle={LEGEND_WRAPPER_STYLE}
         />
         <Bar
           dataKey="biayaPlatform"
           name="Biaya Platform"
           fill="#353aa4"
-          radius={[8, 8, 0, 0]}
+          radius={BAR_RADIUS}
           maxBarSize={36}
         />
         <Bar
           dataKey="infaq"
           name="Infaq Kebaikan"
           fill="#ffaa23"
-          radius={[8, 8, 0, 0]}
+          radius={BAR_RADIUS}
           maxBarSize={36}
         />
       </BarChart>

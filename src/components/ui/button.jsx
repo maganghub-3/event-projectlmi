@@ -21,11 +21,11 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        // Varian Utama LMI Event (Gradient)
+        // Varian Utama LMI Event (Solid Brand 700)
         default:
-          "bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-700 hover:to-brand-600 text-white shadow-md shadow-brand-600/25 hover:shadow-brand-600/40 hover:-translate-y-0.5 active:translate-y-0",
+          "bg-brand-700 hover:bg-brand-800 text-white shadow-md shadow-brand-700/25 hover:shadow-brand-700/40 hover:-translate-y-0.5 active:translate-y-0",
         primary:
-          "bg-gradient-to-r from-brand-600 to-brand-500 hover:from-brand-700 hover:to-brand-600 text-white shadow-md shadow-brand-600/25 hover:shadow-brand-600/40 hover:-translate-y-0.5 active:translate-y-0",
+          "bg-brand-700 hover:bg-brand-800 text-white shadow-md shadow-brand-700/25 hover:shadow-brand-700/40 hover:-translate-y-0.5 active:translate-y-0",
         
         // Varian Sekunder Lembut
         secondary:

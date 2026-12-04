@@ -4,6 +4,8 @@ import * as React from "react";
 import { Legend, ResponsiveContainer, Tooltip } from "recharts";
 import { cn } from "@/lib/utils";
 
+const CURSOR_STYLE = { stroke: "#cbd5e1", strokeDasharray: "4 4" };
+
 const ChartContainer = React.forwardRef(function ChartContainer(
   { className, children, height = 280, ...props },
   ref
@@ -11,11 +13,11 @@ const ChartContainer = React.forwardRef(function ChartContainer(
   return (
     <div
       ref={ref}
-      className={cn("w-full", className)}
+      className={cn("w-full min-w-0", className)}
       style={{ height }}
       {...props}
     >
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0} debounce={50}>
         {children}
       </ResponsiveContainer>
     </div>
@@ -52,10 +54,15 @@ function ChartTooltipContent({ active, payload, label, formatter }) {
 }
 
 function ChartTooltip({ formatter, ...props }) {
+  const renderContent = React.useCallback(
+    (tooltipProps) => <ChartTooltipContent {...tooltipProps} formatter={formatter} />,
+    [formatter]
+  );
+
   return (
     <Tooltip
-      cursor={{ stroke: "#cbd5e1", strokeDasharray: "4 4" }}
-      content={<ChartTooltipContent formatter={formatter} />}
+      cursor={CURSOR_STYLE}
+      content={renderContent}
       {...props}
     />
   );
