@@ -8,41 +8,58 @@ const adapter = new PrismaPg({
 });
 const prisma = new PrismaClient({ adapter });
 
-const SUPER_ADMIN = {
-  nama: "superadmin",
-  email: "superadmin@gmail.com",
-  password: "123",
-};
+const AKUN = [
+  {
+    nama: "superadmin",
+    email: "superadmin@gmail.com",
+    password: "12345",
+    peran: "SUPER_ADMIN",
+  },
+  {
+    nama: "adminevent",
+    email: "adminevent@gmail.com",
+    password: "12345",
+    peran: "ADMIN_EVENT",
+  },
+  {
+    nama: "pembeli",
+    email: "pembeli@gmail.com",
+    password: "12345",
+    peran: "PEMBELI",
+  },
+];
 
-async function main() {
+async function seedAkun(akun) {
   const existing = await prisma.pengguna.findUnique({
-    where: { email: SUPER_ADMIN.email },
+    where: { email: akun.email },
   });
+
+  const data = {
+    nama: akun.nama,
+    kataSandiHash: hashPassword(akun.password),
+    peran: akun.peran,
+    status: "AKTIF",
+  };
 
   if (existing) {
     await prisma.pengguna.update({
-      where: { email: SUPER_ADMIN.email },
-      data: {
-        nama: SUPER_ADMIN.nama,
-        kataSandiHash: hashPassword(SUPER_ADMIN.password),
-        peran: "SUPER_ADMIN",
-        status: "AKTIF",
-      },
+      where: { email: akun.email },
+      data,
     });
-    console.log(`SUPER_ADMIN diperbarui: ${SUPER_ADMIN.email}`);
+    console.log(`${akun.peran} diperbarui: ${akun.email}`);
     return;
   }
 
   const user = await prisma.pengguna.create({
-    data: {
-      nama: SUPER_ADMIN.nama,
-      email: SUPER_ADMIN.email,
-      kataSandiHash: hashPassword(SUPER_ADMIN.password),
-      peran: "SUPER_ADMIN",
-      status: "AKTIF",
-    },
+    data: { email: akun.email, ...data },
   });
-  console.log(`SUPER_ADMIN dibuat: ${user.email}`);
+  console.log(`${akun.peran} dibuat: ${user.email}`);
+}
+
+async function main() {
+  for (const akun of AKUN) {
+    await seedAkun(akun);
+  }
 }
 
 main()
