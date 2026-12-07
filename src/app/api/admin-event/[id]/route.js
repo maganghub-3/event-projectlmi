@@ -51,6 +51,7 @@ export async function PATCH(request, context) {
 
   const { response } = requireRole(request, "SUPER_ADMIN");
   if (response) return response;
+  // const body = await request.json();
 
   try {
     const body = await request.json();
@@ -66,7 +67,9 @@ export async function PATCH(request, context) {
 
     const pengguna = await prisma.pengguna.update({
       where: { id },
-      data: { status: body.status },
+      data: {
+        status: body.status,
+      },
       select: {
         id: true,
         nama: true,
@@ -82,7 +85,7 @@ export async function PATCH(request, context) {
     return NextResponse.json(pengguna);
   } catch (err) {
     return NextResponse.json(
-      { error: "Gagal memperbarui status pengguna" },
+      { error: "Gagal memperbarui status pengguna", err },
       { status: 500 },
     );
   }

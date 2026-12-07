@@ -3,6 +3,8 @@ const nextConfig = {
   /* config options here */
   experimental: {
     agentFeedback: true,
+    // Upload KTP + dokumen legal penyelenggara melewati proxy (default 10MB).
+    proxyClientMaxBodySize: "20mb",
     // Dashboard memakai guard sesi sisi klien yang sengaja tidak merender
     // child saat validasi, jadi validasi instant dijalankan hanya pada segmen
     // yang secara eksplisit memilikinya.

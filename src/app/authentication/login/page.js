@@ -65,7 +65,7 @@ function mapPeranToRole(peran) {
 async function loginWithPassword(email, password) {
   let response;
   try {
-    response = await fetch("http://103.145.35.158:3001/api/login", {
+    response = await fetch("http://103.145.35.158:3000/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",

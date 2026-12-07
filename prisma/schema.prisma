@@ -134,6 +134,14 @@ enum StatusBerita {
   @@map("status_berita")
 }
 
+enum StatusVerifikasi {
+  MENUNGGU
+  DISETUJUI
+  DITOLAK
+
+  @@map("status_verifikasi")
+}
+
 // ============================================================
 // AKUN
 // ============================================================
@@ -160,6 +168,9 @@ model Pengguna {
   resetKataSandi ResetKataSandi[]
   logAudit       LogAudit[]
   berita         Berita[]
+
+  verifikasiPengguna    VerifikasiPenyelenggara?  @relation("VerifikasiPenyelenggaraPengguna")
+  verifikasiVerifikator VerifikasiPenyelenggara[] @relation("VerifikasiPenyelenggaraVerifikator")
 
   @@index([penyelenggaraId])
   @@index([peran])
@@ -215,8 +226,35 @@ model Penyelenggara {
   pengguna      Pengguna?
   event         Event[]
   penarikanDana PenarikanDana[]
+  verifikasi    VerifikasiPenyelenggara?
 
   @@map("penyelenggara")
+}
+
+model VerifikasiPenyelenggara {
+  id                Int              @id @default(autoincrement())
+  namaPenyelenggara String           @map("nama_penyelenggara") @db.VarChar(150)
+  email             String           @db.VarChar(191)
+  npwp              String           @db.VarChar(50)
+  rekeningBank      String           @map("rekening_bank") @db.VarChar(100)
+  ktpPath           String           @map("ktp_path") @db.VarChar(255)
+  dokumenLegalPath  String           @map("dokumen_legal_path") @db.VarChar(255)
+  status            StatusVerifikasi @default(MENUNGGU)
+  catatan           String?          @db.Text
+  penyelenggaraId   Int?             @unique @map("penyelenggara_id")
+  penggunaId        Int?             @unique @map("pengguna_id")
+  diverifikasiOleh  Int?             @map("diverifikasi_oleh")
+  dibuatPada        DateTime         @default(now()) @map("dibuat_pada")
+  diperbaruiPada    DateTime         @updatedAt @map("diperbarui_pada")
+
+  penyelenggara Penyelenggara? @relation(fields: [penyelenggaraId], references: [id], onDelete: SetNull)
+  pengguna      Pengguna?      @relation("VerifikasiPenyelenggaraPengguna", fields: [penggunaId], references: [id], onDelete: SetNull)
+  verifikator   Pengguna?      @relation("VerifikasiPenyelenggaraVerifikator", fields: [diverifikasiOleh], references: [id], onDelete: SetNull)
+
+  @@index([status])
+  @@index([email])
+  @@index([diverifikasiOleh])
+  @@map("verifikasi_penyelenggara")
 }
 
 model PenarikanDana {

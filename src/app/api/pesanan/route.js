@@ -11,7 +11,10 @@ function badRequest(error) {
 }
 
 export async function GET(request) {
-  const { user, response } = requireRole(request, ["ADMIN_EVENT", "SUPER_ADMIN"]);
+  const { user, response } = requireRole(request, [
+    "ADMIN_EVENT",
+    "SUPER_ADMIN",
+  ]);
   if (response) return response;
 
   const where = {};
@@ -108,7 +111,7 @@ export async function POST(request) {
     // Gateway gagal membuat transaksi; service sudah melakukan rollback.
     if (err instanceof PaymentGatewayError) {
       return NextResponse.json(
-        { error: "Gagal membuat transaksi pembayaran" },
+        { error: "Gagal membuat transaksi pembayaran", err },
         { status: 502 },
       );
     }
