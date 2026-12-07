@@ -35,7 +35,7 @@ export default function EventSection({
   const favorites = useSyncExternalStore(
     subscribeFavorites,
     getFavoritesSnapshot,
-    getFavoritesServerSnapshot
+    getFavoritesServerSnapshot,
   );
   const [selectedBookingEvent, setSelectedBookingEvent] = useState(null);
 
@@ -43,7 +43,7 @@ export default function EventSection({
   const published = useSyncExternalStore(
     subscribePublicEvents,
     getPublicEventsSnapshot,
-    getPublicEventsServerSnapshot
+    getPublicEventsServerSnapshot,
   );
   const allEvents = useMemo(() => {
     const fromEO = published.map((record) => toLandingEvent(record));
@@ -72,7 +72,9 @@ export default function EventSection({
         evt.title.toLowerCase().includes(q) ||
         evt.venue.toLowerCase().includes(q) ||
         evt.city.toLowerCase().includes(q) ||
-        String(evt.category || "").toLowerCase().includes(q) ||
+        String(evt.category || "")
+          .toLowerCase()
+          .includes(q) ||
         (Array.isArray(evt.tags) &&
           evt.tags.some((tag) => String(tag).toLowerCase().includes(q)));
 
@@ -90,7 +92,9 @@ export default function EventSection({
   const activeCategoryLabel =
     CATEGORIES.find((cat) => cat.id === activeCategory)?.name || activeCategory;
   const hasActiveFilters =
-    activeCategory !== "all" || selectedCity !== "Semua Kota" || Boolean(searchQuery.trim());
+    activeCategory !== "all" ||
+    selectedCity !== "Semua Kota" ||
+    Boolean(searchQuery.trim());
 
   // Observer untuk animasi kartu event muncul dari samping saat di-scroll
   useEffect(() => {
@@ -106,7 +110,7 @@ export default function EventSection({
           }
         });
       },
-      { threshold: 0.08, rootMargin: "0px 0px -30px 0px" }
+      { threshold: 0.08, rootMargin: "0px 0px -30px 0px" },
     );
 
     elements.forEach((el) => observer.observe(el));
@@ -116,9 +120,11 @@ export default function EventSection({
   return (
     <section id="event" className="py-16 md:py-20 scroll-mt-20">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
-        
         {/* Section Header */}
-        <div data-reveal="left" className="flex flex-col md:flex-row md:items-end justify-between mb-6 gap-4">
+        <div
+          data-reveal="left"
+          className="flex flex-col md:flex-row md:items-end justify-between mb-6 gap-4"
+        >
           <div>
             {/* Badge penanda non-interaktif (tint merek, tanpa hover) */}
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand-700 bg-brand-50 px-3 py-1 rounded-full select-none pointer-events-none">
@@ -145,7 +151,9 @@ export default function EventSection({
             aria-label="Filter pencarian aktif"
             className="mb-6 flex flex-wrap items-center gap-2"
           >
-            <span className="text-xs font-medium text-slate-500 mr-1">Filter aktif:</span>
+            <span className="text-xs font-medium text-slate-500 mr-1">
+              Filter aktif:
+            </span>
             {searchQuery.trim() && (
               <button
                 type="button"
@@ -193,9 +201,12 @@ export default function EventSection({
         {filteredEvents.length === 0 ? (
           <div className="text-center py-16 bg-white rounded-3xl border border-dashed border-slate-300 p-8">
             <Icon name="search" className="h-12 w-12 text-slate-400" />
-            <h3 className="text-lg font-bold text-slate-800 mt-3">Ups! Event tidak ditemukan</h3>
+            <h3 className="text-lg font-bold text-slate-800 mt-3">
+              Ups! Event tidak ditemukan
+            </h3>
             <p className="text-sm text-slate-500 max-w-md mx-auto mt-1">
-              Coba cari dengan kata kunci lain, atau ubah filter kategori dan kota yang kamu pilih.
+              Coba cari dengan kata kunci lain, atau ubah filter kategori dan
+              kota yang kamu pilih.
             </p>
             <button
               type="button"
@@ -231,9 +242,11 @@ export default function EventSection({
                       />
                     </Link>
                     <div className="absolute inset-0 bg-linear-to-t from-slate-900/40 via-transparent to-transparent pointer-events-none" />
-                    
+
                     {/* Category Tag */}
-                    <span className={`absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-[11px] font-bold border shadow-sm ${event.categoryColor}`}>
+                    <span
+                      className={`absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-[11px] font-bold border shadow-sm ${event.categoryColor}`}
+                    >
                       {event.category}
                     </span>
 
@@ -248,7 +261,10 @@ export default function EventSection({
                           : "bg-white/90 backdrop-blur-sm text-slate-600 hover:text-rose-500 hover:scale-105"
                       }`}
                     >
-                      <Icon name={isFav ? "heartFilled" : "heart"} className="w-4 h-4" />
+                      <Icon
+                        name={isFav ? "heartFilled" : "heart"}
+                        className="w-4 h-4"
+                      />
                     </button>
 
                     {/* Spots Left Pill */}
@@ -265,8 +281,12 @@ export default function EventSection({
                       <div className="flex items-start gap-3 mb-3">
                         {/* Cute calendar block */}
                         <div className="w-12 h-14 rounded-2xl bg-brand-50 border border-brand-200/80 flex flex-col items-center justify-center text-brand-700 shrink-0">
-                          <span className="text-[10px] font-extrabold uppercase tracking-tight">{event.month}</span>
-                          <span className="text-xl font-black leading-none">{event.day}</span>
+                          <span className="text-[10px] font-extrabold uppercase tracking-tight">
+                            {event.month}
+                          </span>
+                          <span className="text-xl font-black leading-none">
+                            {event.day}
+                          </span>
                         </div>
 
                         <div>
@@ -274,7 +294,10 @@ export default function EventSection({
                             {event.badge}
                           </span>
                           <h3 className="text-base font-extrabold text-slate-900 leading-snug transition-colors">
-                            <Link href={`/event/${event.slug}`} className="hover:text-brand-700">
+                            <Link
+                              href={`/event/${event.slug}`}
+                              className="hover:text-brand-700"
+                            >
                               {event.title}
                             </Link>
                           </h3>
@@ -284,11 +307,19 @@ export default function EventSection({
                       {/* Venue & Time details */}
                       <div className="space-y-1.5 text-xs text-slate-500 pt-1 pb-4">
                         <p className="flex items-center gap-2">
-                          <Icon name="mapPin" className="w-4 h-4 text-slate-400 shrink-0" />
-                          <span className="truncate">{event.venue}, {event.city}</span>
+                          <Icon
+                            name="mapPin"
+                            className="w-4 h-4 text-slate-400 shrink-0"
+                          />
+                          <span className="truncate">
+                            {event.venue}, {event.city}
+                          </span>
                         </p>
                         <p className="flex items-center gap-2">
-                          <Icon name="clock" className="w-4 h-4 text-slate-400 shrink-0" />
+                          <Icon
+                            name="clock"
+                            className="w-4 h-4 text-slate-400 shrink-0"
+                          />
                           <span>{event.time}</span>
                         </p>
                       </div>
@@ -297,7 +328,9 @@ export default function EventSection({
                     {/* Card Footer: Price & Booking Action */}
                     <div className="pt-4 border-t border-slate-100 flex items-center justify-between gap-3">
                       <div>
-                        <span className="block text-[10px] text-slate-400 font-semibold uppercase">Mulai dari</span>
+                        <span className="block text-[10px] text-slate-400 font-semibold uppercase">
+                          Mulai dari
+                        </span>
                         <span className="text-base font-black text-slate-900">
                           Rp {event.priceLabel}
                         </span>
@@ -314,21 +347,18 @@ export default function EventSection({
                         <Icon name="arrowRight" className="w-3.5 h-3.5" />
                       </button>
                     </div>
-
                   </div>
                 </article>
               );
             })}
           </div>
         )}
-
       </div>
 
       {/* MODAL BOOKING INTERAKTIF */}
       {selectedBookingEvent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 relative">
-            
             {/* Close Button */}
             <button
               type="button"
@@ -342,22 +372,35 @@ export default function EventSection({
             <div className="flex items-center gap-2 text-xs font-bold text-brand-700 mb-2">
               <span>Ringkasan Pesanan Cepat</span>
             </div>
-            
+
             <h3 className="text-xl font-extrabold text-slate-900 leading-tight">
               {selectedBookingEvent.title}
             </h3>
 
             <div className="mt-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 space-y-1">
-              <p><strong>Tempat:</strong> {selectedBookingEvent.venue}, {selectedBookingEvent.city}</p>
-              <p><strong>Waktu:</strong> {selectedBookingEvent.day} {selectedBookingEvent.month} {selectedBookingEvent.year} • {selectedBookingEvent.time}</p>
-              <p><strong>Harga Satuan:</strong> Rp {selectedBookingEvent.priceLabel}</p>
+              <p>
+                <strong>Tempat:</strong> {selectedBookingEvent.venue},{" "}
+                {selectedBookingEvent.city}
+              </p>
+              <p>
+                <strong>Waktu:</strong> {selectedBookingEvent.day}{" "}
+                {selectedBookingEvent.month} {selectedBookingEvent.year} •{" "}
+                {selectedBookingEvent.time}
+              </p>
+              <p>
+                <strong>Harga Satuan:</strong> Rp{" "}
+                {selectedBookingEvent.priceLabel}
+              </p>
             </div>
 
             {/* Info kategori tiket */}
             <div className="mt-4 rounded-2xl border border-brand-200 bg-brand-50/70 p-3.5">
-              <p className="text-xs font-bold text-slate-800">Pilih kategori tiket dulu</p>
+              <p className="text-xs font-bold text-slate-800">
+                Pilih kategori tiket dulu
+              </p>
               <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                Early Bird, Reguler, atau Bundling — masing-masing punya harga &amp; kuota berbeda.
+                Early Bird, Reguler, atau Bundling — masing-masing punya harga
+                &amp; kuota berbeda.
               </p>
             </div>
 
@@ -381,7 +424,6 @@ export default function EventSection({
                 Lihat detail lengkap event
               </Link>
             </div>
-
           </div>
         </div>
       )}

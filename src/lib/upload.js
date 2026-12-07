@@ -1,0 +1,114 @@
+import crypto from "crypto";
+import { mkdir, unlink, writeFile } from "fs/promises";
+import path from "path";
+
+export const UPLOAD_DIR = path.join(
+  process.cwd(),
+  "storage",
+  "verifikasi-penyelenggara",
+);
+
+const KTP_MAX_SIZE = 5 * 1024 * 1024;
+const DOKUMEN_LEGAL_MAX_SIZE = 10 * 1024 * 1024;
+
+export class UploadError extends Error {}
+
+function startsWith(buffer, bytes) {
+  if (buffer.length < bytes.length) return false;
+  return bytes.every((byte, index) => buffer[index] === byte);
+}
+
+function detectKtpExtension(buffer) {
+  if (startsWith(buffer, [0xff, 0xd8, 0xff])) return ".jpg";
+  if (
+    startsWith(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  ) {
+    return ".png";
+  }
+  if (
+    buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
+    buffer.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return ".webp";
+  }
+  return null;
+}
+
+function detectPdfExtension(buffer) {
+  return buffer.subarray(0, 5).toString("ascii") === "%PDF-" ? ".pdf" : null;
+}
+
+function toBuffer(file) {
+  if (!file || typeof file.arrayBuffer !== "function") {
+    throw new UploadError("File tidak valid");
+  }
+  return file.arrayBuffer().then((data) => Buffer.from(data));
+}
+
+export async function saveKtp(file) {
+  if (!file || typeof file.arrayBuffer !== "function" || file.size === 0) {
+    throw new UploadError("File KTP wajib diunggah");
+  }
+  if (file.size > KTP_MAX_SIZE) {
+    throw new UploadError("Ukuran file KTP maksimal 5MB");
+  }
+
+  const buffer = await toBuffer(file);
+  const extension = detectKtpExtension(buffer);
+  if (!extension) {
+    throw new UploadError("File KTP harus berupa gambar JPG, PNG, atau WEBP");
+  }
+
+  return saveBuffer(buffer, extension);
+}
+
+export async function saveDokumenLegal(file) {
+  if (!file || typeof file.arrayBuffer !== "function" || file.size === 0) {
+    throw new UploadError("File dokumen legal wajib diunggah");
+  }
+  if (file.size > DOKUMEN_LEGAL_MAX_SIZE) {
+    throw new UploadError("Ukuran dokumen legal maksimal 10MB");
+  }
+
+  const buffer = await toBuffer(file);
+  const extension = detectPdfExtension(buffer);
+  if (!extension) {
+    throw new UploadError("Dokumen legal harus berupa file PDF");
+  }
+
+  return saveBuffer(buffer, extension);
+}
+
+async function saveBuffer(buffer, extension) {
+  await mkdir(UPLOAD_DIR, { recursive: true });
+  const filename = `${Date.now()}-${crypto.randomUUID()}${extension}`;
+  await writeFile(path.join(UPLOAD_DIR, filename), buffer);
+  return filename;
+}
+
+export function resolveUpload(filename) {
+  if (
+    typeof filename !== "string" ||
+    !filename ||
+    path.basename(filename) !== filename
+  ) {
+    return null;
+  }
+  const fullPath = path.resolve(UPLOAD_DIR, filename);
+  const root = path.resolve(UPLOAD_DIR) + path.sep;
+  return fullPath.startsWith(root) ? fullPath : null;
+}
+
+export async function deleteUpload(filename) {
+  const fullPath = resolveUpload(filename);
+  if (!fullPath) return;
+  await unlink(fullPath).catch(() => {});
+}
+
+export function contentTypeForUpload(filename) {
+  const extension = path.extname(filename).toLowerCase();
+  if (extension === ".pdf") return "application/pdf";
+  if (extension === ".png") return "image/png";
+  if (extension === ".webp") return "image/webp";
+  return "image/jpeg";
+}

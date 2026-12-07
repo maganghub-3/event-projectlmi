@@ -13,22 +13,19 @@ import Icon from "./Icon";
 export const DEFAULT_BANNERS = [
   {
     id: 1,
-    image:
-      "/images/banner/pos1.jpg",
+    image: "/images/banner/pos1.jpg",
     alt: "Jakarta Indie Music Vibes 2026",
     link: "/event/jakarta-indie-music-vibes-2026",
   },
   {
     id: 2,
-    image:
-      "/images/banner/che1.jpg",
+    image: "/images/banner/che1.jpg",
     alt: "Banner Utama LMI Event 2",
     link: "#",
   },
   {
     id: 3,
-    image:
-      "/images/banner/pos3.jpg",
+    image: "/images/banner/pos3.jpg",
     alt: "Banner Utama LMI Event 3",
     link: "#",
   },
@@ -40,8 +37,7 @@ export const DEFAULT_BANNERS = [
   },
   {
     id: 5,
-    image:
-      "/images/banner/pos5.jpg",
+    image: "/images/banner/pos5.jpg",
     alt: "Banner Utama LMI Event 5",
     link: "#",
   },
