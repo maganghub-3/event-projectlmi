@@ -561,21 +561,21 @@ export default function BuyerProfilePage() {
         </p>
       </section>
 
-      <div className="rounded-3xl bg-brand-50 p-5">
+      <div className="rounded-3xl border border-brand-200/70 bg-brand-50/80 p-5 sm:p-6">
         <h2 className="font-extrabold text-brand-900">
-          Ingin menjadi penyelenggara?
+          Ingin membuat event sebagai penyelenggara?
         </h2>
-        <p className="mt-1 text-sm text-brand-800">
-          Mulai pendaftaran akun penyelenggara.
+        <p className="mt-1 text-sm leading-relaxed text-brand-800">
+          Ajukan pendaftaran penyelenggara melalui 2 tahap pengisian profil EO
+          serta unggah dokumen legalitas (KTP, surat izin/SK, dan rekening).
+          Jika disetujui Super Admin, informasi akun EO akan dikirim melalui
+          email Anda.
         </p>
-        <Button
-          href="/organizer/daftar"
-          variant="secondary"
-          size="sm"
-          className="mt-3"
-        >
-          Jadi penyelenggara
-        </Button>
+        <div className="mt-4">
+          <Button href="/organizer/daftar" variant="primary" size="sm">
+            Daftar Jadi Penyelenggara (EO)
+          </Button>
+        </div>
       </div>
 
       <Link

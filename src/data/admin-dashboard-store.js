@@ -1,6 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MOCK_EO_APPLICATIONS } from "@/mocks/eo-applications";
+
+const EO_APPS_OVERRIDES_KEY = "lmi_eo_applications_overrides_v1";
+
+function readEoAppOverridesSafe() {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(EO_APPS_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 const STORAGE_KEY = "lmi_super_admin_store_v1";
 const UPDATE_EVENT = "lmi:admin-store-updated";
@@ -9,6 +24,7 @@ export const INITIAL_ADMIN_DATA = {
   eoApplications: [
     {
       id: "app-1",
+      organizerId: "eo-app-1",
       name: "Harmoni Muda Indonesia",
       jenis: "KOMUNITAS",
       category: "Sosial & Keagamaan",
@@ -22,9 +38,32 @@ export const INITIAL_ADMIN_DATA = {
       submittedAt: "03 Des 2026, 09:15",
       status: "MENUNGGU",
       reviewNote: "",
+      documents: [
+        {
+          id: "doc-app1-1",
+          label: "KTP Ketua / Penanggung Jawab (PIC)",
+          file: "ktp-rizky-ramadhan.pdf",
+          sizeLabel: "420.5 KB",
+          status: "MENUNGGU_VERIFIKASI",
+        },
+        {
+          id: "doc-app1-2",
+          label: "SK Komunitas / Surat Keterangan Organisasi",
+          file: "sk-harmoni-muda-2026.pdf",
+          sizeLabel: "1.12 MB",
+          status: "MENUNGGU_VERIFIKASI",
+        },
+      ],
+      rekening: {
+        namaBank: "Bank Syariah Indonesia (BSI)",
+        nomorRekeningMasked: "•••• 5519",
+        namaPemilik: "Komunitas Harmoni Muda Indonesia",
+        status: "MENUNGGU_VERIFIKASI",
+      },
     },
     {
       id: "app-2",
+      organizerId: "eo-app-2",
       name: "Svara Live Production",
       jenis: "PERUSAHAAN",
       category: "Festival Musik",
@@ -38,9 +77,39 @@ export const INITIAL_ADMIN_DATA = {
       submittedAt: "02 Des 2026, 16:40",
       status: "MENUNGGU",
       reviewNote: "",
+      documents: [
+        {
+          id: "doc-app2-1",
+          label: "KTP Direktur / Penanggung Jawab (PIC)",
+          file: "ktp-dina-kartika.jpg",
+          sizeLabel: "680.0 KB",
+          status: "MENUNGGU_VERIFIKASI",
+        },
+        {
+          id: "doc-app2-2",
+          label: "NIB / SIUP Izin Usaha",
+          file: "nib-svara-live.pdf",
+          sizeLabel: "945.2 KB",
+          status: "MENUNGGU_VERIFIKASI",
+        },
+        {
+          id: "doc-app2-3",
+          label: "Akta Pendirian & NPWP Perusahaan",
+          file: "akta-npwp-svara.pdf",
+          sizeLabel: "2.34 MB",
+          status: "MENUNGGU_VERIFIKASI",
+        },
+      ],
+      rekening: {
+        namaBank: "Bank BCA",
+        nomorRekeningMasked: "•••• 8820",
+        namaPemilik: "PT Svara Live Kreasi",
+        status: "MENUNGGU_VERIFIKASI",
+      },
     },
     {
       id: "app-3",
+      organizerId: "eo-app-3",
       name: "Ruang Karya Jogja",
       jenis: "PERORANGAN",
       category: "Workshop & Seni",
@@ -54,6 +123,28 @@ export const INITIAL_ADMIN_DATA = {
       submittedAt: "01 Des 2026, 11:20",
       status: "REVISI",
       reviewNote: "Mohon lengkapi tautan portofolio acara yang pernah diselenggarakan.",
+      documents: [
+        {
+          id: "doc-app3-1",
+          label: "KTP Penanggung Jawab (PIC)",
+          file: "ktp-galih-pratama.png",
+          sizeLabel: "512.0 KB",
+          status: "MENUNGGU_VERIFIKASI",
+        },
+        {
+          id: "doc-app3-2",
+          label: "Surat Pernyataan / Izin Penyelenggara",
+          file: "surat-pernyataan-galih.pdf",
+          sizeLabel: "310.4 KB",
+          status: "MENUNGGU_VERIFIKASI",
+        },
+      ],
+      rekening: {
+        namaBank: "Bank Mandiri",
+        nomorRekeningMasked: "•••• 3091",
+        namaPemilik: "Galih Pratama",
+        status: "MENUNGGU_VERIFIKASI",
+      },
     },
   ],
 
@@ -82,7 +173,7 @@ export const INITIAL_ADMIN_DATA = {
         namaBank: "Bank BCA",
         nomorRekeningMasked: "•••• 4821",
         namaPemilik: "Budi Santoso",
-        status: "MENUNGGU_VERIFIKASI",
+        status: "BELUM_DIVERIFIKASI",
       },
     },
     {
@@ -109,7 +200,7 @@ export const INITIAL_ADMIN_DATA = {
         namaBank: "Bank Mandiri",
         nomorRekeningMasked: "•••• 9034",
         namaPemilik: "PT Bandung Kreasi Nusantara",
-        status: "MENUNGGU_VERIFIKASI",
+        status: "BELUM_DIVERIFIKASI",
       },
     },
     {
@@ -198,7 +289,7 @@ export const INITIAL_ADMIN_DATA = {
         namaBank: "Bank BNI",
         nomorRekeningMasked: "•••• 3349",
         namaPemilik: "Hendra Wijaya",
-        status: "TERVERIFIKASI",
+        status: "MENUNGGU_VERIFIKASI",
       },
     },
     {
@@ -684,31 +775,72 @@ export function submitEoApplication(payload) {
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  const stamp = Date.now();
+  const appId = `APP-${String(stamp).slice(-5)}`;
+  const organizerId = `eo-${stamp}`;
+
+  const rawDocs = Array.isArray(payload.documents) ? payload.documents : [];
+  const normalizedDocs = rawDocs.map((doc, idx) => ({
+    id: doc.id || `doc-${stamp}-${idx + 1}`,
+    label: String(doc.label || "Dokumen Pendukung"),
+    file: String(doc.file || "-"),
+    sizeLabel: doc.sizeLabel ? String(doc.sizeLabel) : "",
+    status: "MENUNGGU_VERIFIKASI",
+  }));
+
+  const rawBank = payload.rekening || {};
+  const digits = String(rawBank.nomorRekening || "").replace(/\D/g, "");
+  const maskedBank =
+    rawBank.nomorRekeningMasked ||
+    (digits.length > 4 ? `•••• ${digits.slice(-4)}` : digits || "-");
+
+  const normalizedBank = {
+    namaBank: String(rawBank.namaBank || "-").trim() || "-",
+    nomorRekening: digits,
+    nomorRekeningMasked: maskedBank,
+    namaPemilik:
+      String(rawBank.namaPemilik || payload.picName || "-").trim() || "-",
+    status: digits ? "MENUNGGU_VERIFIKASI" : "BELUM_DIVERIFIKASI",
+  };
+
+  const cleanName = String(payload.name || "").trim();
+  const cleanEmail = String(payload.email || "").trim().toLowerCase();
+
   const application = {
-    id: `APP-${String(Date.now()).slice(-5)}`,
-    name: String(payload.name || "").trim(),
+    id: appId,
+    organizerId,
+    name: cleanName,
     jenis: payload.jenis || "KOMUNITAS",
     category: payload.category || "Lainnya",
     city: String(payload.city || "").trim(),
     picName: String(payload.picName || "").trim(),
-    email: String(payload.email || "").trim().toLowerCase(),
+    email: cleanEmail,
     phone: String(payload.phone || "").trim(),
     portfolio: String(payload.portfolio || "").trim(),
     description: String(payload.description || "").trim(),
+    documents: normalizedDocs,
+    rekening: normalizedBank,
     submittedAt,
-    status: "MENUNGGU",
+    submittedAtIso: now.toISOString(),
+    status: "MENUNGGU_TINJAUAN",
     reviewNote: "",
   };
 
   updateAdminStore((prev) => ({
     ...prev,
-    eoApplications: [application, ...(prev.eoApplications || [])],
+    eoApplications: [
+      application,
+      ...(prev.eoApplications || []).filter(
+        (item) => item.email.toLowerCase() !== cleanEmail
+      ),
+    ],
     auditLogs: appendAuditLog(prev, {
       actor: application.picName || application.name,
       action: "PENDAFTARAN_EO_BARU",
       entity: "Penyelenggara",
       target: application.name,
-      detail: `Pengajuan baru (${application.jenis}, ${application.city}) oleh ${application.picName} (${application.email}).`,
+      detail: `Pengajuan EO & ${normalizedDocs.length} dokumen (${application.jenis}, ${application.city}) oleh ${application.picName} (${application.email}).`,
     }),
   }));
 
@@ -758,8 +890,21 @@ export function useAdminStore() {
 }
 
 export function getAdminCounts(data) {
-  const pendingEoApplications = (data.eoApplications || []).filter(
-    (a) => a.status === "MENUNGGU"
+  const overrides = readEoAppOverridesSafe();
+  const dynamicApps = (data.eoApplications || []).filter((a) =>
+    String(a.id || "").startsWith("APP-")
+  );
+  const seenIds = new Set(dynamicApps.map((a) => a.id));
+  const mergedApps = [
+    ...dynamicApps,
+    ...MOCK_EO_APPLICATIONS.filter((m) => !seenIds.has(m.id)),
+  ].map((a) => {
+    const ov = overrides[a.id];
+    return ov?.status ? { ...a, status: ov.status } : a;
+  });
+
+  const pendingEoApplications = mergedApps.filter(
+    (a) => a.status === "MENUNGGU" || a.status === "MENUNGGU_TINJAUAN"
   ).length;
   const pendingEoDocs = (data.organizers || []).filter(
     (o) => o.statusVerifikasi === "MENUNGGU"
@@ -768,19 +913,34 @@ export function getAdminCounts(data) {
     (o) =>
       o.rekening?.status === "MENUNGGU_VERIFIKASI" || Boolean(o.namaPengajuan)
   ).length;
-  const pendingEos = pendingEoApplications + pendingEoDocs + pendingEoBankOrName;
-  const pendingEvents = (data.events || []).filter((e) => e.status === "PENDING_REVIEW").length;
-  const pendingRefunds = (data.refunds || []).filter((r) => r.status === "DIAJUKAN").length;
-  const pendingPayouts = (data.payouts || []).filter((p) => p.status === "MENUNGGU").length;
+
+  // TODO: Konfirmasi ke backend bahwa satu EO tidak dapat masuk ke dua antrean
+  // sekaligus (Pengajuan EO, Verifikasi Dokumen, atau Rekening & Ganti Nama),
+  // sehingga penjumlahan lencana induk "Penyelenggara (EO)" tidak menghitung ganda.
+  const pendingEos =
+    pendingEoApplications + pendingEoDocs + pendingEoBankOrName;
+  const totalOrganizers = (data.organizers || []).length;
+
+  const pendingEvents = (data.events || []).filter(
+    (e) => e.status === "PENDING_REVIEW"
+  ).length;
+  const pendingRefunds = (data.refunds || []).filter(
+    (r) => r.status === "DIAJUKAN"
+  ).length;
+  const pendingPayouts = (data.payouts || []).filter(
+    (p) => p.status === "MENUNGGU"
+  ).length;
   return {
     pendingEoApplications,
     pendingEoDocs,
     pendingEoBankOrName,
     pendingEos,
+    totalOrganizers,
     pendingEvents,
     pendingRefunds,
     pendingPayouts,
-    totalActionable: pendingEos + pendingEvents + pendingRefunds + pendingPayouts,
+    totalActionable:
+      pendingEos + pendingEvents + pendingRefunds + pendingPayouts,
   };
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,8 @@ import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
+import BookingCountdown from "@/components/booking/booking-countdown";
+import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import InfaqSelector from "@/components/booking/infaq-selector";
 import BrandedLoader from "@/components/layout/branded-loader";
 import Button from "@/components/ui/button";
@@ -25,7 +27,15 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import notify from "@/lib/sweetalert";
 import { checkoutSchema } from "@/lib/schemas/checkout";
 import { resolveLandingEventBySlug } from "@/lib/public-event-store";
-import { availableTickets, completeOrder, getLatestDraft, getOrder, updateOrderInfaq } from "@/lib/booking-store";
+import {
+  availableTickets,
+  cancelOrder,
+  completeOrder,
+  consumeExpiredDraft,
+  getLatestDraft,
+  getOrder,
+  updateOrderInfaq,
+} from "@/lib/booking-store";
 import { getSession } from "@/lib/session";
 import { authFetch, getToken } from "@/lib/authClient";
 import { identityLabel } from "@/constants/identity";
@@ -62,6 +72,7 @@ export default function CheckoutView() {
   const [invalid, setInvalid] = useState(false);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
+  const expiredHandledRef = useRef(false);
 
   const form = useForm({
     resolver: zodResolver(checkoutSchema),
@@ -117,6 +128,12 @@ export default function CheckoutView() {
         }
       }
       if (!draft) {
+        const expired = !requestedOrderId ? consumeExpiredDraft() : null;
+        if (expired?.eventSlug) {
+          notify.warning("Waktu sesi pemesanan 10 menit telah habis. Silakan pesan ulang.");
+          router.replace(`/event/${expired.eventSlug}`);
+          return;
+        }
         if (active) setLoading(false);
         return;
       }
@@ -151,6 +168,14 @@ export default function CheckoutView() {
     initialize();
     return () => { active = false; };
   }, [router]);
+
+  const handleSessionExpire = () => {
+    if (!order || !event || paying || paidOrder || expiredHandledRef.current) return;
+    expiredHandledRef.current = true;
+    cancelOrder(order.id);
+    notify.warning("Waktu sesi pemesanan 10 menit telah habis. Silakan pesan ulang.");
+    router.replace(`/event/${event.slug}`);
+  };
 
   const onSubmit = async (values) => {
     if (!order || !event || paying) return;
@@ -187,13 +212,7 @@ export default function CheckoutView() {
       )}
       <Navbar />
 
-      <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 pb-16">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          <Link href="/" className="hover:text-brand-700 transition">Beranda</Link>
-          <span className="text-slate-300">/</span>
-          <span className="text-slate-700">Pembayaran</span>
-        </nav>
-
+      <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-5 sm:py-8 pb-36 lg:pb-16">
         {loading ? (
           <CheckoutSkeleton />
         ) : resumedOrder ? (
@@ -370,28 +389,40 @@ export default function CheckoutView() {
         ) : (
           /* ---------- PEMBAYARAN ---------- */
           <>
-            <Link
-              href="/checkout/pemesan"
-              className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline"
-            >
-              <Icon name="arrowLeft" className="h-4 w-4" />
-              Kembali ke Detail Pemesan
-            </Link>
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                href="/checkout/pemesan"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline shrink-0"
+              >
+                <Icon name="arrowLeft" className="h-4 w-4 shrink-0" />
+                <span className="sm:hidden">Kembali</span>
+                <span className="hidden sm:inline">Kembali ke Detail Pemesan</span>
+              </Link>
 
-            <div className="mt-4">
+              <div className="hidden lg:block">
+                <BookingCountdown
+                  expiresAt={order.expiresAt}
+                  onExpire={handleSessionExpire}
+                />
+              </div>
+            </div>
+
+            <div className="mt-3.5">
               <BookingSteps current={3} />
             </div>
 
-            <h1 className="mt-6 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-              Pembayaran Tiket
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Pilih metode pembayaran untuk menyelesaikan pesananmu.
-            </p>
+            <div className="mt-5">
+              <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                Pembayaran Tiket
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
+                Pilih metode pembayaran untuk menyelesaikan pesananmu.
+              </p>
+            </div>
 
             <div className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-start">
               <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5 lg:col-span-7">
+                <form id="checkout-form" onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5 lg:col-span-7">
                   <section className="rounded-3xl border border-slate-200/80 bg-white p-6">
                     <div className="flex items-center gap-3">
                       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
@@ -465,7 +496,7 @@ export default function CheckoutView() {
                     rounded="2xl"
                     fullWidth
                     isLoading={form.formState.isSubmitting}
-                    className="py-4 text-sm font-extrabold"
+                    className="hidden lg:inline-flex py-4 text-sm font-extrabold"
                   >
                     Bayar {formatRupiah(order.total)}
                   </Button>
@@ -536,6 +567,18 @@ export default function CheckoutView() {
                 </div>
               </aside>
             </div>
+
+            {/* Sticky Bottom Bar Mobile: Batas Waktu + Total Bayar + Tombol Kembali & Bayar */}
+            <MobileBottomBar
+              priceLabel="Total Bayar"
+              priceValue={formatRupiah(order.total)}
+              ctaLabel={paying || form.formState.isSubmitting ? "Memproses..." : "Bayar Sekarang"}
+              formId="checkout-form"
+              backHref="/checkout/pemesan"
+              disabled={paying || form.formState.isSubmitting}
+              expiresAt={order.expiresAt}
+              onExpire={handleSessionExpire}
+            />
           </>
         )}
       </main>

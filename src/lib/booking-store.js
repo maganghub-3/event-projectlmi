@@ -6,6 +6,12 @@
 
 const STORAGE_KEY = "lmi-event-orders-v1";
 
+// Ubah ke `true` saat alur pemesanan sudah tersambung ke backend untuk mengaktifkan
+// kembali batas waktu sesi 10 menit, tampilan hitung mundur, dan auto-redirect.
+export const BOOKING_SESSION_ENABLED = false;
+export const BOOKING_SESSION_MINUTES = 10;
+export const BOOKING_SESSION_MS = BOOKING_SESSION_MINUTES * 60 * 1000;
+
 export const EMPTY_BUYER = {
   name: "",
   phone: "",
@@ -79,7 +85,7 @@ export function createDraft(event, qty, ticketType, infaq = 0) {
     paymentMethod: null,
     tickets: [],
     createdAt: new Date().toISOString(),
-    expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    expiresAt: new Date(Date.now() + BOOKING_SESSION_MS).toISOString(),
     paidAt: null,
   };
   writeOrders([draft, ...orders]);
@@ -89,8 +95,26 @@ export function createDraft(event, qty, ticketType, infaq = 0) {
 export function getLatestDraft() {
   const now = Date.now();
   return readOrders().find((order) =>
-    order.status === "pending_payment" && (!order.expiresAt || new Date(order.expiresAt).getTime() > now)
+    order.status === "pending_payment" &&
+    (!BOOKING_SESSION_ENABLED || !order.expiresAt || new Date(order.expiresAt).getTime() > now)
   ) || null;
+}
+
+// Ambil dan hapus draft pending yang sudah melewati batas 10 menit agar UI bisa
+// mengarahkan pembeli kembali ke halaman detail acara terkait.
+export function consumeExpiredDraft() {
+  if (!BOOKING_SESSION_ENABLED) return null;
+  const now = Date.now();
+  const orders = readOrders();
+  const expired = orders.find(
+    (order) =>
+      order.status === "pending_payment" &&
+      order.expiresAt &&
+      new Date(order.expiresAt).getTime() <= now
+  );
+  if (!expired) return null;
+  writeOrders(orders.filter((order) => order.id !== expired.id));
+  return expired;
 }
 
 export function getOrder(id) {

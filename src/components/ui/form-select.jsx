@@ -137,6 +137,7 @@ export function RHFormSelect({
   required = false,
   disabled = false,
   hint,
+  triggerClassName,
   onChange,
   onValueChange,
   ...props
@@ -165,7 +166,7 @@ export function RHFormSelect({
             }}
           >
             <FormControl>
-              <SelectTrigger className={FIELD_CLASS} {...props}>
+              <SelectTrigger className={cn(FIELD_CLASS, "h-11 px-3.5 text-base sm:text-sm", triggerClassName)} {...props}>
                 <SelectValue placeholder={placeholder} />
               </SelectTrigger>
             </FormControl>

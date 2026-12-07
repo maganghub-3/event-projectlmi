@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,8 @@ import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
+import BookingCountdown from "@/components/booking/booking-countdown";
+import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import { CheckoutSkeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import {
@@ -33,6 +35,8 @@ import { getSession } from "@/lib/session";
 import {
   EMPTY_ATTENDEE,
   EMPTY_BUYER,
+  cancelOrder,
+  consumeExpiredDraft,
   getLatestDraft,
   makeAttendees,
   saveAttendees,
@@ -52,13 +56,14 @@ const MONTH_NAMES = {
 };
 
 const FIELD_CLASS =
-  "h-12 rounded-xl border-slate-200 bg-slate-50/60 focus-visible:ring-brand-200";
+  "h-12 rounded-xl border-slate-200 bg-white shadow-none focus-visible:border-brand-500 focus-visible:ring-2 focus-visible:ring-brand-100";
+const LABEL_CLASS = "gap-1 leading-none";
 
 function formatRupiah(value) {
   return `Rp ${value.toLocaleString("id-ID")}`;
 }
 
-function IdentityFields({ control, form, prefix, currentIdentityType }) {
+function IdentityFields({ control, form, prefix, currentIdentityType, onManualEdit }) {
   const rule = getIdentityRule(currentIdentityType || "ktp");
 
   return (
@@ -67,10 +72,15 @@ function IdentityFields({ control, form, prefix, currentIdentityType }) {
         control={control}
         name={`${prefix}.identityType`}
         render={({ field: input }) => (
-          <FormItem>
-            <FormLabel>Tipe Identitas</FormLabel>
+          <FormItem className="sm:col-span-4">
+            <div className="flex h-4 items-center justify-between gap-2">
+              <FormLabel className={LABEL_CLASS}>
+                Tipe Identitas <span className="text-rose-500">*</span>
+              </FormLabel>
+            </div>
             <Select
               onValueChange={(nextType) => {
+                onManualEdit?.();
                 input.onChange(nextType);
                 const nextRule = getIdentityRule(nextType);
                 const currentNum = form.getValues(`${prefix}.identityNumber`) || "";
@@ -107,19 +117,21 @@ function IdentityFields({ control, form, prefix, currentIdentityType }) {
           const currentLen = String(input.value || "").length;
           const isComplete = rule.pattern.test(String(input.value || ""));
           return (
-            <FormItem>
-              <div className="flex items-center justify-between gap-2">
-                <FormLabel>{rule.label}</FormLabel>
+            <FormItem className="sm:col-span-8">
+              <div className="flex h-4 items-center justify-between gap-2 leading-none">
+                <FormLabel className={LABEL_CLASS}>
+                  {rule.label} <span className="text-rose-500">*</span>
+                </FormLabel>
                 {rule.exactLength ? (
                   <span
-                    className={`text-[11px] font-semibold ${
+                    className={`text-[11px] leading-none font-semibold ${
                       isComplete ? "text-emerald-600" : "text-slate-400"
                     }`}
                   >
                     {currentLen}/{rule.exactLength} digit
                   </span>
                 ) : (
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] leading-none text-slate-400">
                     maks. {rule.maxLength} karakter
                   </span>
                 )}
@@ -131,6 +143,7 @@ function IdentityFields({ control, form, prefix, currentIdentityType }) {
                   maxLength={rule.maxLength}
                   placeholder={rule.placeholder}
                   onChange={(e) => {
+                    onManualEdit?.();
                     input.onChange(rule.sanitize(e.target.value));
                   }}
                   className={`${FIELD_CLASS} font-mono`}
@@ -152,6 +165,8 @@ export default function PemesanView() {
   const [event, setEvent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [invalid, setInvalid] = useState(false);
+  const [sameAsBuyer, setSameAsBuyer] = useState({});
+  const expiredHandledRef = useRef(false);
 
   const form = useForm({
     resolver: zodResolver(pemesanSchema),
@@ -170,6 +185,12 @@ export default function PemesanView() {
     Promise.resolve().then(() => {
       const draft = getLatestDraft();
       if (!draft) {
+        const expired = consumeExpiredDraft();
+        if (expired?.eventSlug) {
+          notify.warning("Waktu sesi pemesanan 10 menit telah habis. Silakan pesan ulang.");
+          router.replace(`/event/${expired.eventSlug}`);
+          return;
+        }
         setLoading(false);
         return;
       }
@@ -200,16 +221,59 @@ export default function PemesanView() {
       setEvent(foundEvent);
       setLoading(false);
     });
-  }, [reset]);
+  }, [reset, router]);
 
-  const handleCopyBuyerToAttendee = (index) => {
-    const buyer = form.getValues("buyer") || EMPTY_BUYER;
-    form.setValue(`attendees.${index}.name`, buyer.name || "", { shouldValidate: true });
-    form.setValue(`attendees.${index}.identityType`, buyer.identityType || "ktp", { shouldValidate: true });
-    form.setValue(`attendees.${index}.identityNumber`, buyer.identityNumber || "", { shouldValidate: true });
-    form.setValue(`attendees.${index}.email`, buyer.email || "", { shouldValidate: true });
-    form.setValue(`attendees.${index}.phone`, buyer.phone || "", { shouldValidate: true });
-    notify.toast(`Data pemesan disalin ke Pemegang Tiket ${index + 1}. Pilih jenis kelamin untuk melengkapi.`);
+  const handleSessionExpire = () => {
+    if (!order || !event || expiredHandledRef.current) return;
+    expiredHandledRef.current = true;
+    cancelOrder(order.id);
+    notify.warning("Waktu sesi pemesanan 10 menit telah habis. Silakan pesan ulang.");
+    router.replace(`/event/${event.slug}`);
+  };
+
+  // Sinkronkan otomatis data pemegang tiket yang switch-nya sedang ON saat Data Pemesan diubah.
+  useEffect(() => {
+    if (!watchedBuyer) return;
+    const syncedKeys = ["name", "identityType", "identityNumber", "email", "phone"];
+    Object.entries(sameAsBuyer).forEach(([idxKey, active]) => {
+      if (!active) return;
+      const index = Number(idxKey);
+      syncedKeys.forEach((key) => {
+        const buyerVal = watchedBuyer[key] ?? (key === "identityType" ? "ktp" : "");
+        const currentVal = form.getValues(`attendees.${index}.${key}`);
+        if (currentVal !== buyerVal) {
+          form.setValue(`attendees.${index}.${key}`, buyerVal, {
+            shouldValidate: Boolean(buyerVal),
+          });
+        }
+      });
+    });
+  }, [watchedBuyer, sameAsBuyer, form]);
+
+  const handleToggleSameAsBuyer = (index) => {
+    const nextOn = !sameAsBuyer[index];
+    setSameAsBuyer((prev) => ({ ...prev, [index]: nextOn }));
+
+    if (nextOn) {
+      const buyer = form.getValues("buyer") || EMPTY_BUYER;
+      form.setValue(`attendees.${index}.name`, buyer.name || "", { shouldValidate: Boolean(buyer.name) });
+      form.setValue(`attendees.${index}.identityType`, buyer.identityType || "ktp", { shouldValidate: true });
+      form.setValue(`attendees.${index}.identityNumber`, buyer.identityNumber || "", { shouldValidate: Boolean(buyer.identityNumber) });
+      form.setValue(`attendees.${index}.email`, buyer.email || "", { shouldValidate: Boolean(buyer.email) });
+      form.setValue(`attendees.${index}.phone`, buyer.phone || "", { shouldValidate: Boolean(buyer.phone) });
+      return;
+    }
+
+    form.setValue(`attendees.${index}.name`, "", { shouldValidate: false });
+    form.setValue(`attendees.${index}.identityType`, "ktp", { shouldValidate: false });
+    form.setValue(`attendees.${index}.identityNumber`, "", { shouldValidate: false });
+    form.setValue(`attendees.${index}.email`, "", { shouldValidate: false });
+    form.setValue(`attendees.${index}.phone`, "", { shouldValidate: false });
+  };
+
+  const turnOffSameAsBuyer = (index) => {
+    if (!sameAsBuyer[index]) return;
+    setSameAsBuyer((prev) => ({ ...prev, [index]: false }));
   };
 
   const onSubmit = (data) => {
@@ -223,13 +287,7 @@ export default function PemesanView() {
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans">
       <Navbar />
 
-      <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 pb-16">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-          <Link href="/" className="hover:text-brand-700 transition">Beranda</Link>
-          <span className="text-slate-300">/</span>
-          <span className="text-slate-700">Biodata Pesanan</span>
-        </nav>
-
+      <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-5 sm:py-8 pb-36 lg:pb-16">
         {loading ? (
           <CheckoutSkeleton />
         ) : invalid ? (
@@ -262,37 +320,49 @@ export default function PemesanView() {
           </div>
         ) : (
           <>
-            <Link
-              href={`/event/${event.slug}/tiket`}
-              className="mt-6 inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline"
-            >
-              <Icon name="arrowLeft" className="h-4 w-4" />
-              Kembali ke Kategori Tiket
-            </Link>
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                href={`/event/${event.slug}/tiket`}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline shrink-0"
+              >
+                <Icon name="arrowLeft" className="h-4 w-4 shrink-0" />
+                <span className="sm:hidden">Kembali</span>
+                <span className="hidden sm:inline">Kembali ke Kategori Tiket</span>
+              </Link>
 
-            <div className="mt-4">
+              <div className="hidden lg:block">
+                <BookingCountdown
+                  expiresAt={order.expiresAt}
+                  onExpire={handleSessionExpire}
+                />
+              </div>
+            </div>
+
+            <div className="mt-3.5">
               <BookingSteps current={2} />
             </div>
 
-            <h1 className="mt-6 text-2xl font-black tracking-tight text-slate-900 sm:text-3xl">
-              Biodata Pesanan Tiket
-            </h1>
-            <p className="mt-1 text-sm text-slate-500">
-              Lengkapi data pemesan untuk keperluan pembayaran &amp; pengiriman e-tiket, lalu isi detail pemegang untuk setiap tiket.
-            </p>
+            <div className="mt-5">
+              <h1 className="text-xl font-black tracking-tight text-slate-900 sm:text-3xl">
+                Biodata Pesanan Tiket
+              </h1>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 sm:text-sm">
+                Lengkapi data pemesan untuk pembayaran &amp; e-tiket, lalu isi detail pemegang tiket.
+              </p>
+            </div>
 
-            <div className="mt-5 flex items-center gap-4 rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-5">
-              <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-2xl bg-slate-100">
-                <Image src={event.image} alt={event.alt} fill sizes="112px" className="object-cover" />
+            <div className="mt-4 flex items-center gap-3.5 rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-3.5 sm:p-5">
+              <div className="relative h-16 w-20 sm:h-20 sm:w-28 shrink-0 overflow-hidden rounded-xl sm:rounded-2xl bg-slate-100">
+                <Image src={event.image} alt={event.alt} fill sizes="(max-width: 640px) 80px, 112px" className="object-cover" />
               </div>
               <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
+                <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-600">
                   {order.ticketTypeName} • {fields.length} tiket
                 </p>
-                <h2 className="mt-0.5 truncate text-base font-extrabold text-slate-900 sm:text-lg">
+                <h2 className="mt-0.5 truncate text-sm sm:text-lg font-extrabold text-slate-900">
                   {event.title}
                 </h2>
-                <p className="mt-1 text-xs text-slate-500">
+                <p className="mt-0.5 truncate text-[11px] sm:text-xs text-slate-500">
                   {event.day} {MONTH_NAMES[event.month] || event.month} {event.year} • {event.venue}
                 </p>
               </div>
@@ -300,34 +370,37 @@ export default function PemesanView() {
 
             <Form {...form}>
               <form
+                id="pemesan-form"
                 onSubmit={handleSubmit(onSubmit)}
                 noValidate
                 className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-start"
               >
                 <section className="space-y-6 lg:col-span-8">
                   {/* ==================== 1. DATA PEMESAN (1 PER TRANSAKSI) ==================== */}
-                  <div className="rounded-3xl border border-brand-200/80 bg-white p-5 sm:p-6 shadow-xs">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
+                  <div className="rounded-2xl sm:rounded-3xl border border-brand-200/80 bg-white p-4 sm:p-6 shadow-xs">
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-2">
                         <h2 className="text-base font-extrabold text-slate-900">
                           Data Pemesan
                         </h2>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          Data pembeli yang melakukan transaksi. Invoice, konfirmasi pesanan, dan e-tiket akan dikirim ke email &amp; WhatsApp ini.
-                        </p>
+                        <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-bold text-brand-700 ring-1 ring-brand-200/70">
+                          1 per transaksi
+                        </span>
                       </div>
-                      <span className="shrink-0 rounded-full bg-brand-50 px-2.5 py-1 text-[10px] font-bold text-brand-700 ring-1 ring-brand-200/70">
-                        1 per transaksi
-                      </span>
+                      <p className="text-xs leading-relaxed text-slate-500">
+                        Invoice, konfirmasi pesanan, dan e-tiket dikirim ke email &amp; WhatsApp ini.
+                      </p>
                     </div>
 
-                    <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                    <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-12">
                       <FormField
                         control={control}
                         name="buyer.name"
                         render={({ field: input }) => (
-                          <FormItem className="sm:col-span-2">
-                            <FormLabel>Nama Lengkap</FormLabel>
+                          <FormItem className="sm:col-span-12">
+                            <FormLabel className={LABEL_CLASS}>
+                              Nama Lengkap <span className="text-rose-500">*</span>
+                            </FormLabel>
                             <FormControl>
                               <Input {...input} placeholder="Nama lengkap pemesan sesuai identitas" className={FIELD_CLASS} />
                             </FormControl>
@@ -347,8 +420,10 @@ export default function PemesanView() {
                         control={control}
                         name="buyer.email"
                         render={({ field: input }) => (
-                          <FormItem>
-                            <FormLabel>Email</FormLabel>
+                          <FormItem className="sm:col-span-12">
+                            <FormLabel className={LABEL_CLASS}>
+                              Email <span className="text-rose-500">*</span>
+                            </FormLabel>
                             <FormControl>
                               <Input {...input} type="email" placeholder="nama@email.com" className={FIELD_CLASS} />
                             </FormControl>
@@ -361,8 +436,10 @@ export default function PemesanView() {
                         control={control}
                         name="buyer.phone"
                         render={({ field: input }) => (
-                          <FormItem>
-                            <FormLabel>Nomor WhatsApp</FormLabel>
+                          <FormItem className="sm:col-span-12">
+                            <FormLabel className={LABEL_CLASS}>
+                              No. WhatsApp <span className="text-rose-500">*</span>
+                            </FormLabel>
                             <FormControl>
                               <Input {...input} inputMode="tel" placeholder="08xx-xxxx-xxxx" className={FIELD_CLASS} />
                             </FormControl>
@@ -387,37 +464,60 @@ export default function PemesanView() {
                     {fields.map((field, index) => (
                       <div
                         key={field.id}
-                        className="rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6"
+                        className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                           <div className="flex items-center gap-2">
-                            <span className="rounded-full bg-brand-50 px-2.5 py-1 text-[10px] font-bold text-brand-700">
+                            <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-bold text-brand-700">
                               Tiket {index + 1}
                             </span>
                             <h3 className="text-sm font-extrabold text-slate-900">
-                              Pemegang Tiket {index + 1}
+                              Pemegang Tiket
                             </h3>
                           </div>
 
-                          <button
-                            type="button"
-                            onClick={() => handleCopyBuyerToAttendee(index)}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-1.5 text-[11px] font-bold text-brand-700 transition hover:bg-brand-100 cursor-pointer"
-                          >
-                            <Icon name="check" className="h-3.5 w-3.5" />
-                            <span>Samakan dengan Data Pemesan</span>
-                          </button>
+                          <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                            <span className="text-[11px] sm:text-xs font-semibold text-slate-600">
+                              Sama dengan Pemesan
+                            </span>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={Boolean(sameAsBuyer[index])}
+                              aria-label={`Samakan Pemegang Tiket ${index + 1} dengan Data Pemesan`}
+                              onClick={() => handleToggleSameAsBuyer(index)}
+                              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-1 ${
+                                sameAsBuyer[index] ? "bg-brand-700" : "bg-slate-200"
+                              }`}
+                            >
+                              <span
+                                className={`pointer-events-none inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${
+                                  sameAsBuyer[index] ? "translate-x-5" : "translate-x-0"
+                                }`}
+                              />
+                            </button>
+                          </label>
                         </div>
 
-                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-12">
                           <FormField
                             control={control}
                             name={`attendees.${index}.name`}
                             render={({ field: input }) => (
-                              <FormItem className="sm:col-span-2">
-                                <FormLabel>Nama Lengkap</FormLabel>
+                              <FormItem className="sm:col-span-12">
+                                <FormLabel className={LABEL_CLASS}>
+                                  Nama Lengkap <span className="text-rose-500">*</span>
+                                </FormLabel>
                                 <FormControl>
-                                  <Input {...input} placeholder="Nama lengkap pemegang tiket sesuai identitas" className={FIELD_CLASS} />
+                                  <Input
+                                    {...input}
+                                    onChange={(e) => {
+                                      turnOffSameAsBuyer(index);
+                                      input.onChange(e);
+                                    }}
+                                    placeholder="Nama lengkap pemegang tiket sesuai identitas"
+                                    className={FIELD_CLASS}
+                                  />
                                 </FormControl>
                                 <FormMessage />
                               </FormItem>
@@ -429,16 +529,28 @@ export default function PemesanView() {
                             form={form}
                             prefix={`attendees.${index}`}
                             currentIdentityType={watchedAttendees?.[index]?.identityType}
+                            onManualEdit={() => turnOffSameAsBuyer(index)}
                           />
 
                           <FormField
                             control={control}
                             name={`attendees.${index}.email`}
                             render={({ field: input }) => (
-                              <FormItem>
-                                <FormLabel>Email</FormLabel>
+                              <FormItem className="sm:col-span-12">
+                                <FormLabel className={LABEL_CLASS}>
+                                  Email <span className="text-rose-500">*</span>
+                                </FormLabel>
                                 <FormControl>
-                                  <Input {...input} type="email" placeholder="nama@email.com" className={FIELD_CLASS} />
+                                  <Input
+                                    {...input}
+                                    type="email"
+                                    onChange={(e) => {
+                                      turnOffSameAsBuyer(index);
+                                      input.onChange(e);
+                                    }}
+                                    placeholder="nama@email.com"
+                                    className={FIELD_CLASS}
+                                  />
                                 </FormControl>
                                 <FormMessage />
                               </FormItem>
@@ -449,10 +561,21 @@ export default function PemesanView() {
                             control={control}
                             name={`attendees.${index}.phone`}
                             render={({ field: input }) => (
-                              <FormItem>
-                                <FormLabel>Nomor WhatsApp</FormLabel>
+                              <FormItem className="sm:col-span-12">
+                                <FormLabel className={LABEL_CLASS}>
+                                  No. WhatsApp <span className="text-rose-500">*</span>
+                                </FormLabel>
                                 <FormControl>
-                                  <Input {...input} inputMode="tel" placeholder="08xx-xxxx-xxxx" className={FIELD_CLASS} />
+                                  <Input
+                                    {...input}
+                                    inputMode="tel"
+                                    onChange={(e) => {
+                                      turnOffSameAsBuyer(index);
+                                      input.onChange(e);
+                                    }}
+                                    placeholder="08xx-xxxx-xxxx"
+                                    className={FIELD_CLASS}
+                                  />
                                 </FormControl>
                                 <FormMessage />
                               </FormItem>
@@ -463,39 +586,43 @@ export default function PemesanView() {
                             control={control}
                             name={`attendees.${index}.gender`}
                             render={({ field: input }) => (
-                              <FormItem className="sm:col-span-2">
-                                <FormLabel>Jenis Kelamin</FormLabel>
-                                <FormControl>
-                                  <div className="grid grid-cols-2 gap-3">
-                                    {GENDER_OPTIONS.map((option) => {
-                                      const selected = input.value === option.value;
-                                      return (
-                                        <button
-                                          key={option.value}
-                                          type="button"
-                                          aria-pressed={selected}
-                                          onClick={() => input.onChange(option.value)}
-                                          className={`flex h-12 items-center justify-center gap-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                                            selected
-                                              ? "border-brand-600 bg-brand-50 text-brand-700 ring-2 ring-brand-200/70"
-                                              : "border-slate-200 bg-slate-50/60 text-slate-600 hover:border-brand-200 hover:bg-white"
+                              <FormItem className="sm:col-span-12">
+                                <p className="text-xs font-bold text-slate-700">
+                                  Jenis Kelamin <span className="text-rose-500">*</span>
+                                </p>
+                                <div
+                                  role="group"
+                                  aria-label={`Jenis Kelamin Pemegang Tiket ${index + 1}`}
+                                  className="grid grid-cols-2 gap-3"
+                                >
+                                  {GENDER_OPTIONS.map((option) => {
+                                    const selected = input.value === option.value;
+                                    return (
+                                      <button
+                                        key={option.value}
+                                        type="button"
+                                        aria-pressed={selected}
+                                        onClick={() => input.onChange(option.value)}
+                                        className={`flex h-11 sm:h-12 items-center justify-center gap-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
+                                          selected
+                                            ? "border-brand-600 bg-brand-50 text-brand-700 ring-2 ring-brand-200/70"
+                                            : "border-slate-200 bg-slate-50/60 text-slate-600 hover:border-brand-200 hover:bg-white"
+                                        }`}
+                                      >
+                                        <span
+                                          className={`h-3.5 w-3.5 rounded-full border-2 flex items-center justify-center ${
+                                            selected ? "border-brand-700" : "border-slate-300"
                                           }`}
                                         >
-                                          <span
-                                            className={`h-3.5 w-3.5 rounded-full border-2 flex items-center justify-center ${
-                                              selected ? "border-brand-700" : "border-slate-300"
-                                            }`}
-                                          >
-                                            {selected && (
-                                              <span className="h-1.5 w-1.5 rounded-full bg-brand-700" />
-                                            )}
-                                          </span>
-                                          <span>{option.label}</span>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
-                                </FormControl>
+                                          {selected && (
+                                            <span className="h-1.5 w-1.5 rounded-full bg-brand-700" />
+                                          )}
+                                        </span>
+                                        <span>{option.label}</span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
                                 <FormMessage />
                               </FormItem>
                             )}
@@ -508,16 +635,6 @@ export default function PemesanView() {
                   <p className="rounded-xl bg-slate-100 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-500">
                     Identitas pemegang tiket digunakan untuk verifikasi saat check-in di lokasi acara. Pastikan data sesuai kartu identitas resmi.
                   </p>
-
-                  <button
-                    type="submit"
-                    disabled={formState.isSubmitting}
-                    className="w-full rounded-2xl bg-brand-700 py-4 text-sm font-extrabold text-white shadow-lg shadow-brand-700/20 transition hover:bg-brand-800 active:scale-95 disabled:opacity-60 cursor-pointer"
-                  >
-                    {formState.isSubmitting
-                      ? "Menyimpan..."
-                      : "Lanjut ke Pembayaran"}
-                  </button>
                 </section>
 
                 <aside className="lg:col-span-4">
@@ -586,9 +703,22 @@ export default function PemesanView() {
                       ))}
                     </div>
 
+                    <button
+                      type="submit"
+                      disabled={formState.isSubmitting}
+                      className="mt-4 hidden lg:flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-700 py-3.5 text-sm font-extrabold text-white shadow-lg shadow-brand-700/20 transition hover:bg-brand-800 active:scale-95 disabled:opacity-60 cursor-pointer"
+                    >
+                      <span>
+                        {formState.isSubmitting
+                          ? "Menyimpan..."
+                          : "Lanjut ke Pembayaran"}
+                      </span>
+                      <Icon name="arrowRight" className="h-4 w-4" />
+                    </button>
+
                     <Link
                       href={`/event/${event.slug}/tiket`}
-                      className="mt-4 block text-center text-xs font-bold text-brand-700 hover:underline"
+                      className="mt-3 block text-center text-xs font-bold text-brand-700 hover:underline"
                     >
                       Ubah kategori tiket
                     </Link>
@@ -596,6 +726,18 @@ export default function PemesanView() {
                 </aside>
               </form>
             </Form>
+
+            {/* Sticky Bottom Bar Mobile: Batas Waktu + Total Bayar + Tombol Kembali & Lanjutkan */}
+            <MobileBottomBar
+              priceLabel="Total Bayar"
+              priceValue={formatRupiah(order.total)}
+              ctaLabel={formState.isSubmitting ? "Menyimpan..." : "Lanjutkan"}
+              formId="pemesan-form"
+              backHref={`/event/${event.slug}/tiket`}
+              disabled={formState.isSubmitting}
+              expiresAt={order.expiresAt}
+              onExpire={handleSessionExpire}
+            />
           </>
         )}
       </main>

@@ -5,6 +5,9 @@ import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
+import SidebarBadge, {
+  buildSidebarBadgeDescription,
+} from "@/components/layout/sidebar-badge";
 import notify from "@/lib/sweetalert";
 import { clearSession } from "@/lib/session";
 import { authFetch, clearToken, getToken } from "@/lib/authClient";
@@ -28,12 +31,68 @@ export {
   resolveActiveNavId,
 };
 
+function resolveItemBadgeData(item, countMap) {
+  if (item.countKey && countMap) {
+    const entry = countMap[item.countKey];
+    return {
+      count: Number(entry?.count || 0),
+      overdue: Number(entry?.overdue || 0),
+      label: item.badgeLabel || "tugas menunggu tinjauan",
+    };
+  }
+  if (item.badge) {
+    const numeric = Number(String(item.badge).replace(/\D/g, ""));
+    if (numeric > 0) {
+      return {
+        count: numeric,
+        overdue: Number(item.overdue || 0),
+        label: item.badgeLabel || "item menunggu",
+      };
+    }
+  }
+  return { count: 0, overdue: 0, label: item.badgeLabel || "" };
+}
+
+function resolveGroupBadgeData(item, countMap) {
+  if (Array.isArray(item.children) && countMap) {
+    // TODO: Konfirmasi ke backend apakah satu EO dapat masuk lebih dari satu submenu
+    // antrean sekaligus agar penjumlahan induk tidak menghitung ganda.
+    let totalCount = 0;
+    let totalOverdue = 0;
+    for (const child of item.children) {
+      if (!child.countKey) continue;
+      const entry = countMap[child.countKey];
+      totalCount += Number(entry?.count || 0);
+      totalOverdue += Number(entry?.overdue || 0);
+    }
+    return {
+      count: totalCount,
+      overdue: totalOverdue,
+      label: item.badgeLabel || "tugas menunggu tinjauan",
+    };
+  }
+  return resolveItemBadgeData(item, countMap);
+}
+
+function SidebarTooltip({ text }) {
+  if (!text) return null;
+  return (
+    <span
+      role="tooltip"
+      className="pointer-events-none invisible absolute right-1 top-full z-50 mt-1 max-w-56 whitespace-normal rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-left text-[11px] font-medium leading-snug text-white opacity-0 shadow-lg transition-opacity duration-150 motion-reduce:transition-none group-hover/nav:visible group-hover/nav:opacity-100 group-focus-visible/nav:visible group-focus-visible/nav:opacity-100"
+    >
+      {text}
+    </span>
+  );
+}
+
 export default function Sidebar({
   sidebarOpen = false,
   setSidebarOpen = () => {},
   activeItem,
   setActiveItem,
   navItems = ADMIN_NAV_ITEMS,
+  countMap = null,
   homeHref = "/dashboard-admin",
   user = {
     name: "Super Administrator",
@@ -85,7 +144,7 @@ export default function Sidebar({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-brand-700 text-slate-300 flex flex-col transition-transform duration-200 ease-out lg:translate-x-0 border-r border-gold contain:[layout_style_paint] ${
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-brand-700 text-slate-300 flex flex-col transition-transform duration-200 ease-out motion-reduce:transition-none lg:translate-x-0 border-r border-gold contain:[layout_style_paint] ${
           sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
         }`}
       >
@@ -129,75 +188,92 @@ export default function Sidebar({
 
                   if (hasChildren) {
                     const isOpen = openGroups[item.id] ?? isActive;
+                    const parentBadge = resolveGroupBadgeData(item, countMap);
+                    // Lencana induk hanya tampil saat submenu tertutup agar angka tidak ganda.
+                    const showParentBadge = !isOpen && parentBadge.count > 0;
+                    const parentTooltip = showParentBadge
+                      ? buildSidebarBadgeDescription(parentBadge)
+                      : "";
+
                     return (
                       <div key={item.id} className="space-y-0.5">
                         <button
                           type="button"
                           onClick={() => toggleGroup(item.id, isOpen)}
                           aria-expanded={isOpen}
-                          className={`w-full flex items-center justify-between px-3.5 py-2 rounded-xl font-semibold text-xs transition-colors duration-100 group cursor-pointer ${
+                          title={parentTooltip || undefined}
+                          className={`group/nav relative w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 cursor-pointer ${
                             isActive
                               ? "bg-brand-600 text-white shadow-md shadow-brand-600/25"
                               : "text-slate-300 hover:text-white hover:bg-brand-600/70"
                           }`}
                         >
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div className="flex items-center gap-3 min-w-0 flex-1">
                             <Icon
                               name={item.icon}
                               className={`w-4 h-4 shrink-0 ${
-                                isActive ? "text-white" : "text-slate-300 group-hover:text-white"
+                                isActive
+                                  ? "text-white"
+                                  : "text-slate-300 group-hover/nav:text-white"
                               }`}
                             />
                             <span className="truncate">{item.label}</span>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {item.badge && (
-                              <span
-                                className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full ${
-                                  item.badgeColor || (isActive ? "bg-white/20 text-white" : "bg-slate-800 text-slate-300")
-                                }`}
-                              >
-                                {item.badge}
-                              </span>
+                            {showParentBadge && (
+                              <SidebarBadge
+                                count={parentBadge.count}
+                                overdue={parentBadge.overdue}
+                                label={parentBadge.label}
+                              />
                             )}
                             <Icon
                               name="chevronDown"
-                              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                              className={`w-3.5 h-3.5 transition-transform duration-200 motion-reduce:transition-none ${
                                 isOpen ? "rotate-180" : ""
                               } ${isActive ? "text-white" : "text-slate-300"}`}
                             />
                           </div>
+                          <SidebarTooltip text={parentTooltip} />
                         </button>
 
                         {isOpen && (
                           <div className="ml-5 pl-3 border-l border-white/15 space-y-0.5 py-0.5">
                             {item.children.map((child) => {
                               const isChildActive = resolvedActiveItem === child.id;
+                              const childBadge = resolveItemBadgeData(child, countMap);
+                              const childTooltip =
+                                childBadge.count > 0
+                                  ? buildSidebarBadgeDescription(childBadge)
+                                  : "";
+
                               return (
                                 <Link
                                   key={child.id}
                                   href={child.href}
                                   prefetch={false}
+                                  title={childTooltip || undefined}
                                   onClick={() => {
                                     setActiveItem?.(child.id);
                                     setSidebarOpen(false);
                                   }}
-                                  className={`flex items-center justify-between px-3 py-1.5 rounded-lg font-semibold text-[11px] transition-colors duration-100 ${
+                                  className={`group/nav relative flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg font-semibold text-[11px] transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 ${
                                     isChildActive
                                       ? "bg-white/15 text-white font-bold"
                                       : "text-slate-300/90 hover:text-white hover:bg-white/10"
                                   }`}
                                 >
-                                  <span className="truncate">{child.label}</span>
-                                  {child.badge && (
-                                    <span
-                                      className={`px-1.5 py-0.5 text-[10px] font-extrabold rounded-full ${
-                                        child.badgeColor || "bg-white/20 text-white"
-                                      }`}
-                                    >
-                                      {child.badge}
-                                    </span>
+                                  <span className="min-w-0 flex-1 truncate">
+                                    {child.label}
+                                  </span>
+                                  {childBadge.count > 0 && (
+                                    <SidebarBadge
+                                      count={childBadge.count}
+                                      overdue={childBadge.overdue}
+                                      label={childBadge.label}
+                                    />
                                   )}
+                                  <SidebarTooltip text={childTooltip} />
                                 </Link>
                               );
                             })}
@@ -207,39 +283,47 @@ export default function Sidebar({
                     );
                   }
 
+                  const itemBadge = resolveItemBadgeData(item, countMap);
+                  const itemTooltip =
+                    itemBadge.count > 0
+                      ? buildSidebarBadgeDescription(itemBadge)
+                      : "";
+
                   return (
                     <Link
                       key={item.id}
                       href={item.href}
                       prefetch={false}
+                      title={itemTooltip || undefined}
                       onClick={() => {
                         setActiveItem?.(item.id);
                         setSidebarOpen(false);
                       }}
-                      className={`flex items-center justify-between px-3.5 py-2 rounded-xl font-semibold text-xs transition-colors duration-100 group ${
+                      className={`group/nav relative flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 ${
                         isActive
                           ? "bg-brand-600 text-white shadow-md shadow-brand-600/25"
                           : "text-slate-300 hover:text-white hover:bg-brand-600/70"
                       }`}
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <Icon
                           name={item.icon}
-                          className={`w-4 h-4 ${
-                            isActive ? "text-white" : "text-slate-300 group-hover:text-white"
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive
+                              ? "text-white"
+                              : "text-slate-300 group-hover/nav:text-white"
                           }`}
                         />
-                        <span>{item.label}</span>
+                        <span className="truncate">{item.label}</span>
                       </div>
-                      {item.badge && (
-                        <span
-                          className={`px-2 py-0.5 text-[10px] font-extrabold rounded-full ${
-                            item.badgeColor || (isActive ? "bg-white/20 text-white" : "bg-slate-800 text-slate-300")
-                          }`}
-                        >
-                          {item.badge}
-                        </span>
+                      {itemBadge.count > 0 && (
+                        <SidebarBadge
+                          count={itemBadge.count}
+                          overdue={itemBadge.overdue}
+                          label={itemBadge.label}
+                        />
                       )}
+                      <SidebarTooltip text={itemTooltip} />
                     </Link>
                   );
                 })}

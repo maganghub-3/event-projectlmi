@@ -1,53 +1,48 @@
 // Konfigurasi terpusat menu & sub-menu sidebar untuk seluruh dashboard (Admin, EO, Pembeli).
+// Pada menu Super Admin, item yang boleh berlencana memiliki `countKey` dan `badgeLabel`.
+// Menu tanpa `countKey` tidak pernah menampilkan lencana.
 
-export function buildAdminNavItems(counts = {}) {
-  const {
-    pendingEoApplications = 0,
-    pendingEoDocs = 0,
-    pendingEoBankOrName = 0,
-    pendingEos = 0,
-    pendingEvents = 0,
-    pendingRefunds = 0,
-    pendingPayouts = 0,
-  } = counts;
-
+// TODO: Konfirmasi ke backend bahwa satu EO tidak dapat masuk ke dua antrean aktif
+// (eoPendaftaran, eoDokumen, eoRekening) sekaligus, agar penjumlahan lencana pada menu induk
+// "Penyelenggara (EO)" tidak menghitung ganda.
+export function buildAdminNavItems() {
   return [
     {
       title: "Menu Utama",
       items: [
-        { id: "overview", label: "Ringkasan", href: "/dashboard-admin", icon: "dashboard" },
+        {
+          id: "overview",
+          label: "Ringkasan",
+          href: "/dashboard-admin",
+          icon: "dashboard",
+        },
         {
           id: "eo",
           label: "Penyelenggara (EO)",
           href: "/dashboard-admin/eo",
           icon: "building",
-          ...(pendingEos > 0
-            ? { badge: String(pendingEos), badgeColor: "bg-amber-100 text-amber-800" }
-            : {}),
+          badgeLabel: "tugas penyelenggara menunggu tinjauan",
           children: [
             {
               id: "eo-pendaftaran",
-              label: "Pendaftaran EO Baru",
+              label: "Pengajuan EO",
               href: "/dashboard-admin/eo/pendaftaran",
-              ...(pendingEoApplications > 0
-                ? { badge: String(pendingEoApplications), badgeColor: "bg-amber-100 text-amber-800" }
-                : {}),
+              countKey: "eoPendaftaran",
+              badgeLabel: "pengajuan EO menunggu tinjauan",
             },
             {
               id: "eo-verifikasi",
               label: "Verifikasi Dokumen",
               href: "/dashboard-admin/eo/verifikasi",
-              ...(pendingEoDocs > 0
-                ? { badge: String(pendingEoDocs), badgeColor: "bg-amber-100 text-amber-800" }
-                : {}),
+              countKey: "eoDokumen",
+              badgeLabel: "dokumen penyelenggara menunggu verifikasi",
             },
             {
               id: "eo-rekening",
               label: "Rekening & Ganti Nama",
               href: "/dashboard-admin/eo/rekening",
-              ...(pendingEoBankOrName > 0
-                ? { badge: String(pendingEoBankOrName), badgeColor: "bg-amber-100 text-amber-800" }
-                : {}),
+              countKey: "eoRekening",
+              badgeLabel: "pengajuan rekening atau ganti nama menunggu verifikasi",
             },
             {
               id: "eo-semua",
@@ -61,18 +56,16 @@ export function buildAdminNavItems(counts = {}) {
           label: "Kelola Event",
           href: "/dashboard-admin/events",
           icon: "ticket",
-          ...(pendingEvents > 0
-            ? { badge: `${pendingEvents} Review`, badgeColor: "bg-amber-100 text-amber-800" }
-            : {}),
+          countKey: "event",
+          badgeLabel: "event menunggu moderasi",
         },
         {
           id: "transaksi",
           label: "Transaksi & Refund",
           href: "/dashboard-admin/transaksi",
           icon: "creditCard",
-          ...(pendingRefunds > 0
-            ? { badge: `${pendingRefunds} Refund`, badgeColor: "bg-rose-100 text-rose-700" }
-            : {}),
+          countKey: "transaksi",
+          badgeLabel: "pengajuan refund menunggu keputusan",
         },
       ],
     },
@@ -84,18 +77,32 @@ export function buildAdminNavItems(counts = {}) {
           label: "Keuangan & Pencairan",
           href: "/dashboard-admin/keuangan",
           icon: "wallet",
-          ...(pendingPayouts > 0
-            ? { badge: String(pendingPayouts), badgeColor: "bg-emerald-100 text-emerald-800" }
-            : {}),
+          countKey: "keuangan",
+          badgeLabel: "permintaan pencairan dana menunggu proses",
         },
-        { id: "berita", label: "Kelola Berita", href: "/dashboard-admin/berita", icon: "news" },
+        {
+          id: "berita",
+          label: "Kelola Berita",
+          href: "/dashboard-admin/berita",
+          icon: "news",
+        },
       ],
     },
     {
       title: "Pengguna & Sistem",
       items: [
-        { id: "pengguna", label: "Data Pengguna", href: "/dashboard-admin/pengguna", icon: "users" },
-        { id: "pengaturan", label: "Pengaturan & Audit", href: "/dashboard-admin/pengaturan", icon: "cog" },
+        {
+          id: "pengguna",
+          label: "Data Pengguna",
+          href: "/dashboard-admin/pengguna",
+          icon: "users",
+        },
+        {
+          id: "pengaturan",
+          label: "Pengaturan & Audit",
+          href: "/dashboard-admin/pengaturan",
+          icon: "cog",
+        },
       ],
     },
   ];

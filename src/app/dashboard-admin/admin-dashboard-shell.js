@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Icon from "@/app/landing/Icon";
 import Sidebar from "@/components/layout/sidebar";
@@ -12,7 +13,10 @@ import DashboardLoading from "@/components/layout/dashboard-loading";
 import notify from "@/lib/sweetalert";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
-import { getAdminCounts, useAdminStore } from "@/data/admin-dashboard-store";
+import {
+  SidebarCountsProvider,
+  useSidebarCounts,
+} from "@/features/admin/sidebar-counts-context";
 
 const ROUTE_META = {
   overview: {
@@ -20,24 +24,44 @@ const ROUTE_META = {
     subtitle: "Kendali penuh ekosistem event, tiket, infaq, dan penyelenggara",
   },
   eo: {
-    title: "Penyelenggara (EO)",
-    subtitle: "Kelola pendaftaran, verifikasi dokumen, rekening pencairan, dan direktori EO",
+    title: "Pengajuan EO",
+    subtitle: "Tinjau permohonan penyelenggara baru dan kelengkapan berkas awal",
+    breadcrumbs: [
+      { label: "Penyelenggara", href: "/dashboard-admin/eo/semua" },
+      { label: "Pengajuan EO" },
+    ],
   },
   "eo-pendaftaran": {
-    title: "Pendaftaran EO Baru",
-    subtitle: "Tinjau permohonan calon penyelenggara baru sebelum mengaktifkan akun EO",
+    title: "Pengajuan EO",
+    subtitle: "Tinjau permohonan penyelenggara baru dan kelengkapan berkas awal",
+    breadcrumbs: [
+      { label: "Penyelenggara", href: "/dashboard-admin/eo/semua" },
+      { label: "Pengajuan EO" },
+    ],
   },
   "eo-verifikasi": {
-    title: "Verifikasi Dokumen EO",
+    title: "Verifikasi Dokumen",
     subtitle: "Periksa berkas KTP, NPWP, NIB/SIUP, atau SK Komunitas untuk lencana terverifikasi",
+    breadcrumbs: [
+      { label: "Penyelenggara", href: "/dashboard-admin/eo/semua" },
+      { label: "Verifikasi Dokumen" },
+    ],
   },
   "eo-rekening": {
-    title: "Rekening & Ganti Nama EO",
+    title: "Rekening & Ganti Nama",
     subtitle: "Verifikasi rekening pencairan dana, riwayat perubahan rekening, dan ubah nama EO",
+    breadcrumbs: [
+      { label: "Penyelenggara", href: "/dashboard-admin/eo/semua" },
+      { label: "Rekening & Ganti Nama" },
+    ],
   },
   "eo-semua": {
-    title: "Semua Penyelenggara (EO)",
+    title: "Semua Penyelenggara",
     subtitle: "Direktori seluruh penyelenggara aktif, menunggu, maupun ditangguhkan",
+    breadcrumbs: [
+      { label: "Penyelenggara" },
+      { label: "Semua Penyelenggara" },
+    ],
   },
   events: {
     title: "Kelola & Moderasi Event",
@@ -65,26 +89,57 @@ const ROUTE_META = {
   },
 };
 
-export default function AdminDashboardLayout({ children }) {
+function AdminDashboardShellInner({ children }) {
   const pathname = usePathname();
   const { user, loading } = useRequireRole("super_admin");
-  const { data } = useAdminStore();
+  const { queues } = useSidebarCounts();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const counts = getAdminCounts(data);
-  const navItems = buildAdminNavItems(counts);
+  const navItems = buildAdminNavItems();
+  const pendingEo =
+    (queues.eoPendaftaran?.count || 0) +
+    (queues.eoDokumen?.count || 0) +
+    (queues.eoRekening?.count || 0);
+  const pendingEvents = queues.event?.count || 0;
+  const pendingRefunds = queues.transaksi?.count || 0;
+  const pendingPayouts = queues.keuangan?.count || 0;
+  const totalActionable =
+    pendingEo + pendingEvents + pendingRefunds + pendingPayouts;
   const activeItem = resolveActiveNavId(navItems, pathname) || "overview";
-  const meta = ROUTE_META[activeItem] || ROUTE_META.overview;
+  const baseMeta = ROUTE_META[activeItem] || ROUTE_META.overview;
+  const isEoAppDetail = pathname?.startsWith("/dashboard-admin/eo/pendaftaran/");
+  const isEoOrgDetail = pathname?.startsWith("/dashboard-admin/eo/semua/");
+  const meta = isEoAppDetail
+    ? {
+        title: "Tinjau Pengajuan EO",
+        subtitle: baseMeta.subtitle,
+        breadcrumbs: [
+          { label: "Penyelenggara", href: "/dashboard-admin/eo/semua" },
+          { label: "Pengajuan EO", href: "/dashboard-admin/eo/pendaftaran" },
+          { label: "Tinjau Pengajuan" },
+        ],
+      }
+    : isEoOrgDetail
+    ? {
+        title: "Detail Penyelenggara",
+        subtitle: baseMeta.subtitle,
+        breadcrumbs: [
+          { label: "Penyelenggara", href: "/dashboard-admin/eo/semua" },
+          { label: "Semua Penyelenggara", href: "/dashboard-admin/eo/semua" },
+          { label: "Detail Penyelenggara" },
+        ],
+      }
+    : baseMeta;
 
   const handleNotificationClick = () => {
     notify.alert({
       title: "Ringkasan Antrean Super Admin",
       html: `
         <div style="text-align: left; font-size: 13px; line-height: 1.7;">
-          <p style="margin-bottom: 6px;"><strong>Verifikasi EO & Rekening:</strong> ${counts.pendingEos} butuh tinjauan</p>
-          <p style="margin-bottom: 6px;"><strong>Moderasi Event Baru:</strong> ${counts.pendingEvents} menunggu review</p>
-          <p style="margin-bottom: 6px;"><strong>Pencairan Dana EO:</strong> ${counts.pendingPayouts} antrean menunggu</p>
-          <p style="margin-bottom: 8px;"><strong>Pengajuan Refund:</strong> ${counts.pendingRefunds} permintaan baru</p>
+          <p style="margin-bottom: 6px;"><strong>Verifikasi EO & Rekening:</strong> ${pendingEo} butuh tinjauan</p>
+          <p style="margin-bottom: 6px;"><strong>Moderasi Event Baru:</strong> ${pendingEvents} menunggu review</p>
+          <p style="margin-bottom: 6px;"><strong>Pencairan Dana EO:</strong> ${pendingPayouts} antrean menunggu</p>
+          <p style="margin-bottom: 8px;"><strong>Pengajuan Refund:</strong> ${pendingRefunds} permintaan baru</p>
           <hr style="margin: 8px 0; border: 0; border-top: 1px solid #e2e8f0;"/>
           <p style="color: #64748b;">Semua layanan tiket dan pembayaran online berjalan normal.</p>
         </div>
@@ -102,11 +157,12 @@ export default function AdminDashboardLayout({ children }) {
   const avatar = userInitials(displayName, "SA");
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
+    <div className="relative min-h-screen w-full overflow-x-clip bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
         navItems={navItems}
+        countMap={queues}
         homeHref="/dashboard-admin"
         user={{
           name: displayName,
@@ -116,7 +172,7 @@ export default function AdminDashboardLayout({ children }) {
         }}
       />
 
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
+      <div className="flex-1 flex flex-col min-w-0 w-full max-w-full lg:pl-72">
         <header className="sticky top-0 z-30 h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <button
@@ -129,12 +185,45 @@ export default function AdminDashboardLayout({ children }) {
             </button>
 
             <div className="min-w-0">
+              {meta.breadcrumbs && meta.breadcrumbs.length > 0 && (
+                <nav
+                  aria-label="Breadcrumb"
+                  className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600"
+                >
+                  {meta.breadcrumbs.map((crumb, idx) => {
+                    const isLast = idx === meta.breadcrumbs.length - 1;
+                    return (
+                      <span key={crumb.label} className="inline-flex items-center gap-1.5">
+                        {idx > 0 && (
+                          <span aria-hidden="true" className="text-slate-500">
+                            ›
+                          </span>
+                        )}
+                        {crumb.href && !isLast ? (
+                          <Link
+                            href={crumb.href}
+                            className="rounded transition hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                          >
+                            {crumb.label}
+                          </Link>
+                        ) : (
+                          <span className={isLast ? "font-bold text-slate-900" : ""}>
+                            {crumb.label}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </nav>
+              )}
               <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
                 {meta.title}
               </h1>
-              <p className="text-xs text-slate-500 hidden sm:block truncate">
-                {meta.subtitle}
-              </p>
+              {!meta.breadcrumbs && (
+                <p className="text-xs text-slate-500 hidden sm:block truncate">
+                  {meta.subtitle}
+                </p>
+              )}
             </div>
           </div>
 
@@ -151,8 +240,8 @@ export default function AdminDashboardLayout({ children }) {
               aria-label="Notifikasi sistem"
             >
               <Icon name="bell" className="w-5 h-5" />
-              {counts.totalActionable > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+              {totalActionable > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-600 ring-2 ring-white" />
               )}
             </button>
 
@@ -167,10 +256,18 @@ export default function AdminDashboardLayout({ children }) {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+        <main className="flex-1 min-w-0 w-full max-w-7xl mx-auto p-4 sm:p-8">
           {children}
         </main>
       </div>
     </div>
+  );
+}
+
+export default function AdminDashboardLayout({ children }) {
+  return (
+    <SidebarCountsProvider>
+      <AdminDashboardShellInner>{children}</AdminDashboardShellInner>
+    </SidebarCountsProvider>
   );
 }

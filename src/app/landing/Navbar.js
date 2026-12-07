@@ -167,8 +167,8 @@ export default function Navbar() {
   return (
     <>
       
-      {/* 2. MAIN NAVBAR & HEADER */}
-      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80 transition-all">
+      {/* 2. MAIN NAVBAR & HEADER (fixed penuh agar tidak ikut bergeser saat scroll mobile) */}
+      <header className="fixed top-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 transform:[translate3d(0,0,0)]">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
           
           {/* Logo Brand */}
@@ -335,6 +335,7 @@ export default function Navbar() {
           </div>
         </div>
       </header>
+      <div className="h-20 shrink-0" aria-hidden="true" />
 
       {/* Full-Screen Mobile Menu Overlay */}
       {mobileMenuOpen && (
@@ -487,7 +488,7 @@ export default function Navbar() {
                 onClick={() => setMobileMenuOpen(false)}
                 className="bg-[#ffaa22] hover:bg-gold-600 text-white hover:text-slate-50 shadow-sm"
               >
-                Masuk ke Akun
+                Masuk / Daftar Akun
               </Button>
             )}
             <Button

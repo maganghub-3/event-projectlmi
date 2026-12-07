@@ -8,6 +8,7 @@ import Icon from "@/app/landing/Icon";
 import notify from "@/lib/sweetalert";
 import BookingSteps from "@/components/booking/booking-steps";
 import InfaqSelector from "@/components/booking/infaq-selector";
+import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import { availableTickets, createDraft } from "@/lib/booking-store";
 
 const MONTH_NAMES = {
@@ -85,7 +86,7 @@ export default function TicketTypesView({ event }) {
   };
 
   return (
-    <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 pb-16">
+    <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-5 sm:py-8 pb-36 lg:pb-16">
       {/* Back & tahap */}
       <Link
         href={`/event/${event.slug}`}
@@ -291,7 +292,7 @@ export default function TicketTypesView({ event }) {
               type="button"
               onClick={handleContinue}
               disabled={maxQty === 0}
-              className={`mt-4 w-full rounded-2xl bg-brand-700 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-700/20 transition hover:bg-brand-800 active:scale-95 ${
+              className={`mt-4 hidden lg:block w-full rounded-2xl bg-brand-700 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-700/20 transition hover:bg-brand-800 active:scale-95 ${
                 maxQty === 0 ? "cursor-not-allowed opacity-50" : ""
               }`}
             >
@@ -300,7 +301,7 @@ export default function TicketTypesView({ event }) {
 
             <Link
               href={`/event/${event.slug}`}
-              className="mt-3 flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500 hover:text-brand-700"
+              className="mt-3 hidden lg:flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500 hover:text-brand-700"
             >
               <Icon name="arrowLeft" className="h-3.5 w-3.5" />
               Kembali ke detail event
@@ -308,6 +309,16 @@ export default function TicketTypesView({ event }) {
           </div>
         </aside>
       </div>
+
+      {/* Sticky Bottom CTA Bar (khusus mobile) */}
+      <MobileBottomBar
+        priceLabel="Total Bayar"
+        priceValue={formatRupiah(total)}
+        ctaLabel={maxQty === 0 ? "Tiket Habis" : "Lanjutkan"}
+        onClick={handleContinue}
+        backHref={`/event/${event.slug}`}
+        disabled={maxQty === 0}
+      />
     </main>
   );
 }

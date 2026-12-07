@@ -151,7 +151,7 @@ export default function EventSection({
                 type="button"
                 onClick={onClearSearch}
                 aria-label={`Hapus filter pencarian ${searchQuery}`}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-brand-600 text-white text-sm font-medium cursor-pointer transition-all hover:bg-brand-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                className="inline-flex items-center gap-1.5 min-h-9.5 px-3.5 rounded-full bg-brand-600 text-white text-sm font-medium cursor-pointer transition-all hover:bg-brand-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
                 <span>&ldquo;{searchQuery.trim()}&rdquo;</span>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -162,7 +162,7 @@ export default function EventSection({
                 type="button"
                 onClick={onClearCategory}
                 aria-label={`Hapus filter kategori ${activeCategoryLabel}`}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-brand-600 text-white text-sm font-medium cursor-pointer transition-all hover:bg-brand-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                className="inline-flex items-center gap-1.5 min-h-9.5 px-3.5 rounded-full bg-brand-600 text-white text-sm font-medium cursor-pointer transition-all hover:bg-brand-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
                 <span>{activeCategoryLabel}</span>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -173,7 +173,7 @@ export default function EventSection({
                 type="button"
                 onClick={onClearCity}
                 aria-label={`Hapus filter kota ${selectedCity}`}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-full bg-brand-600 text-white text-sm font-medium cursor-pointer transition-all hover:bg-brand-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+                className="inline-flex items-center gap-1.5 min-h-9.5 px-3.5 rounded-full bg-brand-600 text-white text-sm font-medium cursor-pointer transition-all hover:bg-brand-700 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
               >
                 <span>{selectedCity}</span>
                 <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -218,7 +218,7 @@ export default function EventSection({
                   className="bg-white rounded-3xl overflow-hidden border border-slate-200/90 shadow-sm hover:shadow-xl hover:-translate-y-1.5 transition-all duration-300 flex flex-col group"
                 >
                   {/* Event Image & Badges */}
-                  <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
+                  <div className="relative aspect-16/10 overflow-hidden bg-slate-100">
                     <Link
                       href={`/event/${event.slug}`}
                       aria-label={`Lihat detail ${event.title}`}
@@ -230,7 +230,7 @@ export default function EventSection({
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
                     </Link>
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-900/40 via-transparent to-transparent pointer-events-none" />
+                    <div className="absolute inset-0 bg-linear-to-t from-slate-900/40 via-transparent to-transparent pointer-events-none" />
                     
                     {/* Category Tag */}
                     <span className={`absolute top-3.5 left-3.5 px-3 py-1 rounded-full text-[11px] font-bold border shadow-sm ${event.categoryColor}`}>

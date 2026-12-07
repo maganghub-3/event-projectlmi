@@ -12,6 +12,7 @@ import OrganizerCard from "@/components/events/organizer-card";
 import ContactOrganizerModal from "@/components/events/contact-organizer-modal";
 import ReportEventModal from "@/components/events/report-event-modal";
 import EventSecondaryActions from "@/components/events/event-secondary-actions";
+import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import { useAdminStore } from "@/data/admin-dashboard-store";
 import { CONTACT_ORGANIZER_CONFIG } from "@/constants/contact-organizer";
 import {
@@ -187,7 +188,7 @@ export default function EventDetailView({ event }) {
     : Number(event.price || 0);
 
   return (
-    <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 pb-16">
+    <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 pb-32 lg:pb-16">
       {/* Breadcrumb */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-500">
         <Link href="/" className="hover:text-brand-700 transition">
@@ -429,7 +430,7 @@ export default function EventDetailView({ event }) {
 
               <Link
                 href={`/event/${event.slug}/tiket`}
-                className={`mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-700  py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/25 transition hover:bg-brand-800  active:scale-95 ${
+                className={`mt-4 hidden lg:flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-700  py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/25 transition hover:bg-brand-800  active:scale-95 ${
                   available === 0 ? "pointer-events-none cursor-not-allowed opacity-50" : ""
                 }`}
               >
@@ -553,6 +554,15 @@ export default function EventDetailView({ event }) {
         onClose={() => setReportModalOpen(false)}
         eventSlug={event.slug}
         eventTitle={event.title}
+      />
+
+      {/* Sticky Bottom CTA Bar (khusus mobile) */}
+      <MobileBottomBar
+        priceLabel="Harga mulai dari"
+        priceValue={formatRupiah(startingPrice)}
+        ctaLabel={available === 0 ? "Tiket Habis" : "Pesan sekarang"}
+        href={`/event/${event.slug}/tiket`}
+        disabled={available === 0}
       />
     </main>
   );
