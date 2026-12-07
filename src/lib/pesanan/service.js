@@ -149,11 +149,12 @@ export async function createPesanan({ user, input }) {
   }
 
   // Hitung dasar biaya (subtotal setelah potongan), biaya admin aktif,
-  // lalu total akhir yang harus dibayar.
+  // donasi opsional, lalu total akhir yang harus dibayar.
   const dasarBiaya = hitungDasarBiaya(subtotal, potongan);
   const biayaPlatform = await findActiveBiayaPlatform();
   const biayaAdmin = hitungBiayaAdmin(dasarBiaya, biayaPlatform);
-  const total = hitungTotal(dasarBiaya, biayaAdmin);
+  const donasi = round2(Number(input.donasi) || 0);
+  const total = hitungTotal(dasarBiaya, biayaAdmin, donasi);
 
   // Ambil profil pembeli sebagai fallback data kontak.
   const pengguna = await findBuyerProfile(user.id);
@@ -189,6 +190,7 @@ export async function createPesanan({ user, input }) {
       subtotal,
       potongan,
       biayaAdmin,
+      donasi,
       total,
       status: "MENUNGGU",
       kedaluwarsaPada,

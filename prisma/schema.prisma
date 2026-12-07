@@ -162,12 +162,13 @@ model Pengguna {
 
   penyelenggara Penyelenggara? @relation(fields: [penyelenggaraId], references: [id], onDelete: Restrict)
 
-  pesananDibeli  Pesanan[]        @relation("PesananPembeli")
-  pesananDijual  Pesanan[]        @relation("PesananPenjual")
-  validasiTiket  ValidasiTiket[]
-  resetKataSandi ResetKataSandi[]
-  logAudit       LogAudit[]
-  berita         Berita[]
+  pesananDibeli   Pesanan[]         @relation("PesananPembeli")
+  pesananDijual   Pesanan[]         @relation("PesananPenjual")
+  validasiTiket   ValidasiTiket[]
+  resetKataSandi  ResetKataSandi[]
+  logAudit        LogAudit[]
+  berita          Berita[]
+  penarikanDonasi PenarikanDonasi[] @relation("PenarikanDonasiPengaju")
 
   verifikasiPengguna    VerifikasiPenyelenggara?  @relation("VerifikasiPenyelenggaraPengguna")
   verifikasiVerifikator VerifikasiPenyelenggara[] @relation("VerifikasiPenyelenggaraVerifikator")
@@ -271,6 +272,25 @@ model PenarikanDana {
 
   @@index([penyelenggaraId])
   @@map("penarikan_dana")
+}
+
+// Pencairan donasi dikelola platform (SUPER_ADMIN), terpisah dari saldo
+// penyelenggara karena donasi tidak boleh ditarik oleh ADMIN_EVENT.
+model PenarikanDonasi {
+  id                  Int             @id @default(autoincrement())
+  jumlah              Decimal         @db.Decimal(14, 2)
+  namaBank            String          @map("nama_bank") @db.VarChar(100)
+  nomorRekening       String          @map("nomor_rekening") @db.VarChar(50)
+  namaPemilikRekening String          @map("nama_pemilik_rekening") @db.VarChar(150)
+  status              StatusPenarikan @default(MENUNGGU)
+  diajukanOleh        Int             @map("diajukan_oleh")
+  diajukanPada        DateTime        @default(now()) @map("diajukan_pada")
+
+  pengguna Pengguna @relation("PenarikanDonasiPengaju", fields: [diajukanOleh], references: [id], onDelete: Restrict)
+
+  @@index([diajukanOleh])
+  @@index([status])
+  @@map("penarikan_donasi")
 }
 
 // ============================================================
@@ -378,6 +398,7 @@ model Pesanan {
   subtotal        Decimal       @db.Decimal(14, 2)
   potongan        Decimal       @default(0) @db.Decimal(14, 2)
   biayaAdmin      Decimal       @default(0) @map("biaya_admin") @db.Decimal(14, 2)
+  donasi          Decimal       @default(0) @db.Decimal(14, 2)
   total           Decimal       @db.Decimal(14, 2)
   status          StatusPesanan @default(MENUNGGU)
   kedaluwarsaPada DateTime?     @map("kedaluwarsa_pada")

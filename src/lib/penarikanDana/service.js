@@ -17,7 +17,7 @@ export async function getSaldoTersedia(penyelenggaraId, excludePenarikanId = nul
         status: "DIBAYAR",
         event: { penyelenggaraId },
       },
-      _sum: { total: true },
+      _sum: { total: true, donasi: true },
     }),
     prisma.penarikanDana.aggregate({
       where: {
@@ -29,7 +29,31 @@ export async function getSaldoTersedia(penyelenggaraId, excludePenarikanId = nul
     }),
   ]);
 
-  const totalPendapatan = Number(pendapatan._sum.total ?? 0);
+  // Donasi bukan hak penyelenggara, jadi dikeluarkan dari saldo yang
+  // bisa diajukan melalui penarikan dana event.
+  const totalPendapatan =
+    Number(pendapatan._sum.total ?? 0) - Number(pendapatan._sum.donasi ?? 0);
   const totalDitarik = Number(ditarik._sum.jumlah ?? 0);
   return Math.round((totalPendapatan - totalDitarik) * 100) / 100;
+}
+
+// Saldo donasi dikelola platform dan hanya dapat dicairkan SUPER_ADMIN.
+export async function getSaldoDonasiTersedia(excludePenarikanId = null) {
+  const [pemasukan, ditarik] = await Promise.all([
+    prisma.pesanan.aggregate({
+      where: { status: "DIBAYAR" },
+      _sum: { donasi: true },
+    }),
+    prisma.penarikanDonasi.aggregate({
+      where: {
+        status: { in: STATUS_PENARIKAN_AKTIF },
+        ...(excludePenarikanId ? { id: { not: excludePenarikanId } } : {}),
+      },
+      _sum: { jumlah: true },
+    }),
+  ]);
+
+  const totalDonasi = Number(pemasukan._sum.donasi ?? 0);
+  const totalDitarik = Number(ditarik._sum.jumlah ?? 0);
+  return Math.round((totalDonasi - totalDitarik) * 100) / 100;
 }
