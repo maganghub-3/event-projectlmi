@@ -2,18 +2,8 @@
 
 import { useState, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Activity,
-  BookOpen,
-  Hash,
-  MapPin,
-  Music,
-  Palette,
-  Ticket,
-  TrendingUp,
-  Utensils,
-  X,
-} from "lucide-react";
+import { TrendingUp, X } from "lucide-react";
+import CategoryIcon from "@/components/events/category-icon";
 import Navbar from "./Navbar";
 import HeroBanner from "./banner";
 import KategoriSection from "./kategori";
@@ -38,17 +28,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-
-const TREND_ICON_MAP = {
-  musik: Music,
-  festival: Utensils,
-  workshop: BookOpen,
-  seni: Palette,
-  olahraga: Activity,
-  presale: Ticket,
-  city: MapPin,
-  tag: Hash,
-};
 
 const BASE_CITIES = [
   "Jakarta",
@@ -258,8 +237,6 @@ export default function LandingPage() {
                           ? activeCategory === chip.value
                           : searchQuery.trim().toLowerCase() ===
                             chip.value.toLowerCase();
-                      const ChipIcon = TREND_ICON_MAP[chip.icon] || Hash;
-
                       return (
                         <button
                           key={chip.id}
@@ -277,7 +254,10 @@ export default function LandingPage() {
                               : "bg-white border-slate-200 text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
                           }`}
                         >
-                          <ChipIcon className="h-3.5 w-3.5 shrink-0" />
+                          <CategoryIcon
+                            categoryId={chip.icon}
+                            className="h-3.5 w-3.5 shrink-0"
+                          />
                           <span>{chip.label}</span>
                           <span
                             className={`text-xs ${

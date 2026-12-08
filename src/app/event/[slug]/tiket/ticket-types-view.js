@@ -7,7 +7,6 @@ import { useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
 import notify from "@/lib/sweetalert";
 import BookingSteps from "@/components/booking/booking-steps";
-import InfaqSelector from "@/components/booking/infaq-selector";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import { availableTickets, createDraft } from "@/lib/booking-store";
 
@@ -28,7 +27,6 @@ export default function TicketTypesView({ event }) {
   const [selectedTypeId, setSelectedTypeId] = useState("reguler");
   const [qty, setQty] = useState(1);
   const [available, setAvailable] = useState(event.spotsLeft);
-  const [infaqAmount, setInfaqAmount] = useState(0);
 
   useEffect(() => {
     Promise.resolve().then(() => setAvailable(availableTickets(event)));
@@ -41,7 +39,7 @@ export default function TicketTypesView({ event }) {
     ? Math.max(0, Math.min(MAX_PACKAGES, Math.floor(available / selectedType.ticketCount)))
     : 0;
   const ticketSubtotal = selectedType ? selectedType.price * qty : 0;
-  const total = ticketSubtotal + infaqAmount;
+  const total = ticketSubtotal;
   const totalTickets = selectedType ? selectedType.ticketCount * qty : 0;
   const formattedDate = `${event.day} ${MONTH_NAMES[event.month] || event.month} ${event.year}`;
 
@@ -81,7 +79,7 @@ export default function TicketTypesView({ event }) {
       notify.error(`Maaf, tersedia ${available} tiket untuk event ini.`);
       return;
     }
-    createDraft(event, qty, selectedType, infaqAmount);
+    createDraft(event, qty, selectedType, 0);
     router.push("/checkout/pemesan");
   };
 
@@ -212,13 +210,6 @@ export default function TicketTypesView({ event }) {
               </label>
             );
           })}
-
-          {/* Pilihan Infaq Kebaikan (Opsional) */}
-          <InfaqSelector
-            value={infaqAmount}
-            onChange={setInfaqAmount}
-            inputId="ticket-custom-infaq"
-          />
         </section>
 
         {/* Ringkasan & lanjut */}
@@ -270,12 +261,6 @@ export default function TicketTypesView({ event }) {
                 <span>Tiket ({totalTickets} tiket)</span>
                 <span className="font-semibold text-slate-700">{formatRupiah(ticketSubtotal)}</span>
               </div>
-              {infaqAmount > 0 && (
-                <div className="flex justify-between text-emerald-700">
-                  <span>Infaq kebaikan</span>
-                  <span className="font-bold">+{formatRupiah(infaqAmount)}</span>
-                </div>
-              )}
             </div>
 
             <div className="mt-3 flex items-end justify-between border-t border-slate-100 pt-3">

@@ -4,6 +4,7 @@ const STEPS = [
   "Detail Event",
   "Kategori Tiket",
   "Detail Pemesan",
+  "Infaq Kebaikan",
   "Pembayaran",
   "E-Ticket",
 ];
@@ -11,7 +12,7 @@ const STEPS = [
 /**
  * Indikator tahap pemesanan (responsif mobile & desktop).
  * current: 0 = detail event, 1 = kategori tiket, 2 = detail pemesan,
- * 3 = pembayaran, 4 = e-ticket.
+ * 3 = infaq kebaikan (opsional), 4 = pembayaran, 5 = e-ticket.
  */
 export default function BookingSteps({ current }) {
   const safeCurrent = Math.min(STEPS.length - 1, Math.max(0, Number(current) || 0));

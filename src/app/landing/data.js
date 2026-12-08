@@ -1,10 +1,12 @@
+import { EVENT_CATEGORIES } from "@/constants/event-categories";
+
 export const CATEGORIES = [
   { id: "all", name: "Semua Kategori", count: "1 event" },
-  { id: "musik", name: "Musik & Konser", count: "1 event" },
-  { id: "festival", name: "Festival & Kuliner", count: "0 event" },
-  { id: "workshop", name: "Workshop & Kelas", count: "0 event" },
-  { id: "seni", name: "Seni & Teater", count: "0 event" },
-  { id: "olahraga", name: "Olahraga & Hangout", count: "0 event" },
+  ...EVENT_CATEGORIES.map((category) => ({
+    id: category.id,
+    name: category.label,
+    count: category.id === "musik" ? "1 event" : "0 event",
+  })),
 ];
 
 export function makeTicketTypes(price) {

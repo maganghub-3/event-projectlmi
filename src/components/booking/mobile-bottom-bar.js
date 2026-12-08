@@ -20,10 +20,13 @@ export default function MobileBottomBar({
   disabled = false,
   expiresAt,
   onExpire,
+  secondaryAction = null,
 }) {
-  const ctaClass = `inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-5 text-xs sm:text-sm font-extrabold text-white shadow-md shadow-brand-700/25 transition hover:bg-brand-800 active:scale-[0.98] ${
+  const ctaClass = `inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-700 px-4 sm:px-5 text-xs sm:text-sm font-extrabold text-white shadow-md shadow-brand-700/25 transition hover:bg-brand-800 active:scale-[0.98] ${
     disabled ? "pointer-events-none cursor-not-allowed opacity-50" : "cursor-pointer"
   }`;
+  const secondaryClass =
+    "inline-flex h-11 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 active:scale-[0.98] cursor-pointer";
 
   return (
     <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] transform:[translate3d(0,0,0)] lg:hidden">
@@ -37,44 +40,61 @@ export default function MobileBottomBar({
           />
         )}
 
-        <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <div className="flex items-center justify-between gap-2.5 px-4 py-3">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
               {priceLabel}
             </p>
             {priceValue && (
-              <p className="truncate text-base font-black text-slate-900">
+              <p className="truncate text-base font-black text-slate-900 tabular-nums">
                 {priceValue}
               </p>
             )}
           </div>
 
-          {href ? (
-            <Link href={href} aria-disabled={disabled} className={ctaClass}>
-              <span>{ctaLabel}</span>
-              <Icon name="arrowRight" className="h-4 w-4" />
-            </Link>
-          ) : formId ? (
-            <button
-              type="submit"
-              form={formId}
-              disabled={disabled}
-              className={ctaClass}
-            >
-              <span>{ctaLabel}</span>
-              <Icon name="arrowRight" className="h-4 w-4" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onClick}
-              disabled={disabled}
-              className={ctaClass}
-            >
-              <span>{ctaLabel}</span>
-              <Icon name="arrowRight" className="h-4 w-4" />
-            </button>
-          )}
+          <div className="flex shrink-0 items-center gap-2">
+            {secondaryAction &&
+              (secondaryAction.href ? (
+                <Link href={secondaryAction.href} className={secondaryClass}>
+                  {secondaryAction.label}
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={secondaryAction.onClick}
+                  className={secondaryClass}
+                >
+                  {secondaryAction.label}
+                </button>
+              ))}
+
+            {href ? (
+              <Link href={href} aria-disabled={disabled} className={ctaClass}>
+                <span>{ctaLabel}</span>
+                <Icon name="arrowRight" className="h-4 w-4" />
+              </Link>
+            ) : formId ? (
+              <button
+                type="submit"
+                form={formId}
+                disabled={disabled}
+                className={ctaClass}
+              >
+                <span>{ctaLabel}</span>
+                <Icon name="arrowRight" className="h-4 w-4" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onClick}
+                disabled={disabled}
+                className={ctaClass}
+              >
+                <span>{ctaLabel}</span>
+                <Icon name="arrowRight" className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

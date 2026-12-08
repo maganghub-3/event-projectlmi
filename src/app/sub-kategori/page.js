@@ -1,17 +1,9 @@
+import Link from "next/link";
 import { CATEGORIES } from "../landing/data";
 import SubKategoriEvents from "./sub-kategori-events";
 import Navbar from "../landing/Navbar";
-
-const CATEGORY_ICONS = {
-  all: "sparkles",
-  musik: "music",
-  festival: "ticket",
-  workshop: "sparkles",
-  seni: "star",
-  olahraga: "trendingUp",
-};
 import Icon from "../landing/Icon";
-import Link from "next/link";
+import CategoryIcon from "@/components/events/category-icon";
 
 /**
  * Halaman sub kategori — Server Component.
@@ -52,7 +44,9 @@ export default async function Page({ searchParams }) {
         </Link>
 
         <div className="flex items-center gap-3 mt-3.5">
-          <span className="shrink-0"><Icon name={CATEGORY_ICONS[cat.id] || "sparkles"} className="h-8 w-8" /></span>
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-50 text-brand-700 ring-1 ring-brand-200/70">
+            <CategoryIcon categoryId={cat.id} className="h-6 w-6" />
+          </span>
           <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
             {cat.name}
           </h1>

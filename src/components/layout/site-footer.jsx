@@ -19,10 +19,11 @@ const INFO_LINKS = [
 ];
 
 const CATEGORY_LINKS = [
-  { label: "Musik", href: "/sub-kategori?c=musik" },
-  { label: "Pameran", href: "/sub-kategori?c=seni" },
-  { label: "Wahana", href: "/sub-kategori?c=festival" },
-  { label: "Olahraga", href: "/sub-kategori?c=olahraga" },
+  { label: "Musik & Konser", href: "/sub-kategori?c=musik" },
+  { label: "Kajian & Amal", href: "/sub-kategori?c=kajian" },
+  { label: "Workshop & Kelas", href: "/sub-kategori?c=workshop" },
+  { label: "Olahraga & Lari", href: "/sub-kategori?c=olahraga" },
+  { label: "Kompetisi & Turnamen", href: "/sub-kategori?c=kompetisi" },
   { label: "Semua Kategori", href: "/sub-kategori?c=all" },
 ];
 

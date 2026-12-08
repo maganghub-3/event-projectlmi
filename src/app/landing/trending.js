@@ -1,15 +1,15 @@
+import { EVENT_CATEGORY_LABELS } from "@/constants/event-categories";
+
 // Pembangun data tren pencarian secara dinamis dari acara aktif.
 // Hanya menampilkan kategori/tag yang benar-benar memiliki acara aktif (> 0)
 // agar pengguna tidak pernah diarahkan ke hasil pencarian kosong.
 
-const CATEGORY_META = {
-  musik: { label: "Musik & Konser", icon: "musik" },
-  festival: { label: "Festival & Kuliner", icon: "festival" },
-  workshop: { label: "Workshop & Kelas", icon: "workshop" },
-  seni: { label: "Seni & Pameran", icon: "seni" },
-  olahraga: { label: "Olahraga & Komunitas", icon: "olahraga" },
-  presale: { label: "Presale", icon: "presale" },
-};
+const CATEGORY_META = Object.fromEntries(
+  Object.entries(EVENT_CATEGORY_LABELS).map(([id, label]) => [
+    id,
+    { label, icon: id },
+  ])
+);
 
 function popularityScore(event) {
   const numericAttendees = Number(

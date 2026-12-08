@@ -75,6 +75,10 @@ const ROUTE_META = {
     title: "Keuangan & Pencairan Dana",
     subtitle: "Proses pencairan dana EO, rekap biaya platform, dan laporan infaq",
   },
+  infaq: {
+    title: "Kelola Program Infaq",
+    subtitle: "Atur katalog program penyaluran, preset nominal checkout, dan pantau penghimpunan infaq",
+  },
   berita: {
     title: "Kelola Berita & Cerita Event",
     subtitle: "Moderasi dan publikasi artikel cerita event untuk pengunjung",

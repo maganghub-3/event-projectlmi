@@ -135,12 +135,12 @@ export default function AdminUsersPage() {
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
             <FormSelect
               name="userRoleFilter"
               value={roleFilter}
               onValueChange={setRoleFilter}
-              className="w-40"
+              className="w-full sm:w-40"
               options={[
                 { value: "ALL", label: "Semua Peran" },
                 { value: "PEMBELI", label: "Pembeli" },
@@ -152,7 +152,7 @@ export default function AdminUsersPage() {
               name="userStatusFilter"
               value={statusFilter}
               onValueChange={setStatusFilter}
-              className="w-40"
+              className="w-full sm:w-40"
               options={[
                 { value: "ALL", label: "Semua Status" },
                 { value: "AKTIF", label: "Aktif" },

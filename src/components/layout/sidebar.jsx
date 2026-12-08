@@ -156,6 +156,7 @@ export default function Sidebar({
               alt="LMI Event - Lembaga Manajemen Infaq"
               width={112}
               height={54}
+              loading="eager"
               className="h-auto w-28"
             />
           </Link>

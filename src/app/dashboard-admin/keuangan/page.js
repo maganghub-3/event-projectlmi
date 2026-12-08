@@ -127,33 +127,41 @@ export default function AdminFinancePage() {
       </section>
 
       {/* Tabs */}
-      <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="grid grid-cols-2 sm:inline-flex gap-1.5">
           <button
             type="button"
             onClick={() => setTab("pencairan")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition ${
+            className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold text-center leading-snug transition cursor-pointer ${
               tab === "pencairan"
                 ? "bg-brand-600 text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            Antrean Pencairan Dana EO
+            <span className="sm:hidden">Pencairan EO</span>
+            <span className="hidden sm:inline">Antrean Pencairan Dana EO</span>
           </button>
           <button
             type="button"
             onClick={() => setTab("rekap")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition ${
+            className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold text-center leading-snug transition cursor-pointer ${
               tab === "rekap"
                 ? "bg-brand-600 text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            Rekap Infaq & Biaya Platform
+            <span className="sm:hidden">Rekap Infaq</span>
+            <span className="hidden sm:inline">Rekap Infaq &amp; Biaya Platform</span>
           </button>
         </div>
 
-        <Button variant="outline" size="sm" rounded="xl" onClick={handleExportFinance}>
+        <Button
+          variant="outline"
+          size="sm"
+          rounded="xl"
+          onClick={handleExportFinance}
+          className="w-full sm:w-auto justify-center"
+        >
           Export Rekap CSV
         </Button>
       </div>

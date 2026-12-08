@@ -226,7 +226,7 @@ export default function EoRekeningView() {
       <div
         role="tablist"
         aria-label="Kategori rekening dan nama EO"
-        className="flex flex-wrap items-center gap-1.5 border-b border-slate-200/90 pb-3"
+        className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/90 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible"
       >
         {tabs.map((tab) => {
           const isSelected = activeTab === tab.id;
@@ -238,7 +238,7 @@ export default function EoRekeningView() {
               role="tab"
               aria-selected={isSelected}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer ${
                 isSelected
                   ? "bg-brand-700 text-white shadow-2xs"
                   : "border border-slate-200/90 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-950"

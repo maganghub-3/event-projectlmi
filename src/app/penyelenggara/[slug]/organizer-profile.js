@@ -26,19 +26,13 @@ import {
   toPublicProfile,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
-const CATEGORY_KEYS = {
-  "Musik & Konser": "musik",
-  "Festival & Kuliner": "festival",
-  "Workshop & Kelas": "workshop",
-};
+import {
+  EVENT_CATEGORY_BY_LABEL,
+  EVENT_CATEGORY_LABELS,
+} from "@/constants/event-categories";
 
-const CATEGORY_LABELS = {
-  musik: "Musik & Konser",
-  festival: "Festival & Kuliner",
-  workshop: "Workshop & Kelas",
-  seni: "Seni & Pameran",
-  olahraga: "Olahraga & Komunitas",
-};
+const CATEGORY_KEYS = EVENT_CATEGORY_BY_LABEL;
+const CATEGORY_LABELS = EVENT_CATEGORY_LABELS;
 
 // Profil dari katalog landing (event yang belum punya akun EO di dashboard).
 function landingOrganizerBySlug(slug) {

@@ -395,20 +395,20 @@ export default function EoApplicationReviewView({ id }) {
   return (
     <div className="space-y-5">
       {/* Baris Kembali & Aksi Penguncian Tugas */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Button
           href={backHref}
           variant="outline"
           size="sm"
           rounded="xl"
           leftIcon={<ArrowLeft className="h-4 w-4" />}
-          className="hover:translate-y-0"
+          className="w-full justify-center hover:translate-y-0 sm:w-auto"
         >
           Kembali ke Pengajuan EO
         </Button>
 
         {!isFinalized && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
             {isLockedByMe ? (
               <>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs font-bold text-brand-800">

@@ -41,6 +41,7 @@ import {
   makeAttendees,
   saveAttendees,
 } from "@/lib/booking-store";
+import { getInfaqCatalogSnapshot } from "@/lib/infaq-catalog-store";
 import { getIdentityRule, identityLabel } from "@/constants/identity";
 import {
   GENDER_OPTIONS,
@@ -279,8 +280,12 @@ export default function PemesanView() {
   const onSubmit = (data) => {
     if (!order) return;
     saveAttendees(order.id, data.attendees, data.buyer);
-    notify.success("Data pemesan dan detail pesanan tersimpan. Lanjut ke pembayaran.");
-    router.push("/checkout");
+    const infaqCatalog = getInfaqCatalogSnapshot();
+    const showInfaqStep =
+      infaqCatalog.enabled &&
+      infaqCatalog.programs.some((program) => program.active);
+    notify.success("Data pemesan dan detail pesanan tersimpan.");
+    router.push(showInfaqStep ? "/checkout/infaq" : "/checkout");
   };
 
   return (
@@ -711,7 +716,7 @@ export default function PemesanView() {
                       <span>
                         {formState.isSubmitting
                           ? "Menyimpan..."
-                          : "Lanjut ke Pembayaran"}
+                          : "Lanjut ke Infaq Kebaikan"}
                       </span>
                       <Icon name="arrowRight" className="h-4 w-4" />
                     </button>

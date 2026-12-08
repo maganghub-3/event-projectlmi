@@ -62,7 +62,7 @@ export function availableTickets(event) {
   return Math.max(0, event.spotsLeft - soldTickets(event.slug));
 }
 
-export function createDraft(event, qty, ticketType, infaq = 0) {
+export function createDraft(event, qty, ticketType, infaq = 0, infaqProgram = null) {
   const orders = readOrders().filter((order) => order.status !== "pending_payment");
   const unitPrice = ticketType.price;
   const ticketCount = ticketType.ticketCount;
@@ -78,6 +78,7 @@ export function createDraft(event, qty, ticketType, infaq = 0) {
     unitPrice,
     subtotal,
     infaq: safeInfaq,
+    infaqProgram: safeInfaq > 0 && infaqProgram ? infaqProgram : null,
     total: subtotal + safeInfaq,
     status: "pending_payment",
     buyer: { ...EMPTY_BUYER },
@@ -132,17 +133,24 @@ export function saveAttendees(id, attendees, buyer = null) {
   return updated;
 }
 
-export function updateOrderInfaq(id, infaq = 0) {
+export function updateOrderInfaq(id, infaq = 0, infaqProgram = undefined) {
   let updated = null;
   const safeInfaq = Math.max(0, Math.round(Number(infaq) || 0));
   const orders = readOrders().map((order) => {
     if (order.id !== id) return order;
     const subtotal =
       order.subtotal ?? Number(order.unitPrice || 0) * Number(order.qty || 1);
+    const resolvedProgram =
+      safeInfaq <= 0
+        ? null
+        : infaqProgram !== undefined
+          ? infaqProgram
+          : order.infaqProgram || null;
     updated = {
       ...order,
       subtotal,
       infaq: safeInfaq,
+      infaqProgram: resolvedProgram,
       total: subtotal + safeInfaq,
     };
     return updated;

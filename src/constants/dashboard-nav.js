@@ -81,6 +81,12 @@ export function buildAdminNavItems() {
           badgeLabel: "permintaan pencairan dana menunggu proses",
         },
         {
+          id: "infaq",
+          label: "Program Infaq",
+          href: "/dashboard-admin/infaq",
+          icon: "heart",
+        },
+        {
           id: "berita",
           label: "Kelola Berita",
           href: "/dashboard-admin/berita",

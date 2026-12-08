@@ -9,14 +9,9 @@ import { getSellableTickets } from "@/lib/event-tickets";
 import { formatDateTimeId, formatRupiahId } from "@/lib/schemas/event-wizard";
 import { toPublicEvent } from "@/app/dashboard-eo/_data/event-wizard-store";
 
-const CATEGORY_LABELS = {
-  musik: "Musik & Konser",
-  festival: "Festival & Kuliner",
-  workshop: "Workshop & Kelas",
-  seni: "Seni & Pameran",
-  olahraga: "Olahraga & Komunitas",
-  presale: "Presale",
-};
+import { EVENT_CATEGORY_LABELS } from "@/constants/event-categories";
+
+const CATEGORY_LABELS = EVENT_CATEGORY_LABELS;
 
 export default function EventPreview({ event, profile, mode = "desktop" }) {
   const [view, setView] = useState("card");

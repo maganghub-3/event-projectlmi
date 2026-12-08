@@ -1,26 +1,19 @@
 import { z } from "zod";
 import { organizerSlug as slugify } from "@/lib/slug";
 import { isEmail, normalizePhone } from "@/lib/auth-utils";
+import {
+  EVENT_CATEGORIES,
+  EVENT_SUB_CATEGORIES,
+} from "@/constants/event-categories";
 
 /* --------------------------- Opsi baku --------------------------- */
 
-export const CATEGORIES = [
-  { id: "musik", label: "Musik & Konser" },
-  { id: "festival", label: "Festival & Kuliner" },
-  { id: "workshop", label: "Workshop & Kelas" },
-  { id: "seni", label: "Seni & Pameran" },
-  { id: "olahraga", label: "Olahraga & Komunitas" },
-  { id: "presale", label: "Presale" },
-];
+export const CATEGORIES = EVENT_CATEGORIES.map(({ id, label }) => ({
+  id,
+  label,
+}));
 
-export const SUB_CATEGORIES = {
-  musik: ["Konser", "Festival Musik", "Acoustic", "DJ / EDM"],
-  festival: ["Kuliner", "Budaya", "Pasar Kreatif", "Family Fun"],
-  workshop: ["Kelas", "Seminar", "Pelatihan", "Masterclass"],
-  seni: ["Pameran", "Teater", "Film", "Fotografi"],
-  olahraga: ["Lari", "Yoga", "Komunitas", "Outdoor"],
-  presale: ["Presale Tiket", "Early Access", "Pre-order", "Pre-registration"],
-};
+export const SUB_CATEGORIES = EVENT_SUB_CATEGORIES;
 
 export const FORMATS = [
   { id: "OFFLINE", label: "Offline" },

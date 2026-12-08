@@ -72,14 +72,9 @@ const MONTH_ID = {
   Juli: "Jul", Agustus: "Agu", September: "Sep", Oktober: "Okt", November: "Nov", Desember: "Des",
 };
 
-const CATEGORY_COLORS = {
-  musik: "bg-purple-100 text-purple-700 border-purple-200",
-  festival: "bg-amber-100 text-amber-700 border-amber-200",
-  workshop: "bg-sky-100 text-sky-700 border-sky-200",
-  seni: "bg-rose-100 text-rose-700 border-rose-200",
-  olahraga: "bg-emerald-100 text-emerald-700 border-emerald-200",
-  presale: "bg-brand-50 text-brand-700 border-brand-200",
-};
+import { EVENT_CATEGORY_COLORS } from "@/constants/event-categories";
+
+const CATEGORY_COLORS = EVENT_CATEGORY_COLORS;
 
 function dateParts(iso, timeZone) {
   if (!iso) return null;

@@ -217,12 +217,12 @@ export default function SuperAdminDashboardPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5">
           <FormSelect
             name="period"
             value={period}
             onValueChange={handlePeriodChange}
-            className="w-44 bg-white"
+            className="w-full sm:w-44 bg-white"
             options={PERIOD_OPTIONS}
           />
           <Button
@@ -230,6 +230,7 @@ export default function SuperAdminDashboardPage() {
             size="sm"
             rounded="xl"
             onClick={handleExportOverview}
+            className="h-10 w-full justify-center whitespace-nowrap sm:w-auto"
           >
             Export CSV
           </Button>
@@ -249,7 +250,7 @@ export default function SuperAdminDashboardPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {actionQueues.map((q) => {
             const hasPending = q.count > 0;
             return (
