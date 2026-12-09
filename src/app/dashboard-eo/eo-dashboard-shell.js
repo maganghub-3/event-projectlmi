@@ -5,7 +5,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import Icon from "@/app/landing/Icon";
-import Sidebar from "@/components/layout/sidebar";
+import Sidebar, {
+  SidebarCollapseButton,
+  useSidebarCollapsed,
+} from "@/components/layout/sidebar";
 import {
   EO_NAV_ITEMS,
   buildEoEventNavItems,
@@ -46,6 +49,8 @@ export default function EODashboardLayout({ children }) {
   const router = useRouter();
   const { user, loading } = useRequireRole("organizer");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } =
+    useSidebarCollapsed();
   const [notifOpen, setNotifOpen] = useState(false);
   const orgProfile = useSyncExternalStore(
     subscribeProfiles,
@@ -94,6 +99,8 @@ export default function EODashboardLayout({ children }) {
       <Sidebar
         sidebarOpen={sidebarOpen}
         setSidebarOpen={setSidebarOpen}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebarCollapsed}
         navItems={sidebarNavItems}
         homeHref="/dashboard-eo"
         user={{
@@ -107,7 +114,11 @@ export default function EODashboardLayout({ children }) {
       />
 
       {/* 2. MAIN VIEWPORT WRAPPER */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
+      <div
+        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out motion-reduce:transition-none ${
+          sidebarCollapsed ? "lg:pl-20" : "lg:pl-72"
+        }`}
+      >
         {/* Topbar Header */}
         <header className="sticky top-0 z-30 h-20 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -120,6 +131,12 @@ export default function EODashboardLayout({ children }) {
             >
               <Icon name="menu" className="w-5 h-5" />
             </button>
+
+            {/* Desktop Collapse Toggle Button */}
+            <SidebarCollapseButton
+              collapsed={sidebarCollapsed}
+              onToggle={toggleSidebarCollapsed}
+            />
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] text-slate-400">

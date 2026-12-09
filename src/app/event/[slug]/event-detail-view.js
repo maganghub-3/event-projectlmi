@@ -61,7 +61,9 @@ function formatEventTimeWithTimezone(time, timezone) {
 }
 
 function formatRupiah(value) {
-  return `Rp ${value.toLocaleString("id-ID")}`;
+  const num = Number(value || 0);
+  if (num === 0) return "Gratis";
+  return `Rp ${num.toLocaleString("id-ID")}`;
 }
 
 export default function EventDetailView({ event }) {
@@ -256,12 +258,12 @@ export default function EventDetailView({ event }) {
       <div className="mt-5 grid gap-8 lg:grid-cols-12 lg:items-start">
         {/* Kolom utama */}
         <div className="lg:col-span-8 space-y-6">
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-3">
               <div className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                   <Icon name="calendar" className="h-4.5 w-4.5" />
                 </span>
-                <div>
+                <div className="min-w-0">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Tanggal
                   </p>
@@ -273,7 +275,7 @@ export default function EventDetailView({ event }) {
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                   <Icon name="clock" className="h-4.5 w-4.5" />
                 </span>
-                <div>
+                <div className="min-w-0">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Waktu
                   </p>
@@ -298,20 +300,6 @@ export default function EventDetailView({ event }) {
                   <p className="truncate text-xs text-slate-500">{event.city}</p>
                 </div>
               </a>
-
-              <div className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
-                  <Icon name="ticket" className="h-4.5 w-4.5" />
-                </span>
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    Ketersediaan
-                  </p>
-                  <p className="mt-0.5 text-sm font-extrabold text-slate-900">
-                    {available} tiket tersisa
-                  </p>
-                </div>
-              </div>
             </div>
 
           {/* Tentang event */}
@@ -421,22 +409,42 @@ export default function EventDetailView({ event }) {
         <aside className="lg:col-span-4">
           <div className="lg:sticky lg:top-24 space-y-4">
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-lg shadow-slate-900/5">
-              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Harga mulai dari
-              </span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  Harga mulai dari
+                </span>
+                {available > 0 ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                    On Sale
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-500 ring-1 ring-slate-200">
+                    Tiket Habis
+                  </span>
+                )}
+              </div>
               <p className="mt-1 text-3xl font-black text-slate-900">
                 {formatRupiah(startingPrice)}
               </p>
 
-              <Link
-                href={`/event/${event.slug}/tiket`}
-                className={`mt-4 hidden lg:flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-700  py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/25 transition hover:bg-brand-800  active:scale-95 ${
-                  available === 0 ? "pointer-events-none cursor-not-allowed opacity-50" : ""
-                }`}
-              >
-                {available === 0 ? "Tiket Habis" : "Pesan sekarang"}
-                <Icon name="arrowRight" className="h-4 w-4" />
-              </Link>
+              {available <= 0 ? (
+                <button
+                  type="button"
+                  disabled
+                  className="mt-4 hidden lg:flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl bg-slate-200 py-3.5 text-sm font-bold text-slate-500"
+                >
+                  Tiket Habis
+                </button>
+              ) : (
+                <Link
+                  href={`/event/${event.slug}/tiket`}
+                  className="mt-4 hidden lg:flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-700 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-600/25 transition hover:bg-brand-800 active:scale-95"
+                >
+                  Pesan sekarang
+                  <Icon name="arrowRight" className="h-4 w-4" />
+                </Link>
+              )}
 
               <EventSecondaryActions
                 event={event}
@@ -560,9 +568,9 @@ export default function EventDetailView({ event }) {
       <MobileBottomBar
         priceLabel="Harga mulai dari"
         priceValue={formatRupiah(startingPrice)}
-        ctaLabel={available === 0 ? "Tiket Habis" : "Pesan sekarang"}
+        ctaLabel={available <= 0 ? "Tiket Habis" : "Pesan sekarang"}
         href={`/event/${event.slug}/tiket`}
-        disabled={available === 0}
+        disabled={available <= 0}
       />
     </main>
   );

@@ -316,6 +316,7 @@ function mapStoreAppToRow(storeApp) {
           file: d.file && d.file !== "-" ? d.file : "",
           sizeLabel: d.sizeLabel || "—",
           mimeType: d.mimeType || "application/pdf",
+          fileUrl: d.fileUrl || "",
           uploadedAtLabel: formatIndonesianDateShort(submittedAtIso),
           status:
             d.file && d.file !== "-"
@@ -733,8 +734,12 @@ export async function approveEoApplication(
                 statusVerifikasi: "TERVERIFIKASI",
                 documents: approvedDocs.map((d) => ({
                   id: d.id,
+                  slotId: d.slotId || d.id,
                   label: d.label,
                   file: d.file || "-",
+                  sizeLabel: d.sizeLabel || "",
+                  mimeType: d.mimeType || "",
+                  fileUrl: d.fileUrl || "",
                   status: d.status,
                 })),
                 rekening: approvedBank,
@@ -761,8 +766,12 @@ export async function approveEoApplication(
             namaPengajuan: null,
             documents: approvedDocs.map((d) => ({
               id: d.id,
+              slotId: d.slotId || d.id,
               label: d.label,
               file: d.file || "-",
+              sizeLabel: d.sizeLabel || "",
+              mimeType: d.mimeType || "",
+              fileUrl: d.fileUrl || "",
               status: d.status,
             })),
             rekening: approvedBank,

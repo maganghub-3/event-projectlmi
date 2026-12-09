@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import {
   CheckCircle2,
+  Download,
+  ExternalLink,
   FileText,
   IdCard,
   ShieldCheck,
@@ -47,6 +49,17 @@ export default function DocumentPreviewModal({
   const isKtp = /ktp/i.test(doc.label || "");
   const statusInfo =
     DOC_STATUS_TONE[doc.status] || DOC_STATUS_TONE.MENUNGGU_VERIFIKASI;
+  const resolvedUrl = doc.fileUrl || doc.dataUrl || "";
+  const isImageFile =
+    Boolean(resolvedUrl) &&
+    (String(doc.mimeType || "").startsWith("image/") ||
+      resolvedUrl.startsWith("data:image/") ||
+      /\.(png|jpe?g|webp|gif)(\?|$)/i.test(resolvedUrl));
+  const isPdfFile =
+    Boolean(resolvedUrl) &&
+    (String(doc.mimeType || "").includes("pdf") ||
+      resolvedUrl.startsWith("data:application/pdf") ||
+      /\.pdf(\?|$)/i.test(resolvedUrl));
 
   return (
     <div
@@ -92,7 +105,58 @@ export default function DocumentPreviewModal({
 
         {/* Area Pratinjau Visual Berkas */}
         <div className="bg-slate-100/80 p-6">
-          {isKtp ? (
+          {resolvedUrl ? (
+            <div className="space-y-3">
+              {isImageFile ? (
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={resolvedUrl}
+                    alt={`Pratinjau ${doc.label}`}
+                    className="mx-auto max-h-[55vh] w-full rounded-xl object-contain"
+                  />
+                </div>
+              ) : isPdfFile ? (
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                  <iframe
+                    src={resolvedUrl}
+                    title={`Pratinjau PDF ${doc.label}`}
+                    className="h-[55vh] w-full"
+                  />
+                </div>
+              ) : (
+                <div className="mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-sm">
+                  <FileText className="mx-auto h-10 w-10 text-brand-600" />
+                  <p className="mt-2 text-xs font-extrabold text-slate-900">
+                    {doc.file}
+                  </p>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Pratinjau langsung tidak tersedia untuk format ini. Unduh atau buka berkas untuk memeriksa.
+                  </p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <a
+                  href={resolvedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-brand-300 hover:text-brand-700"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  Buka di Tab Baru
+                </a>
+                <a
+                  href={resolvedUrl}
+                  download={doc.file || `${doc.label || "dokumen"}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700 transition hover:bg-brand-100"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  Unduh Berkas
+                </a>
+              </div>
+            </div>
+          ) : isKtp ? (
             <div className="mx-auto max-w-md rounded-2xl border border-sky-200 bg-linear-to-br from-sky-50 via-white to-brand-50 p-5 shadow-sm">
               <div className="flex items-center justify-between border-b border-sky-200/80 pb-2.5">
                 <div>
@@ -172,13 +236,15 @@ export default function DocumentPreviewModal({
             </div>
           )}
 
-          <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-600">
-            <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 text-brand-700" />
-            <span>
-              Pratinjau dokumen tiruan (frontend). Tautan berkas asli akan
-              disambungkan ke penyimpanan objek backend.
-            </span>
-          </p>
+          {!resolvedUrl && (
+            <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-600">
+              <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5 text-brand-700" />
+              <span>
+                Pratinjau dokumen contoh. Berkas baru yang diunggah EO akan tampil
+                langsung di sini (siap disambungkan ke object storage backend).
+              </span>
+            </p>
+          )}
 
           {doc.rejectReason && (
             <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-900">

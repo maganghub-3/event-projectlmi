@@ -15,6 +15,20 @@ const nextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   reactCompiler: true,
+  async redirects() {
+    return [
+      {
+        source: "/organizer/daftar",
+        destination: "/penyelenggara/daftar",
+        permanent: false,
+      },
+      {
+        source: "/organizer/daftar/:path*",
+        destination: "/penyelenggara/daftar/:path*",
+        permanent: false,
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "images.unsplash.com" },

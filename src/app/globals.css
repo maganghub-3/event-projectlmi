@@ -110,6 +110,7 @@ html {
   scroll-behavior: smooth;
   overscroll-behavior-y: none;
   overflow-x: clip;
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -121,6 +122,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
   overscroll-behavior-y: none;
   overflow-x: clip;
+}
+
+/* Cegah halaman bergeser/loncat saat Radix Select/Dialog mengunci scroll di Windows.
+   Ruang scrollbar sudah dipesan permanen oleh scrollbar-gutter: stable pada html. */
+html body[data-scroll-locked] {
+  margin-right: 0 !important;
+  padding-right: 0 !important;
 }
 
 /* Custom friendly animations */

@@ -93,6 +93,9 @@ export function emptyDraft(penyelenggaraId, title = "") {
         id: `tt-${createId()}`,
         name: "Reguler",
         description: "",
+        benefits: [],
+        includedItems: [],
+        attendeeFields: [],
         price: 100000,
         quota: 100,
         sold: 0,
@@ -105,6 +108,7 @@ export function emptyDraft(penyelenggaraId, title = "") {
         sortOrder: 0,
       },
     ],
+    addons: [],
     feePayer: "PEMBELI",
     refundPolicy: "",
     buyerFields: { nama: true, email: true, phone: true, tambahan: "" },
@@ -281,6 +285,13 @@ export function duplicateEventForWizard(id) {
       saleEnd: "",
       sortOrder: index,
     })),
+    addons: Array.isArray(source.addons)
+      ? source.addons.map((addon) => ({
+          ...addon,
+          id: `addon-${createId()}`,
+          sold: 0,
+        }))
+      : [],
   };
   writeAll([copy, ...readAll()]);
   return copy;
@@ -467,6 +478,10 @@ export function toWorkspaceEvent(record) {
     ticketTypes: tickets.map((ticket) => ({
       id: ticket.id,
       name: ticket.name,
+      description: ticket.description || "",
+      benefits: Array.isArray(ticket.benefits) ? ticket.benefits : [],
+      includedItems: Array.isArray(ticket.includedItems) ? ticket.includedItems : [],
+      attendeeFields: Array.isArray(ticket.attendeeFields) ? ticket.attendeeFields : [],
       price: Number(ticket.price || 0),
       quota: Number(ticket.quota || 0),
       sold: Number(ticket.sold || 0),
@@ -475,6 +490,21 @@ export function toWorkspaceEvent(record) {
       saleEnd: ticket.saleEnd,
       admits: Number(ticket.admits || 1),
     })),
+    addons: Array.isArray(record.addons)
+      ? record.addons.map((addon) => ({
+          id: addon.id,
+          name: addon.name || "",
+          description: addon.description || "",
+          price: Number(addon.price || 0),
+          quota: Number(addon.quota || 0),
+          sold: Number(addon.sold || 0),
+          maxPerOrder: Number(addon.maxPerOrder || 3),
+          active: addon.active !== false,
+          pickupMode: addon.pickupMode === "DELIVERY" ? "DELIVERY" : "VENUE",
+          variantLabel: addon.variantLabel || "",
+          variants: Array.isArray(addon.variants) ? addon.variants : [],
+        }))
+      : [],
   };
 }
 
@@ -504,12 +534,29 @@ export function toPublicEvent(event) {
       id: ticket.id,
       name: ticket.name,
       description: ticket.description,
+      benefits: Array.isArray(ticket.benefits) ? ticket.benefits : [],
+      includedItems: Array.isArray(ticket.includedItems) ? ticket.includedItems : [],
       price: ticket.price,
       quota: ticket.quota,
       sold: ticket.sold,
+      admits: Number(ticket.admits || 1),
       saleStart: ticket.saleStart,
       saleEnd: ticket.saleEnd,
     })),
+    addons: (event.addons || [])
+      .filter((addon) => addon.active !== false)
+      .map((addon) => ({
+        id: addon.id,
+        name: addon.name,
+        description: addon.description || "",
+        price: Number(addon.price || 0),
+        quota: Number(addon.quota || 0),
+        sold: Number(addon.sold || 0),
+        maxPerOrder: Number(addon.maxPerOrder || 3),
+        pickupMode: addon.pickupMode === "DELIVERY" ? "DELIVERY" : "VENUE",
+        variantLabel: addon.variantLabel || "",
+        variants: Array.isArray(addon.variants) ? addon.variants : [],
+      })),
     status: event.status,
     publishedAt: event.publishedAt,
   };

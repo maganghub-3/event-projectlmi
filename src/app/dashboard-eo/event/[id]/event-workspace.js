@@ -26,8 +26,14 @@ import {
   getStatusLabel,
   getStatusVariant,
   setAttendeeCheckedIn,
+  setAttendeeMerchRedeemed,
   updateEvent,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
+import {
+  readOrders,
+  setOrderTicketCheckIn,
+  setOrderTicketMerchRedeemed,
+} from "@/lib/booking-store";
 import {
   deleteEvent as deleteWizardEvent,
   duplicateEventForWizard,
@@ -57,6 +63,67 @@ const WIZARD_STATUS_MAP = {
   batal: "CANCELLED",
 };
 
+function buildLiveOrderAttendees(slug) {
+  if (!slug) return [];
+  const orders = readOrders().filter(
+    (order) => order.status === "paid" && order.eventSlug === slug
+  );
+  const rows = [];
+  for (const order of orders) {
+    const tickets = Array.isArray(order.tickets) && order.tickets.length
+      ? order.tickets
+      : [order.merchCode || `${order.id}-1`];
+    const orderAddons = Array.isArray(order.addons) ? order.addons : [];
+    const includedItems = Array.isArray(order.includedItems)
+      ? order.includedItems
+      : [];
+
+    tickets.forEach((code, idx) => {
+      const person = order.attendees?.[idx] || order.buyer || {};
+      const merchItems = [];
+      for (const item of includedItems) {
+        const chosen = person?.merchChoices?.[item.id];
+        merchItems.push(chosen ? `${item.name}: ${chosen}` : item.name);
+      }
+      // Lampirkan add-on level pesanan pada tiket pertama agar tidak terhitung ganda.
+      if (idx === 0) {
+        for (const addon of orderAddons) {
+          const variantText = addon.variant ? ` (${addon.variant})` : "";
+          merchItems.push(`${addon.name}${variantText} ×${addon.qty}`);
+        }
+      }
+      const checkedIn = Boolean(order.checkedInTickets?.[code]);
+      const merchRedeemed = Boolean(order.redeemedTickets?.[code]);
+
+      rows.push({
+        id: code,
+        orderId: order.id,
+        isLiveOrder: true,
+        eventId: slug,
+        name: person.name || order.buyer?.name || "Peserta",
+        email: person.email || order.buyer?.email || "-",
+        ticketType: order.ticketTypeName || "Tiket",
+        qty: 1,
+        total: Math.round(Number(order.total || 0) / Math.max(1, tickets.length)),
+        payment: order.paymentMethod || "qris",
+        orderDate: order.paidAt
+          ? new Date(order.paidAt).toLocaleDateString("id-ID", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+            })
+          : "-",
+        ticketStatus: checkedIn ? "sudah masuk" : "aktif",
+        checkedIn,
+        merchRedeemed,
+        merchItems,
+        hasMerch: merchItems.length > 0,
+      });
+    });
+  }
+  return rows;
+}
+
 export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const router = useRouter();
   const { user } = useRequireRole("organizer");
@@ -73,9 +140,23 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const event = localEvent ?? source;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
-  const [attendees, setAttendees] = useState(() =>
+  const [mockAttendees, setMockAttendees] = useState(() =>
     getAttendeesByEvent(eventId)
   );
+  const [liveAttendees, setLiveAttendees] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      setLiveAttendees(buildLiveOrderAttendees(event?.slug));
+    });
+    return () => {
+      active = false;
+    };
+  }, [event?.slug]);
+
+  const attendees = [...liveAttendees, ...mockAttendees];
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -125,13 +206,42 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     );
   }
 
-  const handleToggleCheckIn = (orderId) => {
-    const row = attendees.find((item) => item.id === orderId);
+  const handleToggleCheckIn = (ticketId) => {
+    const row = attendees.find((item) => item.id === ticketId);
     if (!row) return;
 
-    setAttendeeCheckedIn(orderId, !row.checkedIn);
-    setAttendees(getAttendeesByEvent(eventId));
-    notify.toast(`Status check-in ${orderId} diperbarui`);
+    const nextState = !row.checkedIn;
+    if (row.isLiveOrder) {
+      setOrderTicketCheckIn(row.orderId, row.id, nextState);
+      setLiveAttendees(buildLiveOrderAttendees(event?.slug));
+    } else {
+      setAttendeeCheckedIn(ticketId, nextState);
+      setMockAttendees(getAttendeesByEvent(eventId));
+    }
+    notify.toast(
+      nextState
+        ? `${row.name} (${ticketId}) ditandai hadir.`
+        : `Status check-in ${ticketId} dibatalkan.`
+    );
+  };
+
+  const handleToggleMerchRedeem = (ticketId) => {
+    const row = attendees.find((item) => item.id === ticketId);
+    if (!row) return;
+
+    const nextState = !row.merchRedeemed;
+    if (row.isLiveOrder) {
+      setOrderTicketMerchRedeemed(row.orderId, row.id, nextState);
+      setLiveAttendees(buildLiveOrderAttendees(event?.slug));
+    } else {
+      setAttendeeMerchRedeemed(ticketId, nextState);
+      setMockAttendees(getAttendeesByEvent(eventId));
+    }
+    notify.toast(
+      nextState
+        ? `Merchandise ${row.name} (${ticketId}) ditandai sudah diambil.`
+        : `Status ambil merchandise ${ticketId} dibatalkan.`
+    );
   };
 
   const handleEventChange = (patch) => {
@@ -223,7 +333,12 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const canPauseToggle = event.status === "aktif" || event.status === "jeda" || event.status === "ditutup";
   const canCancel = event.status !== "draft" && event.status !== "batal";
 
-  const shared = { event, attendees, onToggleCheckIn: handleToggleCheckIn };
+  const shared = {
+    event,
+    attendees,
+    onToggleCheckIn: handleToggleCheckIn,
+    onToggleMerchRedeem: handleToggleMerchRedeem,
+  };
 
   return (
     <div className="space-y-6">

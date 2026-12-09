@@ -113,7 +113,7 @@ export default function PosterUploader({ value = "", onChange, onError, error })
           variant="outline"
           size="sm"
           rounded="lg"
-          className="min-h-[44px]"
+          className="min-h-11"
           leftIcon={<Icon name="camera" className="h-4 w-4" />}
           onClick={() => inputRef.current?.click()}
         >
@@ -124,7 +124,7 @@ export default function PosterUploader({ value = "", onChange, onError, error })
             variant="ghost"
             size="sm"
             rounded="lg"
-            className="min-h-[44px] text-rose-600"
+            className="min-h-11 text-rose-600"
             leftIcon={<Icon name="trash" className="h-4 w-4" />}
             onClick={clear}
           >

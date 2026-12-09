@@ -42,6 +42,7 @@ export const RESERVED_ORGANIZER_SLUGS = [
   "authentication",
   "checkout",
   "penyelenggara",
+  "daftar",
   "login",
   "register",
   "scan",

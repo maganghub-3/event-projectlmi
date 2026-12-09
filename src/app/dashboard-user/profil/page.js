@@ -572,7 +572,7 @@ export default function BuyerProfilePage() {
           email Anda.
         </p>
         <div className="mt-4">
-          <Button href="/organizer/daftar" variant="primary" size="sm">
+          <Button href="/penyelenggara/daftar" variant="primary" size="sm">
             Daftar Jadi Penyelenggara (EO)
           </Button>
         </div>

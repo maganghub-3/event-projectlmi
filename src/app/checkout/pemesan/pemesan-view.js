@@ -1,17 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useFieldArray, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ClipboardList, Shirt } from "lucide-react";
 import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
 import BookingCountdown from "@/components/booking/booking-countdown";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
+import SizeGuideModal, {
+  SizeGuideInlineNote,
+  SizeGuideTrigger,
+} from "@/components/booking/size-guide-modal";
 import { CheckoutSkeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import {
@@ -46,8 +51,8 @@ import { getIdentityRule, identityLabel } from "@/constants/identity";
 import {
   GENDER_OPTIONS,
   IDENTITY_OPTIONS,
+  buildPemesanSchema,
   genderLabel,
-  pemesanSchema,
 } from "@/lib/schemas/pemesan";
 
 const MONTH_NAMES = {
@@ -167,10 +172,30 @@ export default function PemesanView() {
   const [loading, setLoading] = useState(true);
   const [invalid, setInvalid] = useState(false);
   const [sameAsBuyer, setSameAsBuyer] = useState({});
+  const [sizeGuideState, setSizeGuideState] = useState(null);
   const expiredHandledRef = useRef(false);
 
+  const orderIncludedItems = useMemo(
+    () => (Array.isArray(order?.includedItems) ? order.includedItems : []),
+    [order]
+  );
+  const orderAttendeeFields = useMemo(
+    () => (Array.isArray(order?.attendeeFields) ? order.attendeeFields : []),
+    [order]
+  );
+  const isMerchOnly = Boolean(order && Number(order.qty || 0) === 0);
+  const dynamicResolver = useMemo(
+    () =>
+      zodResolver(
+        buildPemesanSchema(orderIncludedItems, orderAttendeeFields, {
+          requireAttendees: !isMerchOnly,
+        })
+      ),
+    [orderIncludedItems, orderAttendeeFields, isMerchOnly]
+  );
+
   const form = useForm({
-    resolver: zodResolver(pemesanSchema),
+    resolver: dynamicResolver,
     defaultValues: {
       buyer: { ...EMPTY_BUYER },
       attendees: [],
@@ -197,8 +222,13 @@ export default function PemesanView() {
       }
 
       const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
-      const ticketCount = draft.qty * (draft.ticketCount || 1);
-      if (!foundEvent || ticketCount > Math.max(0, foundEvent.spotsLeft)) {
+      const ticketCount = Math.max(0, Number(draft.qty || 0)) * Number(draft.ticketCount || 1);
+      const hasAddons = Array.isArray(draft.addons) && draft.addons.length > 0;
+      if (
+        !foundEvent ||
+        (ticketCount > 0 && ticketCount > Math.max(0, foundEvent.spotsLeft)) ||
+        (ticketCount === 0 && !hasAddons)
+      ) {
         setInvalid(true);
         setLoading(false);
         return;
@@ -206,7 +236,12 @@ export default function PemesanView() {
 
       const initialAttendees =
         draft.attendees?.length === ticketCount
-          ? draft.attendees.map((person) => ({ ...EMPTY_ATTENDEE, ...person }))
+          ? draft.attendees.map((person) => ({
+              ...EMPTY_ATTENDEE,
+              ...person,
+              merchChoices: { ...(person?.merchChoices || {}) },
+              customAnswers: { ...(person?.customAnswers || {}) },
+            }))
           : makeAttendees(ticketCount);
 
       const session = getSession();
@@ -456,6 +491,7 @@ export default function PemesanView() {
                   </div>
 
                   {/* ==================== 2. DETAIL PESANAN (PEMEGANG TIKET) ==================== */}
+                  {fields.length > 0 ? (
                   <div className="space-y-4">
                     <div className="px-1">
                       <h2 className="text-base font-extrabold text-slate-900">
@@ -632,13 +668,183 @@ export default function PemesanView() {
                               </FormItem>
                             )}
                           />
+
+                          {/* PILIHAN MERCHANDISE TERMASUK DI TIKET (MIS. UKURAN JERSEY/KAOS) */}
+                          {orderIncludedItems.length > 0 && (
+                            <div className="sm:col-span-12 space-y-3 rounded-2xl border border-brand-100 bg-brand-50/40 p-3.5 sm:p-4">
+                              <div className="flex items-center gap-2">
+                                <Shirt
+                                  className="h-4 w-4 text-brand-700 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <p className="text-xs font-extrabold text-slate-900">
+                                  Pilihan Merchandise (Termasuk di Tiket)
+                                </p>
+                              </div>
+
+                              {orderIncludedItems.map((merch) => (
+                                <FormField
+                                  key={merch.id}
+                                  control={control}
+                                  name={`attendees.${index}.merchChoices.${merch.id}`}
+                                  render={({ field: input }) => (
+                                    <FormItem>
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="text-xs font-bold text-slate-700">
+                                          {merch.name} — {merch.variantLabel || "Varian"}
+                                          {merch.required !== false && (
+                                            <span className="text-rose-500"> *</span>
+                                          )}
+                                        </p>
+                                        {merch.sizeGuide && (
+                                          <SizeGuideTrigger
+                                            onClick={() =>
+                                              setSizeGuideState({
+                                                title: merch.name,
+                                                sizeGuide: merch.sizeGuide,
+                                                selectedSize: input.value || "",
+                                              })
+                                            }
+                                          />
+                                        )}
+                                      </div>
+                                      <div
+                                        role="group"
+                                        aria-label={`${merch.variantLabel || "Varian"} ${merch.name} untuk Tiket ${index + 1}`}
+                                        className="flex flex-wrap gap-2"
+                                      >
+                                        {(merch.variants || []).map((variant) => {
+                                          const selected = input.value === variant;
+                                          return (
+                                            <button
+                                              key={variant}
+                                              type="button"
+                                              aria-pressed={selected}
+                                              onClick={() => input.onChange(variant)}
+                                              className={`min-w-12 rounded-xl border px-3 py-2 text-xs font-bold transition cursor-pointer ${
+                                                selected
+                                                  ? "border-brand-700 bg-brand-700 text-white shadow-2xs"
+                                                  : "border-slate-200 bg-white text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                                              }`}
+                                            >
+                                              {variant}
+                                            </button>
+                                          );
+                                        })}
+                                      </div>
+                                      {merch.sizeGuide && (
+                                        <SizeGuideInlineNote
+                                          sizeGuide={merch.sizeGuide}
+                                          selectedSize={input.value || ""}
+                                        />
+                                      )}
+                                      <FormMessage />
+                                    </FormItem>
+                                  )}
+                                />
+                              ))}
+                            </div>
+                          )}
+
+                          {/* PERTANYAAN TAMBAHAN PESERTA (KONTAK DARURAT, INSTANSI, TIM, DLL.) */}
+                          {orderAttendeeFields.length > 0 && (
+                            <div className="sm:col-span-12 space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 sm:p-4">
+                              <div className="flex items-center gap-2">
+                                <ClipboardList
+                                  className="h-4 w-4 text-brand-700 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <p className="text-xs font-extrabold text-slate-900">
+                                  Informasi Tambahan Peserta
+                                </p>
+                              </div>
+
+                              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                {orderAttendeeFields.map((customField) => (
+                                  <FormField
+                                    key={customField.id}
+                                    control={control}
+                                    name={`attendees.${index}.customAnswers.${customField.id}`}
+                                    render={({ field: input }) => (
+                                      <FormItem
+                                        className={
+                                          orderAttendeeFields.length === 1
+                                            ? "sm:col-span-2"
+                                            : ""
+                                        }
+                                      >
+                                        <FormLabel className={LABEL_CLASS}>
+                                          {customField.label}
+                                          {customField.required && (
+                                            <span className="text-rose-500"> *</span>
+                                          )}
+                                        </FormLabel>
+                                        {customField.type === "select" &&
+                                        customField.options?.length > 0 ? (
+                                          <Select
+                                            value={input.value || ""}
+                                            onValueChange={input.onChange}
+                                          >
+                                            <FormControl>
+                                              <SelectTrigger
+                                                className={`${FIELD_CLASS} w-full`}
+                                              >
+                                                <SelectValue
+                                                  placeholder={
+                                                    customField.placeholder ||
+                                                    `Pilih ${customField.label.toLowerCase()}`
+                                                  }
+                                                />
+                                              </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                              {customField.options.map((opt) => (
+                                                <SelectItem key={opt} value={opt}>
+                                                  {opt}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        ) : (
+                                          <FormControl>
+                                            <Input
+                                              {...input}
+                                              value={input.value || ""}
+                                              placeholder={
+                                                customField.placeholder ||
+                                                `Masukkan ${customField.label.toLowerCase()}`
+                                              }
+                                              className={FIELD_CLASS}
+                                            />
+                                          </FormControl>
+                                        )}
+                                        <FormMessage />
+                                      </FormItem>
+                                    )}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}
                   </div>
+                  ) : (
+                    <div className="rounded-2xl border border-brand-200/80 bg-brand-50/40 p-4 text-xs leading-relaxed text-brand-900">
+                      <p className="font-extrabold">Pesanan Khusus Merchandise (Tanpa Tiket)</p>
+                      <p className="mt-1 text-slate-600">
+                        Kamu hanya memesan merchandise tanpa tiket masuk acara. Cukup lengkapi{" "}
+                        <strong>Data Pemesan</strong> di atas untuk menerima invoice &amp; kode
+                        pengambilan merchandise.
+                      </p>
+                    </div>
+                  )}
 
                   <p className="rounded-xl bg-slate-100 px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-500">
-                    Identitas pemegang tiket digunakan untuk verifikasi saat check-in di lokasi acara. Pastikan data sesuai kartu identitas resmi.
+                    {fields.length > 0
+                      ? "Identitas pemegang tiket digunakan untuk verifikasi saat check-in di lokasi acara. Pastikan data sesuai kartu identitas resmi."
+                      : "Data pemesan digunakan untuk pengiriman invoice dan verifikasi pengambilan merchandise di booth atau pengiriman kurir."}
                   </p>
                 </section>
 
@@ -648,16 +854,49 @@ export default function PemesanView() {
                     <p className="mt-0.5 font-mono text-[11px] text-slate-400">{order.id}</p>
 
                     <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-xs">
-                      <div className="flex justify-between text-slate-500">
-                        <span>{order.ticketTypeName} × {order.qty} paket</span>
-                        <span className="font-semibold text-slate-700">
-                          {formatRupiah(order.subtotal ?? (order.total - Number(order.infaq || 0)))}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-slate-500">
-                        <span>Total tiket</span>
-                        <span className="font-semibold text-slate-700">{fields.length} tiket</span>
-                      </div>
+                      {Number(order.qty || 0) > 0 && (
+                        <>
+                          <div className="flex justify-between text-slate-500">
+                            <span>{order.ticketTypeName} × {order.qty} paket</span>
+                            <span className="font-semibold text-slate-700">
+                              {formatRupiah(
+                                order.subtotal ??
+                                  order.total -
+                                    Number(order.infaq || 0) -
+                                    Number(order.addonsSubtotal || 0)
+                              )}
+                            </span>
+                          </div>
+                          <div className="flex justify-between text-slate-500">
+                            <span>Total tiket</span>
+                            <span className="font-semibold text-slate-700">{fields.length} tiket</span>
+                          </div>
+                        </>
+                      )}
+                      {Array.isArray(order.addons) && order.addons.length > 0 && (
+                        <div className={`space-y-1 ${Number(order.qty || 0) > 0 ? "border-t border-slate-100 pt-2" : ""}`}>
+                          <div className="flex justify-between text-slate-500">
+                            <span>Merchandise Add-On</span>
+                            <span className="font-semibold text-slate-700">
+                              {formatRupiah(
+                                order.addonsSubtotal ??
+                                  order.addons.reduce(
+                                    (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0),
+                                    0
+                                  )
+                              )}
+                            </span>
+                          </div>
+                          <ul className="space-y-0.5 text-[11px] text-slate-400">
+                            {order.addons.map((item, idx) => (
+                              <li key={`${item.addonId || idx}-${item.variant || ""}`}>
+                                • {item.name}
+                                {item.variant ? ` (${item.variant})` : ""} ×{item.qty}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       {Number(order.infaq) > 0 && (
                         <div className="flex justify-between text-emerald-700">
                           <span>Infaq kebaikan</span>
@@ -689,24 +928,41 @@ export default function PemesanView() {
                     </div>
 
                     {/* Ringkasan Pemegang Tiket */}
+                    {fields.length > 0 && (
                     <div className="mt-3 space-y-1.5 rounded-xl bg-slate-50 p-3 border border-slate-200/70">
                       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
                         Pemegang Tiket
                       </p>
-                      {watchedAttendees?.map((person, index) => (
-                        <p key={index} className="text-[11px] text-slate-600">
-                          Tiket {index + 1}:{" "}
-                          <span className="font-semibold text-slate-800">
-                            {person?.name || "-"}
-                          </span>
-                          {" • "}
-                          <span>
-                            {person?.identityNumber ? identityLabel(person.identityType) : "-"}
-                          </span>
-                          {person?.gender ? ` • ${genderLabel(person.gender)}` : ""}
-                        </p>
-                      ))}
+                      {watchedAttendees?.map((person, index) => {
+                        const merchSummary = orderIncludedItems
+                          .map((merch) => {
+                            const val = person?.merchChoices?.[merch.id];
+                            return val ? `${merch.name}: ${val}` : null;
+                          })
+                          .filter(Boolean);
+                        return (
+                          <div key={index} className="text-[11px] text-slate-600">
+                            <p>
+                              Tiket {index + 1}:{" "}
+                              <span className="font-semibold text-slate-800">
+                                {person?.name || "-"}
+                              </span>
+                              {" • "}
+                              <span>
+                                {person?.identityNumber ? identityLabel(person.identityType) : "-"}
+                              </span>
+                              {person?.gender ? ` • ${genderLabel(person.gender)}` : ""}
+                            </p>
+                            {merchSummary.length > 0 && (
+                              <p className="mt-0.5 text-[10px] font-semibold text-brand-700">
+                                {merchSummary.join(" • ")}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
+                    )}
 
                     <button
                       type="submit"
@@ -716,7 +972,7 @@ export default function PemesanView() {
                       <span>
                         {formState.isSubmitting
                           ? "Menyimpan..."
-                          : "Lanjut ke Infaq Kebaikan"}
+                          : "Lanjut ke Pembayaran"}
                       </span>
                       <Icon name="arrowRight" className="h-4 w-4" />
                     </button>
@@ -746,6 +1002,14 @@ export default function PemesanView() {
           </>
         )}
       </main>
+
+      <SizeGuideModal
+        open={Boolean(sizeGuideState)}
+        onClose={() => setSizeGuideState(null)}
+        title={sizeGuideState?.title}
+        sizeGuide={sizeGuideState?.sizeGuide}
+        selectedSize={sizeGuideState?.selectedSize}
+      />
 
       <SiteFooter />
     </div>

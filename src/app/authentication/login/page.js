@@ -15,6 +15,8 @@ import { saveSession } from "@/lib/session";
 import { clearToken, setToken } from "@/lib/authClient";
 import { loginSchema } from "@/lib/schemas/auth";
 import { BRAND } from "@/constants/brand";
+import { isInternalAdminRole } from "@/constants/admin-roles";
+import { readAdminStore } from "@/data/admin-dashboard-store";
 import AuthShell, {
   AuthPillField,
   AuthSubmitButton,
@@ -42,12 +44,45 @@ const LOGIN_SLIDES = [
 ];
 
 function mapPeranToRole(peran) {
-  if (peran === "SUPER_ADMIN") return "super_admin";
+  if (isInternalAdminRole(peran)) return "super_admin";
   if (peran === "ADMIN_EVENT") return "organizer";
   return "buyer";
 }
 
+function loginWithManagedStaff(email, password) {
+  const store = readAdminStore();
+  const matched = (store.users || []).find(
+    (item) =>
+      isInternalAdminRole(item.role) &&
+      String(item.email || "").trim().toLowerCase() === email &&
+      typeof item.password === "string" &&
+      item.password.length > 0
+  );
+  if (!matched) return null;
+  if (matched.password !== password) {
+    throw new Error("Email atau kata sandi tidak cocok. Silakan periksa kembali.");
+  }
+  if (matched.status === "DIBLOKIR") {
+    throw new Error("Akun ini sedang diblokir oleh Super Admin.");
+  }
+  return {
+    token: null,
+    user: {
+      id: matched.id,
+      name: matched.name,
+      email: matched.email,
+      penyelenggaraId: null,
+      peran: matched.role,
+      roles: [mapPeranToRole(matched.role)],
+      demo: true,
+    },
+  };
+}
+
 async function loginWithPassword(email, password) {
+  const managedStaff = loginWithManagedStaff(email, password);
+  if (managedStaff) return managedStaff;
+
   let response;
   try {
     response = await fetch("http://103.145.35.158:3000/api/login", {
@@ -254,7 +289,7 @@ export default function LoginPage() {
           <p className="text-[11px] text-slate-500">
             Ingin membuat event?{" "}
             <Link
-              href="/organizer/daftar"
+              href="/penyelenggara/daftar"
               className="font-bold text-slate-700 transition hover:text-brand-700 hover:underline"
             >
               Daftar sebagai Penyelenggara (EO)

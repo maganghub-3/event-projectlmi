@@ -667,10 +667,35 @@ export const INITIAL_ADMIN_DATA = {
       email: "admin@lmi.id",
       phone: "0811-9000-1000",
       city: "Surabaya",
+      division: "Manajemen Platform",
       role: "SUPER_ADMIN",
       status: "AKTIF",
       ordersCount: 0,
       joinedAt: "01 Jan 2026",
+    },
+    {
+      id: "usr-7",
+      name: "Siti Rahmawati",
+      email: "keuangan@lmi.id",
+      phone: "0811-9000-1002",
+      city: "Surabaya",
+      division: "Keuangan & Penyaluran",
+      role: "ADMIN_KEUANGAN",
+      status: "AKTIF",
+      ordersCount: 0,
+      joinedAt: "15 Feb 2026",
+    },
+    {
+      id: "usr-8",
+      name: "Fajar Nugroho",
+      email: "operasional@lmi.id",
+      phone: "0811-9000-1003",
+      city: "Jakarta Pusat",
+      division: "Kurasi Event & Mitra EO",
+      role: "ADMIN_OPERASIONAL",
+      status: "AKTIF",
+      ordersCount: 0,
+      joinedAt: "04 Mar 2026",
     },
   ],
 
@@ -737,7 +762,24 @@ export function readAdminStore() {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return cloneInitial();
     const parsed = JSON.parse(raw);
-    return { ...cloneInitial(), ...parsed };
+    const merged = { ...cloneInitial(), ...parsed };
+    // Pastikan contoh staf internal (Admin Keuangan & Operasional) tetap tersedia
+    // pada browser yang sudah menyimpan cache lama sebelum pembaruan RBAC.
+    if (Array.isArray(merged.users)) {
+      const hasFinance = merged.users.some((u) => u.role === "ADMIN_KEUANGAN");
+      if (!hasFinance) {
+        const existingIds = new Set(merged.users.map((u) => u.id));
+        const missingSeeds = INITIAL_ADMIN_DATA.users.filter(
+          (u) =>
+            (u.role === "ADMIN_KEUANGAN" || u.role === "ADMIN_OPERASIONAL") &&
+            !existingIds.has(u.id)
+        );
+        if (missingSeeds.length > 0) {
+          merged.users = [...merged.users, ...missingSeeds];
+        }
+      }
+    }
+    return merged;
   } catch {
     return cloneInitial();
   }
@@ -749,7 +791,28 @@ export function writeAdminStore(nextData) {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextData));
     window.dispatchEvent(new Event(UPDATE_EVENT));
   } catch {
-    // ignore storage quota errors
+    // Jika kuota localStorage penuh karena lampiran data URL besar, simpan ulang
+    // tanpa inline `fileUrl` pada berkas lama agar pengajuan baru tetap tersimpan.
+    try {
+      const stripped = {
+        ...nextData,
+        eoApplications: (nextData.eoApplications || []).map((app, idx) =>
+          idx === 0
+            ? app
+            : {
+                ...app,
+                documents: (app.documents || []).map((doc) => ({
+                  ...doc,
+                  fileUrl: "",
+                })),
+              }
+        ),
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stripped));
+      window.dispatchEvent(new Event(UPDATE_EVENT));
+    } catch {
+      // Abaikan jika penyimpanan benar-benar penuh.
+    }
   }
 }
 
@@ -783,9 +846,13 @@ export function submitEoApplication(payload) {
   const rawDocs = Array.isArray(payload.documents) ? payload.documents : [];
   const normalizedDocs = rawDocs.map((doc, idx) => ({
     id: doc.id || `doc-${stamp}-${idx + 1}`,
+    slotId: doc.slotId || `doc-${idx + 1}`,
     label: String(doc.label || "Dokumen Pendukung"),
     file: String(doc.file || "-"),
+    sizeBytes: Number(doc.sizeBytes || 0),
     sizeLabel: doc.sizeLabel ? String(doc.sizeLabel) : "",
+    mimeType: doc.mimeType ? String(doc.mimeType) : "",
+    fileUrl: doc.fileUrl ? String(doc.fileUrl) : "",
     status: "MENUNGGU_VERIFIKASI",
   }));
 

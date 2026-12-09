@@ -76,7 +76,7 @@ export default function StepPolicies({ form, onChange, errors = {}, onClearError
             ["email", "Email"],
             ["phone", "Nomor HP"],
           ].map(([key, label]) => (
-            <label key={key} className="flex min-h-[44px] items-center gap-2 text-xs font-semibold text-slate-700">
+            <label key={key} className="flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-700">
               <input
                 type="checkbox"
                 checked={buyer[key] !== false}
@@ -387,7 +387,7 @@ export default function StepPolicies({ form, onChange, errors = {}, onClearError
             variant="outline"
             size="sm"
             rounded="lg"
-            className="min-h-[44px]"
+            className="min-h-11"
             leftIcon={<Icon name="plus" className="h-4 w-4" />}
             onClick={() => onChange({ faq: [...faq, { question: "", answer: "" }] })}
           >

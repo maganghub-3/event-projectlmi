@@ -1,6 +1,6 @@
 // Penyimpanan sementara (sessionStorage) untuk alur pendaftaran EO 2 tahap:
-// Tahap 1 (/organizer/daftar) -> Informasi EO & PIC
-// Tahap 2 (/organizer/daftar/dokumen) -> Unggah Dokumen Legalitas & Rekening
+// Tahap 1 (/penyelenggara/daftar) -> Informasi EO & PIC
+// Tahap 2 (/penyelenggara/daftar/dokumen) -> Unggah Dokumen Legalitas & Rekening
 
 const DRAFT_KEY = "lmi_eo_registration_draft_v1";
 

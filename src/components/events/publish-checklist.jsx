@@ -102,7 +102,7 @@ export default function PublishChecklist({ form, profile, user, onJump }) {
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-200">
         <div
-          className="h-full rounded-full bg-gradient-to-r from-brand-600 to-brand-500 transition-all"
+          className="h-full rounded-full bg-linear-to-r from-brand-600 to-brand-500 transition-all"
           style={{ width: `${Math.round((doneCount / items.length) * 100)}%` }}
         />
       </div>
@@ -130,14 +130,14 @@ export default function PublishChecklist({ form, profile, user, onJump }) {
                 <button
                   type="button"
                   onClick={() => onJump?.(item.step)}
-                  className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs transition hover:border-brand-300 hover:bg-brand-50/40"
+                  className="flex min-h-11 w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs transition hover:border-brand-300 hover:bg-brand-50/40"
                 >
                   {content}
                 </button>
               ) : (
                 <a
                   href={item.href}
-                  className="flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs transition hover:border-brand-300 hover:bg-brand-50/40"
+                  className="flex min-h-11 w-full items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-xs transition hover:border-brand-300 hover:bg-brand-50/40"
                 >
                   {content}
                 </a>

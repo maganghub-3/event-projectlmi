@@ -102,7 +102,7 @@ export default function StepPublish({
               {fieldErrors.map(([field, message]) => (
                 <li key={field} className="flex flex-wrap items-start justify-between gap-2 text-[11px] text-rose-700">
                   <span>{message}</span>
-                  {field.startsWith("tickets") && (
+                  {(field.startsWith("tickets") || field.startsWith("addons")) && (
                     <button
                       type="button"
                       onClick={() => onJump?.(3)}

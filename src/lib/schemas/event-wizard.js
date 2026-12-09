@@ -235,10 +235,32 @@ export function normalizeSeriesKey(value) {
   return String(value || "").trim().toLowerCase().replace(/\s+/g, "");
 }
 
+export const includedItemSchema = z.object({
+  id: z.string(),
+  name: z.string().trim().min(2, "Nama merchandise minimal 2 karakter.").max(80),
+  variantLabel: z.string().trim().min(2, "Label varian wajib diisi.").max(40),
+  variants: z
+    .array(z.string().trim().min(1).max(32))
+    .min(1, "Minimal 1 pilihan varian."),
+  required: z.boolean().optional().default(true),
+});
+
+export const attendeeFieldSchema = z.object({
+  id: z.string(),
+  label: z.string().trim().min(2, "Label pertanyaan minimal 2 karakter.").max(80),
+  type: z.enum(["text", "select"]).optional().default("text"),
+  placeholder: z.string().trim().max(100).optional().default(""),
+  options: z.array(z.string().trim().min(1).max(60)).optional().default([]),
+  required: z.boolean().optional().default(false),
+});
+
 export const ticketSchema = z.object({
   id: z.string(),
   name: z.string().trim().min(3, "Nama tiket minimal 3 karakter.").max(100),
   description: z.string().optional(),
+  benefits: z.array(z.string().trim().min(1).max(80)).max(12).optional().default([]),
+  includedItems: z.array(includedItemSchema).max(6).optional().default([]),
+  attendeeFields: z.array(attendeeFieldSchema).max(8).optional().default([]),
   price: z.coerce
     .number({ error: "Harga wajib berupa angka." })
     .int("Harga harus bilangan bulat rupiah.")
@@ -265,9 +287,33 @@ export const ticketSchema = z.object({
   sortOrder: z.number().int().default(0),
 });
 
+export const addonSchema = z.object({
+  id: z.string(),
+  name: z.string().trim().min(2, "Nama add-on minimal 2 karakter.").max(100),
+  description: z.string().trim().max(240).optional().default(""),
+  price: z.coerce
+    .number({ error: "Harga add-on wajib berupa angka." })
+    .int("Harga add-on harus bilangan bulat rupiah.")
+    .min(0, "Harga add-on tidak boleh negatif."),
+  quota: z.coerce
+    .number({ error: "Stok add-on wajib berupa angka." })
+    .int("Stok add-on harus bilangan bulat.")
+    .min(1, "Stok add-on minimal 1."),
+  sold: z.number().int().min(0).optional().default(0),
+  maxPerOrder: z.coerce
+    .number({ error: "Batas beli add-on wajib berupa angka." })
+    .int("Batas beli add-on harus bilangan bulat.")
+    .min(1, "Batas beli add-on minimal 1."),
+  active: z.boolean().optional().default(true),
+  pickupMode: z.enum(["VENUE", "DELIVERY"]).optional().default("VENUE"),
+  variantLabel: z.string().trim().max(40).optional().default(""),
+  variants: z.array(z.string().trim().min(1).max(40)).max(12).optional().default([]),
+});
+
 export const step3Schema = z
   .object({
     tickets: z.array(ticketSchema).min(1, "Minimal tambahkan satu jenis tiket."),
+    addons: z.array(addonSchema).max(12).optional().default([]),
     feePayer: z.enum(["PEMBELI", "EO"]),
     // Diisi dari langkah 2 supaya aturan kapasitas & periode bisa dicek
     // langsung saat pengguna menekan "Lanjut".
@@ -349,6 +395,23 @@ export const step3Schema = z
         }
       }
     }
+
+    (data.addons || []).forEach((addon, index) => {
+      if (Number(addon.maxPerOrder) > Number(addon.quota)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["addons", index, "maxPerOrder"],
+          message: "Batas beli add-on tidak boleh melebihi stok.",
+        });
+      }
+      if (Number(addon.quota) < Number(addon.sold || 0)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["addons", index, "quota"],
+          message: "Stok add-on tidak boleh lebih kecil dari jumlah terjual.",
+        });
+      }
+    });
   });
 
 export const DEFAULT_CONTACT_ROLE = "Panitia";

@@ -106,3 +106,144 @@ export function revenuePerETicket(totalRevenue, issuedCount) {
   const count = Math.max(1, Number(issuedCount || 1));
   return Math.round(Number(totalRevenue || 0) / count);
 }
+
+/**
+ * Rekap otomatis jumlah varian merchandise termasuk (mis. ukuran jersey/kaos)
+ * dari daftar pesanan lunas untuk kebutuhan produksi/konveksi EO.
+ */
+export function summarizeMerchandiseVariants(ticketTypes = [], paidOrders = []) {
+  const catalogMap = new Map();
+
+  for (const ticket of ticketTypes || []) {
+    for (const item of ticket.includedItems || []) {
+      if (!item?.id) continue;
+      if (!catalogMap.has(item.id)) {
+        catalogMap.set(item.id, {
+          id: item.id,
+          name: item.name || "Merchandise",
+          variantLabel: item.variantLabel || "Varian",
+          countsMap: new Map(
+            (item.variants || []).map((variant) => [String(variant), 0])
+          ),
+          totalOrdered: 0,
+        });
+      } else {
+        const entry = catalogMap.get(item.id);
+        for (const variant of item.variants || []) {
+          const key = String(variant);
+          if (!entry.countsMap.has(key)) entry.countsMap.set(key, 0);
+        }
+      }
+    }
+  }
+
+  for (const order of paidOrders || []) {
+    if (order?.status !== "paid") continue;
+    for (const item of order.includedItems || []) {
+      if (!item?.id || catalogMap.has(item.id)) continue;
+      catalogMap.set(item.id, {
+        id: item.id,
+        name: item.name || "Merchandise",
+        variantLabel: item.variantLabel || "Varian",
+        countsMap: new Map(
+          (item.variants || []).map((variant) => [String(variant), 0])
+        ),
+        totalOrdered: 0,
+      });
+    }
+    for (const person of order.attendees || []) {
+      const choices = person?.merchChoices || {};
+      for (const [itemId, variant] of Object.entries(choices)) {
+        const cleanVariant = String(variant || "").trim();
+        if (!cleanVariant) continue;
+        const entry = catalogMap.get(itemId);
+        if (!entry) continue;
+        entry.countsMap.set(
+          cleanVariant,
+          (entry.countsMap.get(cleanVariant) || 0) + 1
+        );
+        entry.totalOrdered += 1;
+      }
+    }
+  }
+
+  return [...catalogMap.values()].map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    variantLabel: entry.variantLabel,
+    totalOrdered: entry.totalOrdered,
+    counts: [...entry.countsMap.entries()].map(([variant, count]) => ({
+      variant,
+      count,
+    })),
+  }));
+}
+
+/**
+ * Rekap penjualan merchandise add-on berbayar dari pesanan berstatus lunas (`paid`).
+ */
+export function summarizeAddonSales(addons = [], paidOrders = []) {
+  const catalogMap = new Map();
+
+  for (const addon of addons || []) {
+    if (!addon?.id) continue;
+    catalogMap.set(addon.id, {
+      id: addon.id,
+      name: addon.name || "Merchandise",
+      price: Number(addon.price || 0),
+      quota: Number(addon.quota || 0),
+      pickupMode: addon.pickupMode === "DELIVERY" ? "DELIVERY" : "VENUE",
+      variantLabel: addon.variantLabel || "",
+      soldQty: 0,
+      revenue: 0,
+      variantMap: new Map(
+        (addon.variants || []).map((variant) => [String(variant), 0])
+      ),
+    });
+  }
+
+  for (const order of paidOrders || []) {
+    if (order?.status !== "paid") continue;
+    for (const item of order.addons || []) {
+      const id = item?.addonId || item?.id;
+      const qty = Math.max(0, Math.round(Number(item?.qty || 0)));
+      if (!id || qty <= 0) continue;
+      if (!catalogMap.has(id)) {
+        catalogMap.set(id, {
+          id,
+          name: item.name || "Merchandise",
+          price: Number(item.price || 0),
+          quota: 0,
+          pickupMode: item.pickupMode === "DELIVERY" ? "DELIVERY" : "VENUE",
+          variantLabel: item.variantLabel || "",
+          soldQty: 0,
+          revenue: 0,
+          variantMap: new Map(),
+        });
+      }
+      const entry = catalogMap.get(id);
+      entry.soldQty += qty;
+      entry.revenue += qty * Number(item.price ?? entry.price ?? 0);
+      const variant = String(item.variant || "").trim();
+      if (variant) {
+        entry.variantMap.set(variant, (entry.variantMap.get(variant) || 0) + qty);
+      }
+    }
+  }
+
+  return [...catalogMap.values()].map((entry) => ({
+    id: entry.id,
+    name: entry.name,
+    price: entry.price,
+    quota: entry.quota,
+    remaining: entry.quota > 0 ? Math.max(0, entry.quota - entry.soldQty) : null,
+    pickupMode: entry.pickupMode,
+    variantLabel: entry.variantLabel,
+    soldQty: entry.soldQty,
+    revenue: entry.revenue,
+    variants: [...entry.variantMap.entries()].map(([variant, count]) => ({
+      variant,
+      count,
+    })),
+  }));
+}

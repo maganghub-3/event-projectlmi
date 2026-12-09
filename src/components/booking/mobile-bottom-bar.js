@@ -68,8 +68,8 @@ export default function MobileBottomBar({
                 </button>
               ))}
 
-            {href ? (
-              <Link href={href} aria-disabled={disabled} className={ctaClass}>
+            {href && !disabled ? (
+              <Link href={href} className={ctaClass}>
                 <span>{ctaLabel}</span>
                 <Icon name="arrowRight" className="h-4 w-4" />
               </Link>
@@ -81,7 +81,7 @@ export default function MobileBottomBar({
                 className={ctaClass}
               >
                 <span>{ctaLabel}</span>
-                <Icon name="arrowRight" className="h-4 w-4" />
+                {!disabled && <Icon name="arrowRight" className="h-4 w-4" />}
               </button>
             ) : (
               <button
@@ -91,7 +91,7 @@ export default function MobileBottomBar({
                 className={ctaClass}
               >
                 <span>{ctaLabel}</span>
-                <Icon name="arrowRight" className="h-4 w-4" />
+                {!disabled && <Icon name="arrowRight" className="h-4 w-4" />}
               </button>
             )}
           </div>

@@ -9,13 +9,13 @@ const STEPS = [
     step: 1,
     title: "Informasi EO & PIC",
     subtitle: "Profil organisasi & kontak penanggung jawab",
-    href: "/organizer/daftar",
+    href: "/penyelenggara/daftar",
   },
   {
     step: 2,
     title: "Unggah Dokumen & Rekening",
     subtitle: "Berkas legalitas (KTP, SK/NIB) & bank pencairan",
-    href: "/organizer/daftar/dokumen",
+    href: "/penyelenggara/daftar/dokumen",
   },
 ];
 

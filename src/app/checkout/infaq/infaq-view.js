@@ -17,7 +17,6 @@ import {
 import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
-import BookingSteps from "@/components/booking/booking-steps";
 import BookingCountdown from "@/components/booking/booking-countdown";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import Button from "@/components/ui/button";
@@ -137,8 +136,13 @@ export default function InfaqView() {
       }
 
       const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
-      const ticketCount = draft.qty * (draft.ticketCount || 1);
-      if (!foundEvent || ticketCount > availableTickets(foundEvent)) {
+      const ticketCount = Math.max(0, Number(draft.qty || 0)) * Number(draft.ticketCount || 1);
+      const hasAddons = Array.isArray(draft.addons) && draft.addons.length > 0;
+      if (
+        !foundEvent ||
+        (ticketCount > 0 && ticketCount > availableTickets(foundEvent)) ||
+        (ticketCount === 0 && !hasAddons)
+      ) {
         setInvalid(true);
         setLoading(false);
         return;
@@ -202,7 +206,14 @@ export default function InfaqView() {
   const ticketSubtotal = order
     ? order.subtotal ?? Number(order.unitPrice || 0) * Number(order.qty || 1)
     : 0;
-  const liveTotal = ticketSubtotal + infaqAmount;
+  const addonsSubtotal = order
+    ? order.addonsSubtotal ??
+      (order.addons || []).reduce(
+        (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0),
+        0
+      )
+    : 0;
+  const liveTotal = ticketSubtotal + addonsSubtotal + infaqAmount;
   const totalTickets = order ? order.qty * (order.ticketCount || 1) : 0;
 
   const handleSelectProgram = (programId) => {
@@ -333,10 +344,6 @@ export default function InfaqView() {
                   <Icon name="arrowRight" className="h-3.5 w-3.5" />
                 </button>
               </div>
-            </div>
-
-            <div className="mt-3.5">
-              <BookingSteps current={3} />
             </div>
 
             {/* Header halaman ala langkah add-on opsional sebelum pembayaran */}
@@ -612,20 +619,43 @@ export default function InfaqView() {
                         {formatDate(event)}
                       </p>
                       <p className="mt-1 inline-flex rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
-                        {order.ticketTypeName} • {totalTickets} tiket
+                        {totalTickets > 0
+                          ? `${order.ticketTypeName} • ${totalTickets} tiket`
+                          : "Merchandise Saja"}
                       </p>
                     </div>
                   </div>
 
                   <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4 text-xs">
-                    <div className="flex justify-between gap-2 text-slate-600">
-                      <span>
-                        {order.ticketTypeName} × {order.qty} paket
-                      </span>
-                      <span className="font-semibold text-slate-800 tabular-nums">
-                        {formatRupiah(ticketSubtotal)}
-                      </span>
-                    </div>
+                    {Number(order.qty || 0) > 0 && (
+                      <div className="flex justify-between gap-2 text-slate-600">
+                        <span>
+                          {order.ticketTypeName} × {order.qty} paket
+                        </span>
+                        <span className="font-semibold text-slate-800 tabular-nums">
+                          {formatRupiah(ticketSubtotal)}
+                        </span>
+                      </div>
+                    )}
+
+                    {Array.isArray(order.addons) && order.addons.length > 0 && (
+                      <div className={`space-y-1 ${Number(order.qty || 0) > 0 ? "border-t border-slate-100 pt-2" : ""}`}>
+                        <div className="flex justify-between gap-2 text-slate-600">
+                          <span>Merchandise Add-On</span>
+                          <span className="font-semibold text-slate-800 tabular-nums">
+                            {formatRupiah(addonsSubtotal)}
+                          </span>
+                        </div>
+                        <ul className="space-y-0.5 text-[11px] text-slate-400">
+                          {order.addons.map((item, idx) => (
+                            <li key={`${item.addonId || idx}-${item.variant || ""}`}>
+                              • {item.name}
+                              {item.variant ? ` (${item.variant})` : ""} ×{item.qty}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     {infaqAmount > 0 ? (
                       <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2.5">

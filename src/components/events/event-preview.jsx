@@ -52,7 +52,7 @@ export default function EventPreview({ event, profile, mode = "desktop" }) {
               type="button"
               onClick={() => setView(item)}
               aria-pressed={view === item}
-              className={`min-h-[40px] rounded-lg px-3 text-[11px] font-bold transition ${
+              className={`min-h-10 rounded-lg px-3 text-[11px] font-bold transition ${
                 view === item ? "bg-white text-brand-700 shadow-sm" : "text-slate-500"
               }`}
             >
@@ -64,7 +64,7 @@ export default function EventPreview({ event, profile, mode = "desktop" }) {
 
       <div
         className={`overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm ${
-          mode === "mobile" ? "mx-auto max-w-[375px]" : "max-w-3xl"
+          mode === "mobile" ? "mx-auto max-w-93.75" : "max-w-3xl"
         }`}
       >
         <div className="relative aspect-video bg-slate-100">
@@ -130,21 +130,74 @@ export default function EventPreview({ event, profile, mode = "desktop" }) {
                   {sellable.map((ticket) => (
                     <div
                       key={ticket.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 text-xs"
+                      className="rounded-xl border border-slate-200 p-3 text-xs space-y-2"
                     >
-                      <span className="font-bold text-slate-800">{ticket.name}</span>
-                      <span className="text-brand-700">
-                        {formatRupiahId(ticket.price)}
-                        {Number(ticket.admits) > 1 && (
-                          <span className="ml-1 text-[10px] text-slate-400">
-                            / {ticket.admits} orang
-                          </span>
-                        )}
-                      </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-slate-800">{ticket.name}</span>
+                        <span className="font-bold text-brand-700 tabular-nums">
+                          {Number(ticket.price || 0) === 0
+                            ? "Gratis"
+                            : formatRupiahId(ticket.price)}
+                          {Number(ticket.admits) > 1 && (
+                            <span className="ml-1 font-normal text-[10px] text-slate-400">
+                              / {ticket.admits} orang
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      {Array.isArray(ticket.benefits) && ticket.benefits.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-2">
+                          {ticket.benefits.map((benefit) => (
+                            <span
+                              key={benefit}
+                              className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800"
+                            >
+                              <Icon name="check" className="h-3 w-3 text-emerald-600" />
+                              {benefit}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
               </section>
+
+              {Array.isArray(publicEvent.addons) && publicEvent.addons.length > 0 && (
+                <section>
+                  <p className="text-xs font-extrabold text-slate-800">
+                    Merchandise &amp; Add-On Opsional
+                  </p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {publicEvent.addons.map((addon) => (
+                      <div
+                        key={addon.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-bold text-slate-800">{addon.name}</span>
+                          <span className="shrink-0 font-bold text-brand-700 tabular-nums">
+                            {formatRupiahId(addon.price)}
+                          </span>
+                        </div>
+                        {addon.description && (
+                          <p className="mt-1 text-[11px] text-slate-500">{addon.description}</p>
+                        )}
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 ring-1 ring-slate-200">
+                            {addon.pickupMode === "DELIVERY" ? "Pengiriman" : "Ambil di Venue"}
+                          </span>
+                          {Array.isArray(addon.variants) && addon.variants.length > 0 && (
+                            <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-700">
+                              {addon.variantLabel || "Varian"}: {addon.variants.join(", ")}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
 
               <section>
                 <p className="text-xs font-extrabold text-slate-800">Syarat & Ketentuan</p>

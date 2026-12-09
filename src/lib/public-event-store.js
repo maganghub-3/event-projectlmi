@@ -190,6 +190,10 @@ export function toPublicRecord(event, profile) {
     id: ticket.id,
     name: ticket.name,
     description: ticket.description || "",
+    benefits: Array.isArray(ticket.benefits) ? ticket.benefits.filter(Boolean) : [],
+    includedItems: Array.isArray(ticket.includedItems) ? ticket.includedItems : [],
+    attendeeFields: Array.isArray(ticket.attendeeFields) ? ticket.attendeeFields : [],
+    stageGroup: ticket.stageGroup || "",
     price: Number(ticket.price || 0),
     quota: Number(ticket.quota || 0),
     sold: Number(ticket.sold || 0),
@@ -253,6 +257,21 @@ export function toPublicRecord(event, profile) {
     }),
     capacity: Number(event.capacity || 0),
     tickets,
+    addons: Array.isArray(event.addons)
+      ? event.addons.map((addon) => ({
+          id: addon.id,
+          name: addon.name || "",
+          description: addon.description || "",
+          price: Number(addon.price || 0),
+          quota: Number(addon.quota || 0),
+          sold: Number(addon.sold || 0),
+          maxPerOrder: Number(addon.maxPerOrder || 3),
+          active: addon.active !== false,
+          pickupMode: addon.pickupMode === "DELIVERY" ? "DELIVERY" : "VENUE",
+          variantLabel: addon.variantLabel || "",
+          variants: Array.isArray(addon.variants) ? addon.variants : [],
+        }))
+      : [],
     publishedAt: event.publishedAt || new Date().toISOString(),
   };
 }
@@ -303,6 +322,8 @@ export function toLandingEvent(record, now = new Date()) {
     year: record.year,
     startAt: record.startAt || "",
     endAt: record.endAt || "",
+    publishedAt: record.publishedAt || "",
+    format: record.format || "OFFLINE",
     timezone: record.timezone || "Asia/Jakarta",
     time: record.time,
     contactHiddenByAdmin: Boolean(record.contactHiddenByAdmin),
@@ -331,12 +352,35 @@ export function toLandingEvent(record, now = new Date()) {
       originalPrice: null,
       price: Number(ticket.price || 0),
       ticketCount: Number(ticket.admits || 1),
-      perks: ticket.description ? [ticket.description] : [],
+      perks:
+        Array.isArray(ticket.benefits) && ticket.benefits.length > 0
+          ? ticket.benefits
+          : ticket.description
+            ? [ticket.description]
+            : [],
+      includedItems: Array.isArray(ticket.includedItems) ? ticket.includedItems : [],
+      attendeeFields: Array.isArray(ticket.attendeeFields) ? ticket.attendeeFields : [],
       quota: Number(ticket.admits) > 1 ? Number(ticket.quota || 0) : 0,
       sold: Number(ticket.sold || 0),
       saleStart: ticket.saleStart,
       saleEnd: ticket.saleEnd,
     })),
+    addons: Array.isArray(record.addons)
+      ? record.addons
+          .filter((addon) => addon.active !== false)
+          .map((addon) => ({
+            id: addon.id,
+            name: addon.name || "",
+            description: addon.description || "",
+            price: Number(addon.price || 0),
+            quota: Number(addon.quota || 0),
+            sold: Number(addon.sold || 0),
+            maxPerOrder: Number(addon.maxPerOrder || 3),
+            pickupMode: addon.pickupMode === "DELIVERY" ? "DELIVERY" : "VENUE",
+            variantLabel: addon.variantLabel || "",
+            variants: Array.isArray(addon.variants) ? addon.variants : [],
+          }))
+      : [],
     organizer: {
       name: record.organizerName,
       slug: record.organizerSlug || organizerSlug(record.organizerName || ""),

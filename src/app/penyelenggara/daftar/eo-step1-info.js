@@ -149,7 +149,7 @@ export default function EoStep1Info() {
       bankHolder: form.bankHolder || effectivePicName.trim(),
     });
 
-    router.push("/organizer/daftar/dokumen");
+    router.push("/penyelenggara/daftar/dokumen");
   };
 
   const docSlots = getDocumentSlotsByJenis(form.jenis);
