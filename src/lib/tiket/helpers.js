@@ -14,6 +14,7 @@ export const TIKET_INCLUDE = {
           id: true,
           nomorPesanan: true,
           status: true,
+          penggunaId: true,
           namaPembeli: true,
           emailPembeli: true,
           teleponPembeli: true,
