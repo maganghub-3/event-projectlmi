@@ -33,19 +33,20 @@ export function parseId(value) {
 export function serializeVerifikasi(record) {
   const data = { ...record };
   delete data.ktpPath;
+  delete data.npwpPath;
   delete data.dokumenLegalPath;
   return {
     ...data,
     dokumen: {
       ktp: `/api/verifikasi-penyelenggara/${record.id}/dokumen?jenis=ktp`,
+      npwp: `/api/verifikasi-penyelenggara/${record.id}/dokumen?jenis=npwp`,
       legal: `/api/verifikasi-penyelenggara/${record.id}/dokumen?jenis=legal`,
     },
   };
 }
 
 export function generatePassword(length = 12) {
-  const alphabet =
-    "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
   const bytes = crypto.randomBytes(length);
   let password = "";
   for (let index = 0; index < length; index += 1) {

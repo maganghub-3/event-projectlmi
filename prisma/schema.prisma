@@ -236,7 +236,7 @@ model VerifikasiPenyelenggara {
   id                Int              @id @default(autoincrement())
   namaPenyelenggara String           @map("nama_penyelenggara") @db.VarChar(150)
   email             String           @db.VarChar(191)
-  npwp              String           @db.VarChar(50)
+  npwpPath          String?          @map("npwp_path") @db.VarChar(255)
   rekeningBank      String           @map("rekening_bank") @db.VarChar(100)
   ktpPath           String           @map("ktp_path") @db.VarChar(255)
   dokumenLegalPath  String           @map("dokumen_legal_path") @db.VarChar(255)

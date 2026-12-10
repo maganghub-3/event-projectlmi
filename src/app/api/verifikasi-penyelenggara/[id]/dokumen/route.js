@@ -2,10 +2,7 @@ import { readFile } from "fs/promises";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authMiddleware";
-import {
-  contentTypeForUpload,
-  resolveUpload,
-} from "@/lib/upload";
+import { contentTypeForUpload, resolveUpload } from "@/lib/upload";
 import { badRequest, parseId } from "@/lib/verifikasi/helpers";
 
 export async function GET(request, context) {
@@ -16,14 +13,14 @@ export async function GET(request, context) {
   if (!id) return badRequest("ID verifikasi tidak valid");
 
   const jenis = request.nextUrl.searchParams.get("jenis");
-  if (!["ktp", "legal"].includes(jenis)) {
-    return badRequest("jenis harus ktp atau legal");
+  if (!["ktp", "legal", "npwp"].includes(jenis)) {
+    return badRequest("jenis harus ktp atau legal atau npwp");
   }
 
   try {
     const verifikasi = await prisma.verifikasiPenyelenggara.findUnique({
       where: { id },
-      select: { ktpPath: true, dokumenLegalPath: true },
+      select: { ktpPath: true, dokumenLegalPath: true, npwpPath: true },
     });
     if (!verifikasi) {
       return NextResponse.json(
@@ -33,7 +30,11 @@ export async function GET(request, context) {
     }
 
     const filename =
-      jenis === "ktp" ? verifikasi.ktpPath : verifikasi.dokumenLegalPath;
+      jenis === "ktp"
+        ? verifikasi.ktpPath
+        : jenis === "legal"
+          ? verifikasi.dokumenLegalPath
+          : verifikasi.npwpPath;
     const fullPath = resolveUpload(filename);
     if (!fullPath) {
       return NextResponse.json(
