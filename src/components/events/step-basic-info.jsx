@@ -128,7 +128,7 @@ export default function StepBasicInfo({
                   role="radio"
                   aria-checked={active}
                   onClick={() => set("format", item.id)}
-                  className={`min-h-[44px] rounded-xl px-4 text-xs font-bold transition ${
+                  className={`min-h-11 rounded-xl px-4 text-xs font-bold transition ${
                     active
                       ? "bg-brand-600 text-white shadow-md shadow-brand-600/20"
                       : "bg-slate-100 text-slate-600 hover:bg-brand-50 hover:text-brand-700"
@@ -179,7 +179,7 @@ export default function StepBasicInfo({
               placeholder="Ceritakan acara Anda..."
               aria-describedby={describedBy}
               aria-invalid={invalid}
-              className={fieldClass(invalid, "min-h-[120px] py-2.5")}
+              className={fieldClass(invalid, "min-h-30 py-2.5")}
               onChange={(event) => set("description", event.target.value)}
             />
             <CharacterCounter value={form.description} min={50} max={5000} />
@@ -204,7 +204,7 @@ export default function StepBasicInfo({
               placeholder="Tuliskan ketentuan peserta..."
               aria-describedby={describedBy}
               aria-invalid={invalid}
-              className={fieldClass(invalid, "min-h-[120px] py-2.5")}
+              className={fieldClass(invalid, "min-h-30 py-2.5")}
               onChange={(event) => set("terms", event.target.value)}
             />
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -213,7 +213,7 @@ export default function StepBasicInfo({
                 variant="secondary"
                 size="sm"
                 rounded="lg"
-                className="min-h-[44px]"
+                className="min-h-11"
                 leftIcon={<Icon name="news" className="h-4 w-4" />}
                 onClick={() => set("terms", DEFAULT_TERMS)}
               >

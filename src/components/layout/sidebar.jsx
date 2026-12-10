@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Icon from "@/app/landing/Icon";
 import SidebarBadge, {
   buildSidebarBadgeDescription,
@@ -30,6 +31,84 @@ export {
   buildEoEventNavItems,
   resolveActiveNavId,
 };
+
+const SIDEBAR_COLLAPSED_KEY = "lmi_sidebar_collapsed_v1";
+const sidebarCollapseListeners = new Set();
+
+function subscribeSidebarCollapsed(listener) {
+  sidebarCollapseListeners.add(listener);
+  if (typeof window === "undefined") {
+    return () => sidebarCollapseListeners.delete(listener);
+  }
+  const onStorage = (event) => {
+    if (event.key === SIDEBAR_COLLAPSED_KEY) listener();
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    sidebarCollapseListeners.delete(listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+function getSidebarCollapsedSnapshot() {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getSidebarCollapsedServerSnapshot() {
+  return false;
+}
+
+export function setSidebarCollapsedStorage(next) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+  } catch {
+    // Abaikan jika penyimpanan dibatasi browser.
+  }
+  sidebarCollapseListeners.forEach((listener) => listener());
+}
+
+/**
+ * Hook sinkron untuk status sidebar collapsed di desktop (disimpan di localStorage
+ * tanpa hydration mismatch).
+ */
+export function useSidebarCollapsed() {
+  const collapsed = useSyncExternalStore(
+    subscribeSidebarCollapsed,
+    getSidebarCollapsedSnapshot,
+    getSidebarCollapsedServerSnapshot
+  );
+  const toggleCollapsed = () => setSidebarCollapsedStorage(!collapsed);
+  const setCollapsed = (value) => setSidebarCollapsedStorage(Boolean(value));
+  return { collapsed, toggleCollapsed, setCollapsed };
+}
+
+/**
+ * Tombol toggle sidebar untuk desktop (PanelLeftClose / PanelLeftOpen).
+ */
+export function SidebarCollapseButton({ collapsed, onToggle }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+      aria-pressed={collapsed}
+      title={collapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+      className="hidden lg:inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200/90 bg-slate-50 text-slate-600 transition hover:border-brand-200 hover:bg-brand-50 hover:text-brand-700 cursor-pointer"
+    >
+      {collapsed ? (
+        <PanelLeftOpen className="h-4.5 w-4.5" aria-hidden="true" />
+      ) : (
+        <PanelLeftClose className="h-4.5 w-4.5" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
 
 function resolveItemBadgeData(item, countMap) {
   if (item.countKey && countMap) {
@@ -89,6 +168,8 @@ function SidebarTooltip({ text }) {
 export default function Sidebar({
   sidebarOpen = false,
   setSidebarOpen = () => {},
+  collapsed = false,
+  onToggleCollapse,
   activeItem,
   setActiveItem,
   navItems = ADMIN_NAV_ITEMS,
@@ -144,20 +225,38 @@ export default function Sidebar({
 
       {/* Sidebar Container */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-brand-700 text-slate-300 flex flex-col transition-transform duration-200 ease-out motion-reduce:transition-none lg:translate-x-0 border-r border-gold contain:[layout_style_paint] ${
-          sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"
-        }`}
+        className={`fixed top-0 bottom-0 left-0 z-50 w-72 bg-brand-700 text-slate-300 flex flex-col transition-[transform,width] duration-200 ease-out motion-reduce:transition-none lg:translate-x-0 border-r border-gold contain:[layout_style_paint] ${
+          collapsed ? "lg:w-20" : "lg:w-72"
+        } ${sidebarOpen ? "translate-x-0 shadow-2xl" : "-translate-x-full"}`}
       >
         {/* Sidebar Header / Logo */}
-        <div className="h-18 shrink-0 px-6 flex items-center justify-between border-b border-gold/80">
-          <Link href={homeHref} prefetch={false} className="flex items-center gap-2.5 group" aria-label="LMI Event - Beranda">
+        <div
+          className={`h-18 shrink-0 flex items-center border-b border-gold/80 ${
+            collapsed
+              ? "px-6 justify-between lg:px-0 lg:justify-center"
+              : "px-6 justify-between"
+          }`}
+        >
+          <Link
+            href={homeHref}
+            prefetch={false}
+            className="flex items-center gap-2.5 group"
+            aria-label="LMI Event - Beranda"
+            title="LMI Event - Beranda"
+          >
             <Image
               src="/images/lmi-logo.png"
               alt="LMI Event - Lembaga Manajemen Infaq"
               width={112}
               height={54}
-              className="h-auto w-28"
+              loading="eager"
+              className={`h-auto w-28 ${collapsed ? "lg:hidden" : ""}`}
             />
+            {collapsed && (
+              <span className="hidden lg:flex h-10 w-10 items-center justify-center rounded-xl bg-white/10 border border-gold/60 text-xs font-black tracking-tight text-white shadow-inner group-hover:bg-white/15 transition">
+                LMI
+              </span>
+            )}
           </Link>
 
           {/* Mobile close button */}
@@ -172,12 +271,26 @@ export default function Sidebar({
         </div>
 
         {/* Sidebar Nav Items */}
-        <nav className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-4 scrollbar-none [&::-webkit-scrollbar]:hidden">
+        <nav
+          className={`flex-1 min-h-0 overflow-y-auto py-3.5 space-y-4 scrollbar-none [&::-webkit-scrollbar]:hidden ${
+            collapsed ? "px-4 lg:px-2.5" : "px-4"
+          }`}
+        >
           {navItems.map((section, sIdx) => (
             <div key={sIdx} className="space-y-1">
-              <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-gold">
+              <p
+                className={`px-3 text-[11px] font-bold uppercase tracking-wider text-gold ${
+                  collapsed ? "lg:hidden" : ""
+                }`}
+              >
                 {section.title}
               </p>
+              {collapsed && sIdx > 0 && (
+                <div
+                  aria-hidden="true"
+                  className="hidden lg:block mx-auto mb-2 w-7 border-t border-white/15"
+                />
+              )}
               <div className="space-y-0.5">
                 {section.items.map((item) => {
                   const hasChildren = Array.isArray(item.children) && item.children.length > 0;
@@ -194,21 +307,39 @@ export default function Sidebar({
                     const parentTooltip = showParentBadge
                       ? buildSidebarBadgeDescription(parentBadge)
                       : "";
+                    const collapsedTitle = parentBadge.count > 0
+                      ? `${item.label} (${parentBadge.count})`
+                      : item.label;
 
                     return (
                       <div key={item.id} className="space-y-0.5">
                         <button
                           type="button"
-                          onClick={() => toggleGroup(item.id, isOpen)}
+                          onClick={() => {
+                            if (collapsed && typeof window !== "undefined" && window.innerWidth >= 1024) {
+                              onToggleCollapse?.();
+                              setOpenGroups((prev) => ({ ...prev, [item.id]: true }));
+                              return;
+                            }
+                            toggleGroup(item.id, isOpen);
+                          }}
                           aria-expanded={isOpen}
-                          title={parentTooltip || undefined}
-                          className={`group/nav relative w-full flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 cursor-pointer ${
+                          title={collapsed ? collapsedTitle : parentTooltip || undefined}
+                          className={`group/nav relative w-full flex items-center gap-2 rounded-xl font-semibold text-xs transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 cursor-pointer ${
+                            collapsed
+                              ? "justify-between px-3.5 py-2 lg:justify-center lg:px-0 lg:py-2.5"
+                              : "justify-between px-3.5 py-2"
+                          } ${
                             isActive
                               ? "bg-brand-600 text-white shadow-md shadow-brand-600/25"
                               : "text-slate-300 hover:text-white hover:bg-brand-600/70"
                           }`}
                         >
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
+                          <div
+                            className={`flex items-center gap-3 min-w-0 ${
+                              collapsed ? "flex-1 lg:flex-initial lg:justify-center" : "flex-1"
+                            }`}
+                          >
                             <Icon
                               name={item.icon}
                               className={`w-4 h-4 shrink-0 ${
@@ -217,9 +348,15 @@ export default function Sidebar({
                                   : "text-slate-300 group-hover/nav:text-white"
                               }`}
                             />
-                            <span className="truncate">{item.label}</span>
+                            <span className={`truncate ${collapsed ? "lg:hidden" : ""}`}>
+                              {item.label}
+                            </span>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div
+                            className={`flex items-center gap-1.5 shrink-0 ${
+                              collapsed ? "lg:hidden" : ""
+                            }`}
+                          >
                             {showParentBadge && (
                               <SidebarBadge
                                 count={parentBadge.count}
@@ -234,11 +371,21 @@ export default function Sidebar({
                               } ${isActive ? "text-white" : "text-slate-300"}`}
                             />
                           </div>
-                          <SidebarTooltip text={parentTooltip} />
+                          {collapsed && parentBadge.count > 0 && (
+                            <span
+                              aria-hidden="true"
+                              className="hidden lg:block absolute right-2.5 top-2 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-brand-700"
+                            />
+                          )}
+                          {!collapsed && <SidebarTooltip text={parentTooltip} />}
                         </button>
 
                         {isOpen && (
-                          <div className="ml-5 pl-3 border-l border-white/15 space-y-0.5 py-0.5">
+                          <div
+                            className={`ml-5 pl-3 border-l border-white/15 space-y-0.5 py-0.5 ${
+                              collapsed ? "lg:hidden" : ""
+                            }`}
+                          >
                             {item.children.map((child) => {
                               const isChildActive = resolvedActiveItem === child.id;
                               const childBadge = resolveItemBadgeData(child, countMap);
@@ -288,24 +435,34 @@ export default function Sidebar({
                     itemBadge.count > 0
                       ? buildSidebarBadgeDescription(itemBadge)
                       : "";
+                  const collapsedItemTitle =
+                    itemBadge.count > 0 ? `${item.label} (${itemBadge.count})` : item.label;
 
                   return (
                     <Link
                       key={item.id}
                       href={item.href}
                       prefetch={false}
-                      title={itemTooltip || undefined}
+                      title={collapsed ? collapsedItemTitle : itemTooltip || undefined}
                       onClick={() => {
                         setActiveItem?.(item.id);
                         setSidebarOpen(false);
                       }}
-                      className={`group/nav relative flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl font-semibold text-xs transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 ${
+                      className={`group/nav relative flex items-center gap-2 rounded-xl font-semibold text-xs transition-colors duration-100 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200 ${
+                        collapsed
+                          ? "justify-between px-3.5 py-2 lg:justify-center lg:px-0 lg:py-2.5"
+                          : "justify-between px-3.5 py-2"
+                      } ${
                         isActive
                           ? "bg-brand-600 text-white shadow-md shadow-brand-600/25"
                           : "text-slate-300 hover:text-white hover:bg-brand-600/70"
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div
+                        className={`flex items-center gap-3 min-w-0 ${
+                          collapsed ? "flex-1 lg:flex-initial lg:justify-center" : "flex-1"
+                        }`}
+                      >
                         <Icon
                           name={item.icon}
                           className={`w-4 h-4 shrink-0 ${
@@ -314,16 +471,28 @@ export default function Sidebar({
                               : "text-slate-300 group-hover/nav:text-white"
                           }`}
                         />
-                        <span className="truncate">{item.label}</span>
+                        <span className={`truncate ${collapsed ? "lg:hidden" : ""}`}>
+                          {item.label}
+                        </span>
                       </div>
                       {itemBadge.count > 0 && (
-                        <SidebarBadge
-                          count={itemBadge.count}
-                          overdue={itemBadge.overdue}
-                          label={itemBadge.label}
-                        />
+                        <>
+                          <span className={collapsed ? "lg:hidden" : ""}>
+                            <SidebarBadge
+                              count={itemBadge.count}
+                              overdue={itemBadge.overdue}
+                              label={itemBadge.label}
+                            />
+                          </span>
+                          {collapsed && (
+                            <span
+                              aria-hidden="true"
+                              className="hidden lg:block absolute right-2.5 top-2 h-2 w-2 rounded-full bg-amber-400 ring-2 ring-brand-700"
+                            />
+                          )}
+                        </>
                       )}
-                      <SidebarTooltip text={itemTooltip} />
+                      {!collapsed && <SidebarTooltip text={itemTooltip} />}
                     </Link>
                   );
                 })}
@@ -338,9 +507,20 @@ export default function Sidebar({
         </nav>
 
         {/* Sidebar Footer User Info */}
-        <div className="shrink-0 p-3.5 border-t border-gold/80 bg-brand-700/40">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
+        <div
+          className={`shrink-0 border-t border-gold/80 bg-brand-700/40 ${
+            collapsed ? "p-3.5 lg:px-2 lg:py-3" : "p-3.5"
+          }`}
+        >
+          <div
+            className={`flex items-center gap-3 ${
+              collapsed ? "justify-between lg:flex-col lg:gap-2" : "justify-between"
+            }`}
+          >
+            <div
+              className="flex items-center gap-2.5 min-w-0"
+              title={collapsed ? `${user.name} (${user.email})` : undefined}
+            >
               {user.avatarUrl ? (
                 String(user.avatarUrl).startsWith("/") ? (
                   <Image
@@ -363,7 +543,7 @@ export default function Sidebar({
                   {user.avatar}
                 </div>
               )}
-              <div className="min-w-0">
+              <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
                 <p className="text-xs font-bold text-white truncate">{user.name}</p>
                 {user.caption && (
                   <p className="text-[10px] font-semibold text-brand-200 truncate">
@@ -376,7 +556,7 @@ export default function Sidebar({
             <button
               type="button"
               onClick={handleLogout}
-              className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition shrink-0"
+              className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition shrink-0 cursor-pointer"
               title="Keluar dari akun"
               aria-label="Logout"
             >

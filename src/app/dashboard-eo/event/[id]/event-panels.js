@@ -1,14 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   CheckCircle2,
   Circle,
+  Copy,
+  Download,
   ExternalLink,
   Globe,
   Mail,
+  Package,
+  QrCode,
+  Shirt,
+  ShoppingBag,
   Tag,
+  Truck,
   Users,
 } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
@@ -21,7 +28,12 @@ import {
   ChartLegend,
   ChartTooltip,
 } from "@/components/ui/chart";
-import { ticketStatus } from "@/lib/event-tickets";
+import {
+  summarizeAddonSales,
+  summarizeMerchandiseVariants,
+  ticketStatus,
+} from "@/lib/event-tickets";
+import { readOrders } from "@/lib/booking-store";
 import {
   FORMATS,
   REFUND_POLICIES,
@@ -938,8 +950,22 @@ export function PesananPanel({ event, attendees }) {
   );
 }
 
-export function PesertaPanel({ event, attendees, onToggleCheckIn }) {
+export function PesertaPanel({
+  event,
+  attendees,
+  onToggleCheckIn,
+  onToggleMerchRedeem,
+}) {
   const [query, setQuery] = useState("");
+  const [scanCode, setScanCode] = useState("");
+  const [scanMode, setScanMode] = useState("checkin"); // "checkin" | "redeem"
+
+  const eventHasMerchCatalog =
+    (event?.addons || []).length > 0 ||
+    (event?.ticketTypes || []).some(
+      (ticket) => Array.isArray(ticket.includedItems) && ticket.includedItems.length > 0
+    );
+
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return attendees;
@@ -951,8 +977,60 @@ export function PesertaPanel({ event, attendees, onToggleCheckIn }) {
     );
   }, [attendees, query]);
 
+  const checkedInCount = attendees.filter((row) => row.checkedIn).length;
+  const merchTotalCount = attendees.filter(
+    (row) => row.hasMerch || eventHasMerchCatalog
+  ).length;
+  const merchRedeemedCount = attendees.filter((row) => row.merchRedeemed).length;
+
+  const handleQuickScan = (e) => {
+    e.preventDefault();
+    const code = scanCode.trim().toLowerCase();
+    if (!code) return;
+    const matched = attendees.find(
+      (row) =>
+        row.id.toLowerCase() === code ||
+        row.id.toLowerCase().includes(code) ||
+        String(row.orderId || "").toLowerCase() === code
+    );
+    if (!matched) {
+      notify.error(`Kode tiket "${scanCode.trim()}" tidak ditemukan pada acara ini.`);
+      return;
+    }
+
+    if (scanMode === "checkin") {
+      if (matched.checkedIn) {
+        notify.warning(
+          `Tiket ${matched.id} (${matched.name}) sudah pernah check-in sebelumnya.`
+        );
+      } else {
+        onToggleCheckIn?.(matched.id);
+      }
+    } else {
+      if (!matched.hasMerch && !eventHasMerchCatalog) {
+        notify.info(`Peserta ${matched.name} tidak memiliki item merchandise.`);
+      } else if (matched.merchRedeemed) {
+        notify.warning(
+          `Merchandise untuk ${matched.id} (${matched.name}) SUDAH DIAMBIL sebelumnya — cegah klaim ganda.`
+        );
+      } else {
+        onToggleMerchRedeem?.(matched.id);
+      }
+    }
+    setScanCode("");
+  };
+
   const handleExport = () => {
-    const header = ["Kode", "Nama", "Email", "Jenis Tiket", "Status", "Check-in"];
+    const header = [
+      "Kode",
+      "Nama",
+      "Email",
+      "Jenis Tiket",
+      "Status",
+      "Check-in",
+      "Merchandise",
+      "Status Ambil Merch",
+    ];
     const body = attendees.map((row) => [
       row.id,
       row.name,
@@ -960,6 +1038,14 @@ export function PesertaPanel({ event, attendees, onToggleCheckIn }) {
       row.ticketType,
       row.ticketStatus,
       row.checkedIn ? "Sudah masuk" : "Belum",
+      Array.isArray(row.merchItems) && row.merchItems.length
+        ? row.merchItems.join(" | ")
+        : "-",
+      row.merchRedeemed
+        ? "Sudah diambil"
+        : row.hasMerch || eventHasMerchCatalog
+          ? "Belum diambil"
+          : "-",
     ]);
     const csv = [header, ...body]
       .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
@@ -975,9 +1061,87 @@ export function PesertaPanel({ event, attendees, onToggleCheckIn }) {
 
   return (
     <SectionCard
-      title="Peserta & Check-in"
-      subtitle="Daftar pemegang tiket, status tiket, pantauan check-in, dan ekspor data."
+      title="Peserta, Check-in & Redeem Merchandise"
+      subtitle="Satu kode QR untuk dua status terpisah: check-in pintu masuk & pengambilan merchandise di booth."
     >
+      {/* Ringkasan cepat hari-H */}
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 px-4 py-3">
+          <p className="text-[11px] font-bold text-slate-500">Total Pemegang Tiket</p>
+          <p className="mt-0.5 text-lg font-black text-slate-900 tabular-nums">
+            {attendees.length}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 px-4 py-3">
+          <p className="text-[11px] font-bold text-emerald-700">Sudah Check-in Masuk</p>
+          <p className="mt-0.5 text-lg font-black text-emerald-800 tabular-nums">
+            {checkedInCount} / {attendees.length}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-brand-200/80 bg-brand-50/50 px-4 py-3">
+          <p className="text-[11px] font-bold text-brand-700">Merchandise Diambil</p>
+          <p className="mt-0.5 text-lg font-black text-brand-800 tabular-nums">
+            {merchRedeemedCount} / {merchTotalCount}
+          </p>
+        </div>
+      </div>
+
+      {/* Mode Pindai / Input Cepat Kode QR */}
+      <form
+        onSubmit={handleQuickScan}
+        className="mb-5 rounded-2xl border border-brand-200/80 bg-brand-50/35 p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <QrCode className="h-4 w-4 text-brand-700" aria-hidden="true" />
+            <p className="text-xs font-extrabold text-slate-900">
+              Pindai / Input Kode QR Cepat
+            </p>
+          </div>
+          <div className="inline-flex rounded-xl bg-white p-1 ring-1 ring-slate-200">
+            <button
+              type="button"
+              onClick={() => setScanMode("checkin")}
+              className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                scanMode === "checkin"
+                  ? "bg-brand-600 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Pintu Masuk (Check-in)
+            </button>
+            <button
+              type="button"
+              onClick={() => setScanMode("redeem")}
+              className={`rounded-lg px-3 py-1.5 text-[11px] font-bold transition cursor-pointer ${
+                scanMode === "redeem"
+                  ? "bg-emerald-600 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              Booth Merch (Redeem)
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            type="text"
+            value={scanCode}
+            onChange={(e) => setScanCode(e.target.value)}
+            placeholder={
+              scanMode === "checkin"
+                ? "Ketik atau tempel kode QR tiket untuk Check-in..."
+                : "Ketik atau tempel kode QR tiket untuk Redeem Merchandise..."
+            }
+            className="h-10 rounded-xl bg-white text-xs font-mono"
+          />
+          <Button type="submit" size="sm" variant="primary" rounded="xl" className="shrink-0">
+            {scanMode === "checkin" ? "Proses Check-in" : "Proses Redeem Merch"}
+          </Button>
+        </div>
+      </form>
+
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="max-w-xs">
           <Input
@@ -999,42 +1163,82 @@ export function PesertaPanel({ event, attendees, onToggleCheckIn }) {
               <th className="py-3 pr-4">Kode</th>
               <th className="py-3 pr-4">Pemegang Tiket</th>
               <th className="py-3 pr-4">Jenis</th>
-              <th className="py-3 pr-4">Status Tiket</th>
               <th className="py-3 pr-4">Check-in</th>
+              <th className="py-3 pr-4">Merchandise</th>
               <th className="py-3 text-right">Aksi</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map((row) => (
-              <tr key={row.id} className="hover:bg-slate-50/70">
-                <td className="py-3.5 pr-4 font-mono font-bold text-slate-700">{row.id}</td>
-                <td className="py-3.5 pr-4">
-                  <div className="font-bold text-slate-900">{row.name}</div>
-                  <div className="text-[11px] text-slate-400">{row.email}</div>
-                </td>
-                <td className="py-3.5 pr-4 text-slate-600">{row.ticketType}</td>
-                <td className="py-3.5 pr-4">
-                  <Badge variant={TICKET_STATUS_VARIANT[row.ticketStatus] || "secondary"}>
-                    {row.ticketStatus}
-                  </Badge>
-                </td>
-                <td className="py-3.5 pr-4">
-                  <Badge variant={row.checkedIn ? "success" : "warning"}>
-                    {row.checkedIn ? "Sudah masuk" : "Belum check-in"}
-                  </Badge>
-                </td>
-                <td className="py-3.5 text-right">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    rounded="lg"
-                    onClick={() => onToggleCheckIn(row.id)}
-                  >
-                    {row.checkedIn ? "Batalkan" : "Tandai Hadir"}
-                  </Button>
+            {rows.map((row) => {
+              const showMerchControl = row.hasMerch || eventHasMerchCatalog;
+              return (
+                <tr key={row.id} className="hover:bg-slate-50/70">
+                  <td className="py-3.5 pr-4 font-mono font-bold text-slate-700">{row.id}</td>
+                  <td className="py-3.5 pr-4">
+                    <div className="font-bold text-slate-900">{row.name}</div>
+                    <div className="text-[11px] text-slate-400">{row.email}</div>
+                  </td>
+                  <td className="py-3.5 pr-4 text-slate-600">{row.ticketType}</td>
+                  <td className="py-3.5 pr-4">
+                    <Badge variant={row.checkedIn ? "success" : "warning"}>
+                      {row.checkedIn ? "Sudah masuk" : "Belum check-in"}
+                    </Badge>
+                  </td>
+                  <td className="py-3.5 pr-4">
+                    {showMerchControl ? (
+                      <div className="space-y-1">
+                        <Badge variant={row.merchRedeemed ? "success" : "secondary"}>
+                          {row.merchRedeemed ? "Merch Diambil" : "Belum Diambil"}
+                        </Badge>
+                        {Array.isArray(row.merchItems) && row.merchItems.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {row.merchItems.map((label, idx) => (
+                              <span
+                                key={`${row.id}-m-${idx}`}
+                                className="inline-flex rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700"
+                              >
+                                {label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">Tidak ada merch</span>
+                    )}
+                  </td>
+                  <td className="py-3.5 text-right">
+                    <div className="inline-flex flex-wrap justify-end gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        rounded="lg"
+                        onClick={() => onToggleCheckIn?.(row.id)}
+                      >
+                        {row.checkedIn ? "Batal Hadir" : "Tandai Hadir"}
+                      </Button>
+                      {showMerchControl && (
+                        <Button
+                          size="sm"
+                          variant={row.merchRedeemed ? "ghost" : "outline"}
+                          rounded="lg"
+                          onClick={() => onToggleMerchRedeem?.(row.id)}
+                        >
+                          {row.merchRedeemed ? "Batal Ambil" : "Tandai Diambil"}
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                  Belum ada peserta yang cocok.
                 </td>
               </tr>
-            ))}
+            )}
           </tbody>
         </table>
       </div>
@@ -1043,12 +1247,84 @@ export function PesertaPanel({ event, attendees, onToggleCheckIn }) {
 }
 
 export function LaporanPanel({ event, attendees }) {
+  const [paidOrders, setPaidOrders] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (!active) return;
+      const all = readOrders().filter(
+        (order) =>
+          order.status === "paid" &&
+          event?.slug &&
+          order.eventSlug === event.slug
+      );
+      setPaidOrders(all);
+    });
+    return () => {
+      active = false;
+    };
+  }, [event?.slug]);
+
   const stats = getEventStats(event);
   const checkedIn = attendees.filter((row) => row.checkedIn).length;
   const methods = attendees.reduce((acc, row) => {
     acc[row.payment] = (acc[row.payment] || 0) + row.total;
     return acc;
   }, {});
+
+  const merchRecap = summarizeMerchandiseVariants(
+    event?.ticketTypes || [],
+    paidOrders
+  );
+  const addonRecap = summarizeAddonSales(event?.addons || [], paidOrders);
+  const totalAddonRevenue = addonRecap.reduce((sum, item) => sum + item.revenue, 0);
+  const totalAddonSold = addonRecap.reduce((sum, item) => sum + item.soldQty, 0);
+
+  const handleCopyMerchRecap = async () => {
+    const lines = [
+      `Rekap Varian Merchandise — ${event.title}`,
+      ...merchRecap.map(
+        (item) =>
+          `• ${item.name} (Total: ${item.totalOrdered}): ${item.counts
+            .map((c) => `${c.variant}=${c.count}`)
+            .join(", ")}`
+      ),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      notify.toast("Ringkasan varian disalin ke clipboard.");
+    } catch {
+      notify.warning("Gagal menyalin otomatis. Silakan salin manual.");
+    }
+  };
+
+  const handleExportMerchCsv = () => {
+    const rows = [
+      ["Merchandise", "Label Varian", "Varian", "Jumlah Pesanan"],
+      ...merchRecap.flatMap((item) =>
+        item.counts.map((c) => [
+          item.name,
+          item.variantLabel,
+          c.variant,
+          String(c.count),
+        ])
+      ),
+    ];
+    const csv = rows
+      .map((cols) =>
+        cols.map((col) => `"${String(col).replace(/"/g, '""')}"`).join(",")
+      )
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `rekap-varian-${event.slug || event.id}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    notify.toast("CSV rekap varian merchandise berhasil diunduh.");
+  };
 
   return (
     <div className="space-y-6">
@@ -1107,6 +1383,164 @@ export function LaporanPanel({ event, attendees }) {
           ))}
         </div>
       </SectionCard>
+
+      {merchRecap.length > 0 && (
+        <SectionCard
+          title="Rekap Varian Merchandise (Siap Kirim ke Vendor)"
+          subtitle="Dihitung otomatis dari pilihan ukuran/varian peserta pada transaksi lunas."
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                rounded="xl"
+                onClick={handleCopyMerchRecap}
+                leftIcon={<Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Salin Ringkasan
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                rounded="xl"
+                onClick={handleExportMerchCsv}
+                leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+              >
+                Unduh CSV Varian
+              </Button>
+            </div>
+
+            <div className="space-y-3">
+              {merchRecap.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-2xl border border-slate-200/90 bg-slate-50/70 p-4 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                        <Shirt className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <p className="text-xs font-extrabold text-slate-900">
+                          {item.name}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {item.variantLabel}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="rounded-full bg-white px-3 py-1 text-xs font-extrabold text-brand-700 ring-1 ring-slate-200 tabular-nums">
+                      Total: {item.totalOrdered} pcs
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+                    {item.counts.map((entry) => (
+                      <div
+                        key={entry.variant}
+                        className="rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-center"
+                      >
+                        <p className="text-[11px] font-bold text-slate-500">
+                          {entry.variant}
+                        </p>
+                        <p className="mt-0.5 text-base font-black text-slate-900 tabular-nums">
+                          {entry.count}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </SectionCard>
+      )}
+
+      {addonRecap.length > 0 && (
+        <SectionCard
+          title="Rekap Penjualan Merchandise Add-On"
+          subtitle="Pantauan stok, varian, dan pendapatan tambahan dari katalog add-on berbayar."
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <div className="rounded-2xl border border-brand-200 bg-brand-50/50 px-4 py-2.5">
+                <p className="text-[11px] font-bold text-brand-700">Total Add-On Terjual</p>
+                <p className="text-base font-black text-brand-900 tabular-nums">
+                  {totalAddonSold} item
+                </p>
+              </div>
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/50 px-4 py-2.5">
+                <p className="text-[11px] font-bold text-emerald-700">Pendapatan Add-On</p>
+                <p className="text-base font-black text-emerald-900 tabular-nums">
+                  {formatRupiah(totalAddonRevenue)}
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3">
+              {addonRecap.map((addon) => (
+                <div
+                  key={addon.id}
+                  className="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-4 space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                        <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                      <div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="text-xs font-extrabold text-slate-900">
+                            {addon.name}
+                          </p>
+                          <span className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-600 ring-1 ring-slate-200">
+                            {addon.pickupMode === "DELIVERY" ? (
+                              <>
+                                <Truck className="h-3 w-3" aria-hidden="true" />
+                                Kurir
+                              </>
+                            ) : (
+                              <>
+                                <Package className="h-3 w-3" aria-hidden="true" />
+                                Venue
+                              </>
+                            )}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          {formatRupiah(addon.price)} / pcs • Terjual {addon.soldQty}
+                          {addon.quota > 0 ? ` / ${addon.quota} stok` : ""}
+                          {addon.remaining !== null ? ` (Sisa ${addon.remaining})` : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="text-sm font-black text-slate-900 tabular-nums">
+                      {formatRupiah(addon.revenue)}
+                    </p>
+                  </div>
+
+                  {addon.variants.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 border-t border-slate-200/70 pt-2">
+                      {addon.variants.map((v) => (
+                        <span
+                          key={v.variant}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700 tabular-nums"
+                        >
+                          {v.variant}: <span className="text-brand-700">{v.count}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </SectionCard>
+      )}
     </div>
   );
 }

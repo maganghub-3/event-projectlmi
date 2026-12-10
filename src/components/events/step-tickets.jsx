@@ -2,6 +2,7 @@
 
 import { Field } from "./form-field";
 import TicketTypeList from "./ticket-type-list";
+import EventAddonsEditor from "./event-addons-editor";
 import { FEE_PAYERS } from "@/lib/schemas/event-wizard";
 
 export default function StepTickets({ form, onChange, errors = {}, onClearError }) {
@@ -42,6 +43,8 @@ export default function StepTickets({ form, onChange, errors = {}, onClearError 
       </Field>
 
       <TicketTypeList form={form} onChange={onChange} errors={errors} onClearError={onClearError} />
+
+      <EventAddonsEditor form={form} onChange={onChange} errors={errors} onClearError={onClearError} />
     </div>
   );
 }

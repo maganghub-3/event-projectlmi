@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import Button from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BRAND } from "@/constants/brand";
@@ -20,6 +21,94 @@ const CATEGORY_GRADIENTS = {
 
 export default function BlogSection() {
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const tabsRef = useRef(null);
+  const dragRef = useRef({ active: false, startX: 0, startScrollLeft: 0, dragged: false });
+  const [isDragging, setIsDragging] = useState(false);
+  const [scrollEdge, setScrollEdge] = useState({ left: false, right: true });
+
+  const syncScrollState = useCallback(() => {
+    const el = tabsRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 4;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setScrollEdge((prev) =>
+      prev.left === left && prev.right === right ? prev : { left, right }
+    );
+  }, []);
+
+  useEffect(() => {
+    const el = tabsRef.current;
+    if (!el) return undefined;
+
+    const frame = requestAnimationFrame(syncScrollState);
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(syncScrollState)
+        : null;
+    resizeObserver?.observe(el);
+    window.addEventListener("resize", syncScrollState);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      resizeObserver?.disconnect();
+      window.removeEventListener("resize", syncScrollState);
+    };
+  }, [syncScrollState]);
+
+  const handleScrollTabs = (direction) => {
+    const el = tabsRef.current;
+    if (!el) return;
+    el.scrollBy({ left: direction * 260, behavior: "smooth" });
+  };
+
+  // Dukung geser horizontal dengan klik & seret kursor (drag-to-scroll).
+  const handleMouseDownTabs = (event) => {
+    if (event.button !== 0) return;
+    const el = tabsRef.current;
+    if (!el) return;
+    dragRef.current = {
+      active: true,
+      startX: event.clientX,
+      startScrollLeft: el.scrollLeft,
+      dragged: false,
+    };
+    setIsDragging(true);
+  };
+
+  useEffect(() => {
+    if (!isDragging) return undefined;
+
+    const handleMouseMove = (event) => {
+      const el = tabsRef.current;
+      if (!el || !dragRef.current.active) return;
+      const dx = event.clientX - dragRef.current.startX;
+      if (Math.abs(dx) > 4) {
+        dragRef.current.dragged = true;
+      }
+      el.scrollLeft = dragRef.current.startScrollLeft - dx;
+    };
+
+    const handleMouseUp = () => {
+      dragRef.current.active = false;
+      setIsDragging(false);
+    };
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+    };
+  }, [isDragging]);
+
+  const handleSelectTab = (tabId) => {
+    if (dragRef.current.dragged) {
+      dragRef.current.dragged = false;
+      return;
+    }
+    setSelectedCategory(tabId);
+  };
+
   const allNews = useSyncExternalStore(
     subscribeNews,
     getNewsSnapshot,
@@ -61,7 +150,7 @@ export default function BlogSection() {
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* Section Header */}
-        <div data-reveal="bottom" className="text-center max-w-3xl mx-auto mb-12">
+        <div data-reveal="bottom" className="text-center max-w-3xl mx-auto">
           <span className="text-xs font-extrabold uppercase tracking-wider text-brand-700 bg-brand-50 px-3.5 py-1.5 rounded-full border border-brand-200/80">
             Berita &amp; Kilas Event Kerjasama
           </span>
@@ -71,24 +160,79 @@ export default function BlogSection() {
           <p className="text-sm sm:text-base text-slate-500 mt-3 leading-relaxed">
             Liputan dokumentasi dan cerita di balik layar bagaimana kami membantu penyelenggara event di Indonesia mengelola tiket resmi, sistem antrean cepat, dan pencairan dana tepat waktu.
           </p>
+        </div>
 
-          {/* Filter Kategori Tab */}
-          <div className="flex flex-wrap items-center justify-center gap-2 mt-6">
-            {[{ id: "all", label: "Semua Liputan" }, ...CATEGORIES].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSelectedCategory(tab.id)}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all ${
-                  selectedCategory === tab.id
-                    ? "bg-brand-600 text-white shadow-md shadow-brand-600/25"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+        {/* Filter Kategori Tab: 1 baris geser horizontal + tombol panah kiri/kanan */}
+        <div
+          data-reveal="bottom"
+          className="relative mx-auto mt-7 mb-10 flex max-w-5xl items-center gap-2"
+        >
+          <button
+            type="button"
+            onClick={() => handleScrollTabs(-1)}
+            disabled={!scrollEdge.left}
+            aria-label="Geser kategori ke kiri"
+            className="hidden sm:inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <div className="relative min-w-0 flex-1">
+            {scrollEdge.left && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 z-10 w-8 bg-linear-to-r from-white to-transparent"
+              />
+            )}
+            <div
+              ref={tabsRef}
+              onScroll={syncScrollState}
+              onMouseDown={handleMouseDownTabs}
+              role="tablist"
+              aria-label="Filter kategori berita"
+              className={`flex flex-nowrap items-center gap-2 overflow-x-auto py-1 select-none scrollbar-none [&::-webkit-scrollbar]:hidden ${
+                isDragging ? "cursor-grabbing" : "cursor-grab"
+              }`}
+            >
+              {[{ id: "all", label: "Semua Liputan" }, ...CATEGORIES].map((tab) => {
+                const active = selectedCategory === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => handleSelectTab(tab.id)}
+                    className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-full text-xs font-bold transition-all ${
+                      isDragging ? "cursor-grabbing" : "cursor-pointer"
+                    } ${
+                      active
+                        ? "bg-brand-600 text-white shadow-sm shadow-brand-600/25"
+                        : "bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+            {scrollEdge.right && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-linear-to-l from-white to-transparent"
+              />
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={() => handleScrollTabs(1)}
+            disabled={!scrollEdge.right}
+            aria-label="Geser kategori ke kanan"
+            className="hidden sm:inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-xs transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
         {/* Grid Artikel / Kartu Cerita Event */}
@@ -113,7 +257,7 @@ export default function BlogSection() {
                   <div>
                     {/* Visual Header Banner */}
                     <div
-                      className={`relative h-40 bg-gradient-to-tr ${gradient} p-5 flex flex-col justify-between text-white overflow-hidden`}
+                      className={`relative h-40 bg-linear-to-tr ${gradient} p-5 flex flex-col justify-between text-white overflow-hidden`}
                     >
                       {story.photo && (
                         <>
@@ -123,7 +267,7 @@ export default function BlogSection() {
                             alt={story.photoAlt || story.title}
                             className="absolute inset-0 h-full w-full object-cover"
                           />
-                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/45 to-slate-950/20 pointer-events-none" />
+                          <div className="absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/45 to-slate-950/20 pointer-events-none" />
                         </>
                       )}
                       <div className="z-10 flex items-center justify-between gap-2">

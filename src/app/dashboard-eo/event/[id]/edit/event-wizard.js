@@ -31,6 +31,11 @@ import {
 } from "@/app/dashboard-eo/_data/event-wizard-store";
 import { formatDateTimeId, getWizardProgress } from "@/lib/schemas/event-wizard";
 
+// Sementara dinonaktifkan agar EO bisa langsung melompat/melewati langkah
+// tanpa harus mengisi berurutan. Ubah ke `true` untuk mengaktifkan kembali
+// penguncian & validasi per tahapan.
+const ENFORCE_STEP_LOCK = false;
+
 const nowLabel = () =>
   new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
 
@@ -56,6 +61,7 @@ const FIELD_LABELS = {
   onlineUrl: "Tautan acara",
   capacity: "Kapasitas",
   tickets: "Tiket",
+  addons: "Merchandise & Add-On",
   feePayer: "Penanggung biaya layanan",
   refundPolicy: "Kebijakan refund",
   buyerFields: "Data pembeli",
@@ -115,7 +121,7 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
 
   const form = draft ?? event;
   const progress = getWizardProgress(form);
-  const maxUnlocked = progress.firstIncomplete;
+  const maxUnlocked = ENFORCE_STEP_LOCK ? progress.firstIncomplete : 5;
 
   // Peringatan saat menutup tab dengan perubahan yang belum tersimpan.
   useEffect(() => {
@@ -129,9 +135,9 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
   }, [draft]);
 
   // Akses langsung ke ?step= yang belum terbuka diarahkan ke langkah pertama
-  // yang belum selesai.
+  // yang belum selesai (hanya aktif saat ENFORCE_STEP_LOCK = true).
   useEffect(() => {
-    if (loading || !event || step <= maxUnlocked) return;
+    if (!ENFORCE_STEP_LOCK || loading || !event || step <= maxUnlocked) return;
     router.replace(`/dashboard-eo/event/${eventId}/edit?step=${maxUnlocked}`);
   }, [event, eventId, loading, maxUnlocked, router, step]);
 
@@ -317,7 +323,7 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
       onSaveDraft={handleSaveDraft}
       saveLabel={saveLabel}
       saveLoading={busy}
-      onNext={() => goToStep(step + 1, { validate: true })}
+      onNext={() => goToStep(step + 1, { validate: ENFORCE_STEP_LOCK })}
       onPreview={() => notify.info("Pratinjau publik ditampilkan pada langkah ini.")}
     >
       <div className="space-y-6">

@@ -240,6 +240,17 @@ export function setAttendeeCheckedIn(orderId, checkedIn) {
   );
 }
 
+export function setAttendeeMerchRedeemed(orderId, merchRedeemed) {
+  attendeesStore = attendeesStore.map((row) =>
+    row.id === orderId
+      ? {
+          ...row,
+          merchRedeemed: Boolean(merchRedeemed),
+        }
+      : row
+  );
+}
+
 export function getEventStats(event) {
   const pct = Math.min(
     100,

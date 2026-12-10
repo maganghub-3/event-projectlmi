@@ -44,6 +44,10 @@ import {
   savePrivateDocument,
 } from "@/lib/document-store";
 import {
+  syncEoBankToAdmin,
+  syncEoDocumentsToAdmin,
+} from "@/features/organizers/registration-service";
+import {
   buildDocumentList,
   getOrganizationServerSnapshot,
   getOrganizationSnapshot,
@@ -440,9 +444,38 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   };
 
   /* ------------------------- Tahap C: Verifikasi --------------------------- */
-  const saveVerifikasiTab = () => {
+  const saveVerifikasiTab = async () => {
     setFieldErrors({});
-    commit({ ...draft }, "Verifikasi & dokumen disimpan.");
+    commit({ ...draft }, "Verifikasi & dokumen dikirim ke antrean Super Admin.");
+
+    const docsWithPreview = (draft.documents || []).map((doc) => {
+      const stored = getPrivateDocument({
+        ownerId,
+        documentId: doc.id,
+        requesterId: ownerId,
+        isAdmin: false,
+      });
+      return {
+        ...doc,
+        file: stored?.fileName || doc.file || (doc.hasFile ? `${doc.id}.pdf` : "-"),
+        mimeType: stored?.mimeType || "",
+        fileUrl: stored?.dataUrl || "",
+      };
+    });
+
+    await syncEoDocumentsToAdmin({
+      organizerId: ownerId,
+      organizationName: draft.name,
+      slug: draft.slug,
+      picName: draft.picName || actorName,
+      email: accountEmail || draft.publicEmail,
+      phone: draft.whatsapp,
+      city: draft.kota,
+      eoType: draft.eoType,
+      category: Array.isArray(draft.kategori) ? draft.kategori[0] : "",
+      documents: docsWithPreview,
+      bank: draft.bank,
+    });
   };
 
   const handleDocumentFile = (docId) => async (event) => {
@@ -581,6 +614,17 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     setBankUnlocked(false);
 
     if (changed) {
+      await syncEoBankToAdmin({
+        organizerId: ownerId,
+        organizationName: draft.name,
+        slug: draft.slug,
+        picName: draft.picName || actorName,
+        email: accountEmail || draft.publicEmail,
+        phone: draft.whatsapp,
+        city: draft.kota,
+        eoType: draft.eoType,
+        bank: { name, number, holder },
+      });
       // Titik sambung notifikasi email ke EO (lihat notifyBankChangeByEmail).
       await notifyBankChangeByEmail({ email: accountEmail, name: saved.name });
     }
@@ -1116,18 +1160,45 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
 function TabSaveBar({ dirty, label, onSave, saveDisabled = false, onPublic }) {
   return (
-    <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 px-5 py-3 shadow-sm backdrop-blur">
-      <span className={`inline-flex items-center gap-2 text-xs font-bold ${dirty ? "text-amber-700" : "text-slate-400"}`}>
-        <Icon name="alert" className="h-4 w-4" />
-        {dirty ? "Perubahan belum disimpan" : "Semua perubahan tersimpan"}
-      </span>
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="sticky bottom-3 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-4 shadow-lg shadow-slate-900/5 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3.5">
+      <div
+        className={`inline-flex items-center gap-2 text-xs font-bold ${
+          dirty ? "text-amber-700" : "text-emerald-700"
+        }`}
+      >
+        <span
+          className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
+            dirty ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"
+          }`}
+        >
+          <Icon name={dirty ? "alert" : "check"} className="h-3.5 w-3.5" />
+        </span>
+        <span>
+          {dirty ? "Perubahan belum disimpan" : "Semua perubahan tersimpan"}
+        </span>
+      </div>
+
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
         {onPublic && (
-          <Button variant="ghost" size="sm" rounded="lg" onClick={onPublic} leftIcon={<Icon name="eye" className="h-4 w-4" />}>
+          <Button
+            variant="outline"
+            size="sm"
+            rounded="xl"
+            onClick={onPublic}
+            className="w-full min-h-10 justify-center sm:w-auto"
+            leftIcon={<Icon name="eye" className="h-4 w-4" />}
+          >
             Lihat tampilan publik
           </Button>
         )}
-        <Button variant="primary" size="sm" rounded="lg" onClick={onSave} disabled={saveDisabled}>
+        <Button
+          variant="primary"
+          size="sm"
+          rounded="xl"
+          onClick={onSave}
+          disabled={saveDisabled}
+          className="w-full min-h-10 justify-center sm:w-auto"
+        >
           {label}
         </Button>
       </div>

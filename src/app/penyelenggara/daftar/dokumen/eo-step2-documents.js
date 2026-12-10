@@ -16,7 +16,10 @@ import {
 import Button from "@/components/ui/button";
 import { FormSelect } from "@/components/ui/form-select";
 import notify from "@/lib/sweetalert";
-import { submitEoApplication } from "@/data/admin-dashboard-store";
+import {
+  prepareDocumentUpload,
+  submitEoRegistration,
+} from "@/features/organizers/registration-service";
 import { maskBankNumber } from "@/lib/organizer-profile-config";
 import {
   validateBank,
@@ -25,7 +28,6 @@ import {
 import {
   EO_BANK_OPTIONS,
   clearEoDraft,
-  formatFileSize,
   getDocumentSlotsByJenis,
   getEoDraftServerSnapshot,
   getEoDraftSnapshot,
@@ -97,7 +99,7 @@ export default function EoStep2Documents() {
     }
   };
 
-  const handleFileChange = (slot, event) => {
+  const handleFileChange = async (slot, event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
@@ -109,15 +111,7 @@ export default function EoStep2Documents() {
       return;
     }
 
-    const docMeta = {
-      slotId: slot.id,
-      label: slot.label,
-      file: file.name,
-      sizeBytes: file.size,
-      sizeLabel: formatFileSize(file.size),
-      mimeType: file.type,
-    };
-
+    const docMeta = await prepareDocumentUpload(file, slot);
     const nextDocs = { ...(draft.documents || {}), [slot.id]: docMeta };
     writeEoDraft({ documents: nextDocs });
 
@@ -203,7 +197,7 @@ export default function EoStep2Documents() {
 
     setSubmitting(true);
     try {
-      const created = submitEoApplication({
+      const created = await submitEoRegistration({
         name: draft.name,
         jenis: draft.jenis,
         category: draft.category,
@@ -227,6 +221,8 @@ export default function EoStep2Documents() {
       setErrors({});
       setSubmittedApp(created);
       notify.success("Pengajuan EO & dokumen berhasil dikirim ke Super Admin!");
+    } catch (err) {
+      notify.error(err?.message || "Gagal mengirim pengajuan EO. Silakan coba lagi.");
     } finally {
       setSubmitting(false);
     }
@@ -341,7 +337,7 @@ export default function EoStep2Documents() {
                   onClick={() => {
                     setSubmittedApp(null);
                     clearEoDraft();
-                    router.push("/organizer/daftar");
+                    router.push("/penyelenggara/daftar");
                   }}
                 >
                   Ajukan Penyelenggara Lain
@@ -375,7 +371,7 @@ export default function EoStep2Documents() {
           </p>
           <div className="pt-2">
             <Button
-              href="/organizer/daftar"
+              href="/penyelenggara/daftar"
               variant="primary"
               rounded="xl"
               leftIcon={<ArrowLeft className="h-4 w-4" />}
@@ -412,7 +408,7 @@ export default function EoStep2Documents() {
               </p>
             </div>
             <Link
-              href="/organizer/daftar"
+              href="/penyelenggara/daftar"
               className="shrink-0 text-xs font-bold text-brand-700 hover:underline"
             >
               Ubah Tahap 1
@@ -495,8 +491,18 @@ export default function EoStep2Documents() {
 
                     {uploaded && (
                       <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-emerald-200/80 bg-white px-3 py-2 text-xs">
-                        <div className="flex min-w-0 items-center gap-2">
-                          <FileText className="h-4 w-4 shrink-0 text-emerald-600" />
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {uploaded.fileUrl &&
+                          String(uploaded.mimeType || "").startsWith("image/") ? (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={uploaded.fileUrl}
+                              alt={`Pratinjau ${slot.label}`}
+                              className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 object-cover"
+                            />
+                          ) : (
+                            <FileText className="h-4 w-4 shrink-0 text-emerald-600" />
+                          )}
                           <span className="truncate font-semibold text-slate-800">
                             {uploaded.file}
                           </span>
@@ -629,7 +635,7 @@ export default function EoStep2Documents() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-5">
             <Link
-              href="/organizer/daftar"
+              href="/penyelenggara/daftar"
               className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 transition hover:text-slate-900"
             >
               <ArrowLeft className="h-4 w-4" />

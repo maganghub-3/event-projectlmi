@@ -70,7 +70,7 @@ function LeftBrandShowcase({ slides = [] }) {
               alt={BRAND.name}
               width={180}
               height={87}
-              priority
+              loading="eager"
               className="relative z-10 h-auto w-full object-contain drop-shadow-[0_8px_20px_rgba(15,23,42,0.45)] transition-transform duration-500 group-hover:scale-105"
             />
           </Link>

@@ -110,20 +110,21 @@ function AdminTransactionsContent() {
   return (
     <div className="space-y-6">
       {/* Tabs */}
-      <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="grid grid-cols-2 sm:inline-flex gap-1.5">
           <button
             type="button"
             onClick={() => setTab("transaksi")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
               tab === "transaksi"
                 ? "bg-brand-600 text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            <span>Semua Transaksi</span>
+            <span className="sm:hidden">Transaksi</span>
+            <span className="hidden sm:inline">Semua Transaksi</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+              className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
                 tab === "transaksi" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
               }`}
             >
@@ -134,15 +135,16 @@ function AdminTransactionsContent() {
           <button
             type="button"
             onClick={() => setTab("refund")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
               tab === "refund"
                 ? "bg-brand-600 text-white shadow-sm"
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            <span>Pengajuan Refund</span>
+            <span className="sm:hidden">Refund</span>
+            <span className="hidden sm:inline">Pengajuan Refund</span>
             <span
-              className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+              className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
                 tab === "refund"
                   ? "bg-white/20 text-white"
                   : pendingRefundCount > 0
@@ -156,7 +158,13 @@ function AdminTransactionsContent() {
         </div>
 
         {tab === "transaksi" && (
-          <Button variant="outline" size="sm" rounded="xl" onClick={handleExportTx}>
+          <Button
+            variant="outline"
+            size="sm"
+            rounded="xl"
+            onClick={handleExportTx}
+            className="w-full sm:w-auto justify-center"
+          >
             Export CSV
           </Button>
         )}
@@ -177,12 +185,12 @@ function AdminTransactionsContent() {
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="grid grid-cols-2 sm:flex sm:items-center gap-2">
               <FormSelect
                 name="txMethodFilter"
                 value={methodFilter}
                 onValueChange={setMethodFilter}
-                className="w-40"
+                className="w-full sm:w-40"
                 options={[
                   { value: "ALL", label: "Semua Metode" },
                   { value: "QRIS", label: "QRIS" },
@@ -194,7 +202,7 @@ function AdminTransactionsContent() {
                 name="txStatusFilter"
                 value={statusFilter}
                 onValueChange={setStatusFilter}
-                className="w-44"
+                className="w-full sm:w-44"
                 options={[
                   { value: "ALL", label: "Semua Status" },
                   { value: "DIBAYAR", label: "Lunas" },
@@ -231,7 +239,7 @@ function AdminTransactionsContent() {
                         <p className="font-bold text-slate-900">{tx.buyer}</p>
                         <p className="text-[11px] text-slate-400">{tx.email}</p>
                       </td>
-                      <td className="py-3.5 max-w-[220px]">
+                      <td className="py-3.5 max-w-55">
                         <p className="font-semibold text-slate-800 truncate" title={tx.event}>{tx.event}</p>
                         <p className="text-[11px] text-slate-400">{tx.organizer} • {tx.ticketsCount} tiket</p>
                       </td>

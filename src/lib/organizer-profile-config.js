@@ -1,3 +1,5 @@
+import { EVENT_CATEGORIES } from "../constants/event-categories.js";
+
 // Satu sumber konfigurasi untuk pengaturan profil penyelenggara (EO).
 // Dipakai bersama oleh dashboard EO, halaman publik, dan kartu "Diselenggarakan oleh".
 
@@ -40,6 +42,7 @@ export const RESERVED_ORGANIZER_SLUGS = [
   "authentication",
   "checkout",
   "penyelenggara",
+  "daftar",
   "login",
   "register",
   "scan",
@@ -117,13 +120,10 @@ export const BANK_VERIFICATION = {
 };
 
 // Dapat dipakai kembali oleh wizard acara bila ingin satu daftar kategori.
-export const EVENT_CATEGORY_OPTIONS = [
-  { id: "musik", label: "Musik & Konser" },
-  { id: "festival", label: "Festival & Kuliner" },
-  { id: "workshop", label: "Workshop & Kelas" },
-  { id: "seni", label: "Seni & Pameran" },
-  { id: "olahraga", label: "Olahraga & Komunitas" },
-];
+export const EVENT_CATEGORY_OPTIONS = EVENT_CATEGORIES.map(({ id, label }) => ({
+  id,
+  label,
+}));
 
 export function maskBankNumber(number = "") {
   const digits = String(number).replace(/\D/g, "");

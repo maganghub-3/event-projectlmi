@@ -1,6 +1,6 @@
 // Penyimpanan sementara (sessionStorage) untuk alur pendaftaran EO 2 tahap:
-// Tahap 1 (/organizer/daftar) -> Informasi EO & PIC
-// Tahap 2 (/organizer/daftar/dokumen) -> Unggah Dokumen Legalitas & Rekening
+// Tahap 1 (/penyelenggara/daftar) -> Informasi EO & PIC
+// Tahap 2 (/penyelenggara/daftar/dokumen) -> Unggah Dokumen Legalitas & Rekening
 
 const DRAFT_KEY = "lmi_eo_registration_draft_v1";
 
@@ -11,12 +11,19 @@ export const EO_TYPE_OPTIONS = [
 ];
 
 export const EO_CATEGORY_OPTIONS = [
-  { value: "Sosial & Keagamaan", label: "Sosial, Kajian & Keagamaan" },
-  { value: "Festival Musik", label: "Festival & Konser Musik" },
-  { value: "Workshop & Seni", label: "Workshop, Kelas & Seni" },
-  { value: "Teknologi & Bisnis", label: "Teknologi, Seminar & Bisnis" },
-  { value: "Kuliner & Lifestyle", label: "Kuliner, Bazar & Lifestyle" },
-  { value: "Olahraga", label: "Olahraga & Lari" },
+  { value: "Kajian & Amal", label: "Kajian, Keagamaan & Amal" },
+  { value: "Musik & Konser", label: "Musik & Konser" },
+  { value: "Festival & Kuliner", label: "Festival, Kuliner & Bazar" },
+  { value: "Workshop & Kelas", label: "Workshop, Seminar & Kelas" },
+  { value: "Konferensi & Bisnis", label: "Konferensi, Summit & Bisnis" },
+  { value: "Olahraga & Lari", label: "Olahraga & Lari" },
+  { value: "Kompetisi & Turnamen", label: "Kompetisi, Lomba & Turnamen" },
+  { value: "Komedi & Talkshow", label: "Komedi, Talkshow & Fan Meeting" },
+  { value: "Seni & Pameran", label: "Seni, Teater & Pameran" },
+  { value: "Anak & Keluarga", label: "Anak, Parenting & Keluarga" },
+  { value: "Wisata & Open Trip", label: "Wisata, Open Trip & Retret" },
+  { value: "Kampus & Reuni", label: "Event Kampus, Sekolah & Reuni" },
+  { value: "Relawan & Sosial", label: "Relawan & Aksi Sosial" },
   { value: "Lainnya", label: "Lainnya" },
 ];
 

@@ -276,7 +276,7 @@ export default function EoApplicationsView() {
       <div
         role="tablist"
         aria-label="Filter status pengajuan EO"
-        className="flex flex-wrap items-center gap-1.5 border-b border-slate-200/90 pb-3"
+        className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-200/90 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible"
       >
         {EO_APPLICATION_STATUS_TABS.map((tab) => {
           const isSelected = activeStatus === tab.id;
@@ -296,7 +296,7 @@ export default function EoApplicationsView() {
               onClick={() =>
                 updateUrlParams({ status: tab.id }, { resetPage: true })
               }
-              className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1 cursor-pointer ${
+              className={`inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1 cursor-pointer ${
                 isSelected
                   ? "bg-brand-700 text-white shadow-2xs"
                   : "bg-white text-slate-700 border border-slate-200/90 hover:bg-slate-50 hover:text-slate-950"

@@ -6,13 +6,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
+import { HeartHandshake, Trash2 } from "lucide-react";
 import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
 import BookingCountdown from "@/components/booking/booking-countdown";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
-import InfaqSelector from "@/components/booking/infaq-selector";
 import BrandedLoader from "@/components/layout/branded-loader";
 import Button from "@/components/ui/button";
 import { CheckoutSkeleton } from "@/components/ui/skeleton";
@@ -138,7 +138,8 @@ export default function CheckoutView() {
         return;
       }
 
-      const ticketCount = draft.qty * (draft.ticketCount || 1);
+      const ticketCount = Math.max(0, Number(draft.qty || 0)) * Number(draft.ticketCount || 1);
+      const hasAddons = Array.isArray(draft.addons) && draft.addons.length > 0;
       const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
       const hasBuyer =
         Boolean(draft.buyer?.name) &&
@@ -147,17 +148,23 @@ export default function CheckoutView() {
         Boolean(draft.buyer?.identityNumber);
       const completeDetails =
         hasBuyer &&
-        draft.attendees?.length === ticketCount &&
-        draft.attendees.every(
-          (person) =>
-            person.name &&
-            person.phone &&
-            person.email &&
-            person.identityNumber &&
-            person.gender
-        );
+        (ticketCount === 0
+          ? hasAddons
+          : draft.attendees?.length === ticketCount &&
+            draft.attendees.every(
+              (person) =>
+                person.name &&
+                person.phone &&
+                person.email &&
+                person.identityNumber &&
+                person.gender
+            ));
 
-      if (!foundEvent || ticketCount > availableTickets(foundEvent) || !completeDetails) {
+      if (
+        !foundEvent ||
+        (ticketCount > 0 && ticketCount > availableTickets(foundEvent)) ||
+        !completeDetails
+      ) {
         if (active) setLoading(false);
         router.replace("/checkout/pemesan");
         return;
@@ -180,8 +187,8 @@ export default function CheckoutView() {
   const onSubmit = async (values) => {
     if (!order || !event || paying) return;
 
-    const ticketCount = order.qty * (order.ticketCount || 1);
-    if (ticketCount > availableTickets(event)) {
+    const ticketCount = Math.max(0, Number(order.qty || 0)) * Number(order.ticketCount || 1);
+    if (ticketCount > 0 && ticketCount > availableTickets(event)) {
       notify.error("Sisa tiket sudah berkurang. Silakan pesan ulang.");
       router.push(`/event/${event.slug}/tiket`);
       return;
@@ -234,7 +241,9 @@ export default function CheckoutView() {
                 </span>
                 <h1 className="mt-3 text-2xl font-black sm:text-3xl">Pembayaran Berhasil!</h1>
                 <p className="mt-1 text-sm text-white/85">
-                  E-ticket untuk &ldquo;{event.title}&rdquo; sudah siap.
+                  {paidOrder.tickets?.length > 0
+                    ? `E-ticket untuk "${event.title}" sudah siap.`
+                    : `Bukti pesanan merchandise untuk "${event.title}" sudah siap.`}
                 </p>
               </div>
 
@@ -250,6 +259,9 @@ export default function CheckoutView() {
                     {Number(paidOrder.infaq) > 0 && (
                       <p className="mt-0.5 text-[11px] font-semibold text-emerald-700">
                         Termasuk infaq kebaikan {formatRupiah(paidOrder.infaq)}
+                        {paidOrder.infaqProgram?.title
+                          ? ` (${paidOrder.infaqProgram.title})`
+                          : ""}
                       </p>
                     )}
                   </div>
@@ -268,8 +280,9 @@ export default function CheckoutView() {
                   </div>
                 </div>
 
+                {Array.isArray(paidOrder.attendees) && paidOrder.attendees.length > 0 && (
                 <div className="mt-4 space-y-3">
-                  {(paidOrder.attendees || [paidOrder.buyer]).map((person, index) => (
+                  {paidOrder.attendees.map((person, index) => (
                     <div key={index} className="rounded-2xl border border-slate-200 p-5">
                       <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
                         Pemegang Tiket {index + 1}
@@ -299,40 +312,109 @@ export default function CheckoutView() {
                             {identityLabel(person.identityType)} • {person.identityNumber || "-"}
                           </p>
                         </div>
+                        {Array.isArray(paidOrder.includedItems) &&
+                          paidOrder.includedItems.length > 0 && (
+                            <div className="sm:col-span-2">
+                              <p className="font-bold text-slate-400">
+                                Merchandise Termasuk
+                              </p>
+                              <div className="mt-1 flex flex-wrap gap-1.5">
+                                {paidOrder.includedItems.map((merch) => (
+                                  <span
+                                    key={merch.id}
+                                    className="inline-flex rounded-lg bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-700"
+                                  >
+                                    {merch.name}:{" "}
+                                    {person?.merchChoices?.[merch.id] || "-"}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        {Array.isArray(paidOrder.attendeeFields) &&
+                          paidOrder.attendeeFields.map((field) => {
+                            const ans = person?.customAnswers?.[field.id];
+                            if (!ans) return null;
+                            return (
+                              <div key={field.id}>
+                                <p className="font-bold text-slate-400">{field.label}</p>
+                                <p className="mt-0.5 font-semibold text-slate-800">{ans}</p>
+                              </div>
+                            );
+                          })}
                       </div>
                     </div>
                   ))}
                 </div>
+                )}
 
-                <h2 className="mt-6 text-sm font-extrabold text-slate-900">
-                  E-Ticket ({paidOrder.tickets.length})
-                </h2>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  {paidOrder.tickets.map((code, index) => (
-                    <div
-                      key={code}
-                      className="rounded-2xl border border-dashed border-brand-200 bg-brand-50/50 p-4"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
-                            Tiket {index + 1}
-                          </p>
-                          <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900">
-                            {event.title}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-slate-500">
-                            {formatDate(event)} • {event.time}
+                {Array.isArray(paidOrder.addons) && paidOrder.addons.length > 0 && (
+                  <div className="mt-5 rounded-2xl border border-brand-200 bg-brand-50/40 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-extrabold text-brand-800">
+                        Merchandise Add-On (Tunjukkan Kode di Booth Merch)
+                      </p>
+                      {paidOrder.merchCode && (
+                        <span className="rounded-lg bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-brand-700 ring-1 ring-brand-200">
+                          {paidOrder.merchCode}
+                        </span>
+                      )}
+                    </div>
+                    <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
+                      {paidOrder.addons.map((item, idx) => (
+                        <li
+                          key={`${item.addonId || idx}-${item.variant || ""}`}
+                          className="flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <span className="font-semibold">
+                            {item.name}
+                            {item.variant ? ` (${item.variant})` : ""} ×{item.qty}
+                            <span className="ml-1.5 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500 ring-1 ring-slate-200">
+                              {item.pickupMode === "DELIVERY" ? "Pengiriman" : "Ambil di Venue"}
+                            </span>
+                          </span>
+                          <span className="font-bold text-slate-900 tabular-nums">
+                            {formatRupiah(Number(item.price || 0) * Number(item.qty || 0))}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {Array.isArray(paidOrder.tickets) && paidOrder.tickets.length > 0 && (
+                  <>
+                    <h2 className="mt-6 text-sm font-extrabold text-slate-900">
+                      E-Ticket ({paidOrder.tickets.length})
+                    </h2>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {paidOrder.tickets.map((code, index) => (
+                        <div
+                          key={code}
+                          className="rounded-2xl border border-dashed border-brand-200 bg-brand-50/50 p-4"
+                        >
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
+                                Tiket {index + 1}
+                              </p>
+                              <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900">
+                                {event.title}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                {formatDate(event)} • {event.time}
+                              </p>
+                            </div>
+                            <Icon name="ticket" className="h-5 w-5 shrink-0 text-brand-600" />
+                          </div>
+                          <p className="mt-3 border-t border-dashed border-brand-200 pt-2 font-mono text-xs font-bold text-slate-700">
+                            {code}
                           </p>
                         </div>
-                        <Icon name="ticket" className="h-5 w-5 shrink-0 text-brand-600" />
-                      </div>
-                      <p className="mt-3 border-t border-dashed border-brand-200 pt-2 font-mono text-xs font-bold text-slate-700">
-                        {code}
-                      </p>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </>
+                )}
 
                 <div className="mt-6 flex flex-col gap-3 sm:flex-row">
                   <Link
@@ -391,12 +473,12 @@ export default function CheckoutView() {
           <>
             <div className="flex items-center justify-between gap-2">
               <Link
-                href="/checkout/pemesan"
+                href="/checkout/infaq"
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline shrink-0"
               >
                 <Icon name="arrowLeft" className="h-4 w-4 shrink-0" />
                 <span className="sm:hidden">Kembali</span>
-                <span className="hidden sm:inline">Kembali ke Detail Pemesan</span>
+                <span className="hidden sm:inline">Kembali ke Infaq Kebaikan</span>
               </Link>
 
               <div className="hidden lg:block">
@@ -476,94 +558,206 @@ export default function CheckoutView() {
                     />
                   </section>
 
-                  <InfaqSelector
-                    value={Number(order.infaq || 0)}
-                    inputId="checkout-custom-infaq"
-                    onChange={(nextInfaq) => {
-                      const updated = updateOrderInfaq(order.id, nextInfaq);
-                      if (updated) setOrder(updated);
-                    }}
-                  />
+                  {/* Ringkasan Infaq Kebaikan yang dipilih (tautan ubah ke /checkout/infaq) */}
+                  <section className="rounded-3xl border border-slate-200/80 bg-white p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+                          <HeartHandshake className="h-5 w-5" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-sm font-extrabold text-slate-900">
+                              Infaq Kebaikan
+                            </h2>
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                              Opsional
+                            </span>
+                          </div>
+                          {Number(order.infaq) > 0 ? (
+                            <>
+                              <p className="mt-0.5 text-xs font-bold text-emerald-700 tabular-nums">
+                                +{formatRupiah(order.infaq)}
+                                {order.infaqProgram?.title
+                                  ? ` • ${order.infaqProgram.title}`
+                                  : ""}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-slate-500">
+                                Disalurkan melalui Lembaga Manajemen Infaq (LMI).
+                              </p>
+                            </>
+                          ) : (
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              Belum ditambahkan. Kamu bisa menyertakan infaq sebelum membayar.
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Link
+                          href="/checkout/infaq"
+                          className="inline-flex items-center rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-1.5 text-xs font-bold text-brand-700 transition hover:bg-brand-100"
+                        >
+                          {Number(order.infaq) > 0 ? "Ubah" : "Tambah Infaq"}
+                        </Link>
+                        {Number(order.infaq) > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const updated = updateOrderInfaq(order.id, 0, null);
+                              if (updated) {
+                                setOrder(updated);
+                                notify.toast("Infaq kebaikan dihapus dari pesanan.");
+                              }
+                            }}
+                            aria-label="Hapus infaq kebaikan"
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Hapus</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </section>
 
                   <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-[11px] leading-relaxed text-amber-800">
                     <strong>Catatan simulasi:</strong> tidak ada pembayaran sungguhan yang diproses. Pesanan hanya disimpan di browser ini dan siap dihubungkan ke API/payment gateway nanti.
                   </div>
-
-                  <Button
-                    type="submit"
-                    variant="primary"
-                    size="lg"
-                    rounded="2xl"
-                    fullWidth
-                    isLoading={form.formState.isSubmitting}
-                    className="hidden lg:inline-flex py-4 text-sm font-extrabold"
-                  >
-                    Bayar {formatRupiah(order.total)}
-                  </Button>
                 </form>
               </Form>
 
               <aside className="lg:col-span-5">
-                <div className="lg:sticky lg:top-24 rounded-3xl border border-slate-200/80 bg-white p-6">
-                  <h2 className="text-sm font-extrabold text-slate-900">Ringkasan Pesanan</h2>
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-400">{order.id}</p>
+                <div className="lg:sticky lg:top-24 space-y-4">
+                  <div className="rounded-3xl border border-slate-200/80 bg-white p-6">
+                    <h2 className="text-sm font-extrabold text-slate-900">Ringkasan Pesanan</h2>
+                    <p className="mt-0.5 font-mono text-[11px] text-slate-400">{order.id}</p>
 
-                  <div className="mt-4 flex gap-3">
-                    <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-                      <Image src={event.image} alt={event.alt} fill sizes="96px" className="object-cover" />
+                    <div className="mt-4 flex gap-3">
+                      <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100">
+                        <Image src={event.image} alt={event.alt} fill sizes="96px" className="object-cover" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-extrabold leading-snug text-slate-900">{event.title}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">{formatDate(event)} • {event.time}</p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500">{event.venue}</p>
+                        <p className="mt-1 inline-flex rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
+                          {Number(order.qty || 0) > 0
+                            ? `${order.ticketTypeName} • ${order.qty} paket`
+                            : "Merchandise Saja"}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-extrabold leading-snug text-slate-900">{event.title}</p>
-                      <p className="mt-1 text-[11px] text-slate-500">{formatDate(event)} • {event.time}</p>
-                      <p className="mt-0.5 truncate text-[11px] text-slate-500">{event.venue}</p>
-                      <p className="mt-1 inline-flex rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
-                        {order.ticketTypeName} • {order.qty} paket
+
+                    <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs">
+                      {Number(order.qty || 0) > 0 && (
+                        <div className="flex justify-between text-slate-500">
+                          <span>{order.ticketTypeName} × {order.qty} paket</span>
+                          <span className="font-semibold text-slate-700">
+                            {formatRupiah(
+                              order.subtotal ??
+                                order.total - Number(order.infaq || 0) - Number(order.addonsSubtotal || 0)
+                            )}
+                          </span>
+                        </div>
+                      )}
+                      {Array.isArray(order.addons) && order.addons.length > 0 && (
+                        <div className={`space-y-1 ${Number(order.qty || 0) > 0 ? "border-t border-slate-100 pt-2" : ""}`}>
+                          <div className="flex justify-between text-slate-500">
+                            <span>Merchandise Add-On</span>
+                            <span className="font-semibold text-slate-700 tabular-nums">
+                              {formatRupiah(
+                                order.addonsSubtotal ??
+                                  order.addons.reduce(
+                                    (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0),
+                                    0
+                                  )
+                              )}
+                            </span>
+                          </div>
+                          <ul className="space-y-0.5 text-[11px] text-slate-400">
+                            {order.addons.map((item, idx) => (
+                              <li key={`${item.addonId || idx}-${item.variant || ""}`}>
+                                • {item.name}
+                                {item.variant ? ` (${item.variant})` : ""} ×{item.qty}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {Number(order.infaq) > 0 && (
+                        <div className="flex items-start justify-between gap-2 text-emerald-700">
+                          <div className="min-w-0">
+                            <span className="block font-semibold">Infaq kebaikan</span>
+                            {order.infaqProgram?.title && (
+                              <span className="block text-[11px] text-emerald-600/90">
+                                {order.infaqProgram.title}
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0 font-bold tabular-nums">
+                            +{formatRupiah(order.infaq)}
+                          </span>
+                        </div>
+                      )}
+                      <div className="flex justify-between text-slate-500">
+                        <span>Biaya layanan</span>
+                        <span className="font-bold text-emerald-600">Gratis</span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex items-end justify-between border-t border-slate-100 pt-4">
+                      <span className="text-xs font-bold text-slate-500">Total Pembayaran</span>
+                      <span className="text-xl font-black text-brand-700">{formatRupiah(order.total)}</span>
+                    </div>
+
+                    <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                        {attendees.length > 0
+                          ? "Data pemesan & pemegang tiket"
+                          : "Data pemesan merchandise"}
+                      </p>
+                      <p className="text-xs font-bold text-slate-800">
+                        Pemesan: {order.buyer?.name || attendees[0]?.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {order.buyer?.email || attendees[0]?.email}
+                        {attendees.length > 0 ? ` • ${attendees.length} pemegang tiket` : " • Tanpa tiket masuk"}
                       </p>
                     </div>
-                  </div>
 
-                  <div className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs">
-                    <div className="flex justify-between text-slate-500">
-                      <span>{order.ticketTypeName} × {order.qty} paket</span>
-                      <span className="font-semibold text-slate-700">
-                        {formatRupiah(order.subtotal ?? (order.total - Number(order.infaq || 0)))}
+                    <div className="mt-4 flex items-center justify-center gap-4 text-xs font-bold">
+                      <Link
+                        href="/checkout/pemesan"
+                        className="text-brand-700 hover:underline"
+                      >
+                        Ubah detail pemesan
+                      </Link>
+                      <span className="text-slate-300" aria-hidden="true">
+                        •
                       </span>
-                    </div>
-                    {Number(order.infaq) > 0 && (
-                      <div className="flex justify-between text-emerald-700">
-                        <span>Infaq kebaikan</span>
-                        <span className="font-bold">+{formatRupiah(order.infaq)}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-slate-500">
-                      <span>Biaya layanan</span>
-                      <span className="font-bold text-emerald-600">Gratis</span>
+                      <Link
+                        href="/checkout/infaq"
+                        className="text-emerald-700 hover:underline"
+                      >
+                        {Number(order.infaq) > 0 ? "Ubah infaq" : "Tambah infaq"}
+                      </Link>
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-end justify-between border-t border-slate-100 pt-4">
-                    <span className="text-xs font-bold text-slate-500">Total Pembayaran</span>
-                    <span className="text-xl font-black text-brand-700">{formatRupiah(order.total)}</span>
-                  </div>
-
-                  <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Data pemesan &amp; pemegang tiket
-                    </p>
-                    <p className="text-xs font-bold text-slate-800">
-                      Pemesan: {order.buyer?.name || attendees[0]?.name}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {order.buyer?.email || attendees[0]?.email} • {attendees.length} pemegang tiket
-                    </p>
-                  </div>
-
-                  <Link
-                    href="/checkout/pemesan"
-                    className="mt-4 block text-center text-xs font-bold text-brand-700 hover:underline"
+                  <Button
+                    type="submit"
+                    form="checkout-form"
+                    variant="primary"
+                    size="lg"
+                    rounded="2xl"
+                    fullWidth
+                    isLoading={paying || form.formState.isSubmitting}
+                    className="hidden lg:inline-flex py-4 text-sm font-extrabold"
                   >
-                    Ubah detail pemesan
-                  </Link>
+                    Bayar {formatRupiah(order.total)}
+                  </Button>
                 </div>
               </aside>
             </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
@@ -78,30 +79,32 @@ function AdminSettingsContent() {
   return (
     <div className="space-y-6">
       {/* Tabs */}
-      <div className="bg-white p-2 rounded-2xl border border-slate-200/80 shadow-sm flex flex-wrap gap-1.5">
+      <div className="bg-white p-1.5 sm:p-2 rounded-2xl border border-slate-200/80 shadow-sm grid grid-cols-2 sm:inline-flex gap-1.5">
         <button
           type="button"
           onClick={() => setTab("pengaturan")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition ${
+          className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold text-center whitespace-nowrap transition cursor-pointer ${
             tab === "pengaturan"
               ? "bg-brand-600 text-white shadow-sm"
               : "text-slate-600 hover:bg-slate-100"
           }`}
         >
-          Konfigurasi Platform
+          <span className="sm:hidden">Konfigurasi</span>
+          <span className="hidden sm:inline">Konfigurasi Platform</span>
         </button>
         <button
           type="button"
           onClick={() => setTab("audit")}
-          className={`px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+          className={`px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
             tab === "audit"
               ? "bg-brand-600 text-white shadow-sm"
               : "text-slate-600 hover:bg-slate-100"
           }`}
         >
-          <span>Log Audit Sistem</span>
+          <span className="sm:hidden">Log Audit</span>
+          <span className="hidden sm:inline">Log Audit Sistem</span>
           <span
-            className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
+            className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-extrabold tabular-nums ${
               tab === "audit" ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
             }`}
           >
@@ -169,7 +172,14 @@ function AdminSettingsContent() {
               <div>
                 <h2 className="text-base font-extrabold text-slate-900">Pengaturan Infaq Kebaikan</h2>
                 <p className="text-xs text-slate-500">
-                  Mengatur opsi donasi/infaq opsional yang muncul saat pemilihan tiket dan halaman checkout.
+                  Pengaturan ringkas di bawah bersifat cadangan. Daftar multi-program dan preset nominal checkout kini dikelola langsung di{" "}
+                  <Link
+                    href="/dashboard-admin/infaq"
+                    className="font-bold text-brand-700 hover:underline"
+                  >
+                    menu Program Infaq
+                  </Link>
+                  .
                 </p>
               </div>
               <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">

@@ -125,14 +125,14 @@ export default function EoDetailView({ id }) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <Button
           href="/dashboard-admin/eo/semua"
           variant="outline"
           size="sm"
           rounded="xl"
           leftIcon={<ArrowLeft className="h-4 w-4" />}
-          className="hover:translate-y-0"
+          className="w-full justify-center hover:translate-y-0 sm:w-auto"
         >
           Kembali ke Semua Penyelenggara
         </Button>
@@ -152,8 +152,8 @@ export default function EoDetailView({ id }) {
           }
           className={
             isSuspended
-              ? "bg-emerald-600 hover:bg-emerald-700 hover:translate-y-0"
-              : "border-rose-300 text-rose-700 hover:bg-rose-50 hover:translate-y-0"
+              ? "w-full justify-center bg-emerald-600 hover:bg-emerald-700 hover:translate-y-0 sm:w-auto"
+              : "w-full justify-center border-rose-300 text-rose-700 hover:bg-rose-50 hover:translate-y-0 sm:w-auto"
           }
         >
           {isSuspended ? "Aktifkan Kembali EO" : "Tangguhkan Akun EO"}

@@ -1,11 +1,10 @@
 // Penyimpanan lokal Cerita Event untuk prototipe tanpa backend/database.
+import { EVENT_CATEGORIES } from "@/constants/event-categories";
 
-export const CATEGORIES = [
-  { id: "musik", label: "Konser Musik" },
-  { id: "festival", label: "Festival Kuliner" },
-  { id: "olahraga", label: "Olahraga & Komunitas" },
-  { id: "workshop", label: "Workshop & Summit" },
-];
+export const CATEGORIES = EVENT_CATEGORIES.map(({ id, label }) => ({
+  id,
+  label,
+}));
 
 export const STATUS_META = {
   published: {

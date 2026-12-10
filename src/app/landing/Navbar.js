@@ -20,7 +20,7 @@ const getServerSessionSnapshot = () => null;
 
 const NAV_LINKS = [
   { id: "event",   label: "Event" },
-  { id: "kategori",label: "Kategori" },
+  { id: "explore", label: "Explore", href: "/explore" },
   { id: "blog",    label: "Blog & Berita" },
   { id: "bantuan", label: "Bantuan" },
 ];
@@ -88,8 +88,11 @@ export default function Navbar() {
     };
   }, [profileMenuOpen]);
 
-  // Jika di sub-kategori, aktifkan menu 'kategori', jika di home gunakan scrollActiveId
-  const activeId = pathname.startsWith("/sub-kategori") ? "kategori" : scrollActiveId;
+  // Jika di halaman explore / sub-kategori, aktifkan menu 'explore'; di home pakai scrollActiveId
+  const activeId =
+    pathname.startsWith("/explore") || pathname.startsWith("/sub-kategori")
+      ? "explore"
+      : scrollActiveId;
 
   // Kunci scroll halaman & dukung tombol Escape saat menu mobile layar penuh terbuka
   useEffect(() => {
@@ -198,20 +201,14 @@ export default function Navbar() {
               aria-hidden="true"
               className="absolute top-1.5 h-[calc(100%-12px)] rounded-full bg-white shadow-sm border border-slate-200/60 transition-all duration-300 ease-out pointer-events-none"
             />
-            {NAV_LINKS.map(({ id, label }) => (
-              <a
-                key={id}
-                href={isHome ? `#${id}` : `/#${id}`}
-                data-nav={id}
-                onClick={() => setScrollActiveId(id)}
-                className={`group relative z-10 px-4 py-2 rounded-full transition-colors duration-200 ${
-                  activeId === id
-                    ? "text-slate-900 font-bold"
-                    : "text-brand-600 hover:text-[#ffaa22]"
-                }`}
-              >
-                {label}
-                {/* Garis bawah: tampil saat aktif & saat hover */}
+            {NAV_LINKS.map(({ id, label, href }) => {
+              const targetHref = href || (isHome ? `#${id}` : `/#${id}`);
+              const cls = `group relative z-10 px-4 py-2 rounded-full transition-colors duration-200 ${
+                activeId === id
+                  ? "text-slate-900 font-bold"
+                  : "text-brand-600 hover:text-[#ffaa22]"
+              }`;
+              const underline = (
                 <span
                   aria-hidden="true"
                   className={`absolute bottom-0.5 left-1/2 -translate-x-1/2 h-0.5 rounded-full bg-brand-600 transition-all duration-200 ${
@@ -220,8 +217,35 @@ export default function Navbar() {
                       : "w-0 opacity-0 group-hover:w-4 group-hover:opacity-100"
                   }`}
                 />
-              </a>
-            ))}
+              );
+
+              if (href) {
+                return (
+                  <Link
+                    key={id}
+                    href={targetHref}
+                    data-nav={id}
+                    className={cls}
+                  >
+                    {label}
+                    {underline}
+                  </Link>
+                );
+              }
+
+              return (
+                <a
+                  key={id}
+                  href={targetHref}
+                  data-nav={id}
+                  onClick={() => setScrollActiveId(id)}
+                  className={cls}
+                >
+                  {label}
+                  {underline}
+                </a>
+              );
+            })}
           </nav>
 
           {/* Action Buttons */}
@@ -383,8 +407,36 @@ export default function Navbar() {
               Menu Utama
             </p>
             <div className="mt-3 space-y-1.5">
-              {NAV_LINKS.map(({ id, label }) => {
+              {NAV_LINKS.map(({ id, label, href }) => {
                 const isActive = activeId === id;
+                const itemCls = `flex min-h-13.5 items-center justify-between rounded-2xl px-4 text-base font-bold transition ${
+                  isActive
+                    ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200/80"
+                    : "text-slate-800 hover:bg-slate-50"
+                }`;
+                const arrow = (
+                  <Icon
+                    name="arrowRight"
+                    className={`h-4 w-4 ${
+                      isActive ? "text-brand-600" : "text-slate-300"
+                    }`}
+                  />
+                );
+
+                if (href) {
+                  return (
+                    <Link
+                      key={id}
+                      href={href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className={itemCls}
+                    >
+                      <span>{label}</span>
+                      {arrow}
+                    </Link>
+                  );
+                }
+
                 return (
                   <a
                     key={id}
@@ -393,19 +445,10 @@ export default function Navbar() {
                       setMobileMenuOpen(false);
                       setScrollActiveId(id);
                     }}
-                    className={`flex min-h-13.5 items-center justify-between rounded-2xl px-4 text-base font-bold transition ${
-                      isActive
-                        ? "bg-brand-50 text-brand-700 ring-1 ring-brand-200/80"
-                        : "text-slate-800 hover:bg-slate-50"
-                    }`}
+                    className={itemCls}
                   >
                     <span>{label}</span>
-                    <Icon
-                      name="arrowRight"
-                      className={`h-4 w-4 ${
-                        isActive ? "text-brand-600" : "text-slate-300"
-                      }`}
-                    />
+                    {arrow}
                   </a>
                 );
               })}
@@ -425,7 +468,7 @@ export default function Navbar() {
                   <Icon name="arrowRight" className="h-4 w-4 text-slate-300" />
                 </Link>
                 <Link
-                  href="/organizer/daftar"
+                  href="/penyelenggara/daftar"
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex min-h-11.5 items-center justify-between rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 hover:text-brand-700"
                 >

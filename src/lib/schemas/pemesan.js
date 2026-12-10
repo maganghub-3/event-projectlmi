@@ -49,13 +49,16 @@ export const buyerSchema = z
   .object(basePersonFields)
   .superRefine(refineIdentityNumber);
 
-// Detail Pesanan / Pemegang Tiket (per tiket): sama dengan Data Pemesan + Jenis Kelamin.
+// Detail Pesanan / Pemegang Tiket (per tiket): sama dengan Data Pemesan + Jenis Kelamin
+// + pilihan varian merchandise & jawaban pertanyaan tambahan (opsional per tiket).
 export const attendeeSchema = z
   .object({
     ...basePersonFields,
     gender: z.enum(["laki-laki", "perempuan"], {
       error: "Jenis kelamin wajib dipilih",
     }),
+    merchChoices: z.record(z.string(), z.string()).optional().default({}),
+    customAnswers: z.record(z.string(), z.string()).optional().default({}),
   })
   .superRefine(refineIdentityNumber);
 
@@ -63,3 +66,60 @@ export const pemesanSchema = z.object({
   buyer: buyerSchema,
   attendees: z.array(attendeeSchema).min(1, "Minimal satu tiket"),
 });
+
+export const merchOnlyPemesanSchema = z.object({
+  buyer: buyerSchema,
+  attendees: z.array(attendeeSchema).default([]),
+});
+
+/**
+ * Membangun skema validasi dinamis yang memvalidasi pilihan varian merchandise
+ * (`includedItems`) dan pertanyaan wajib (`attendeeFields`) per pemegang tiket.
+ * Untuk pesanan khusus merchandise (`requireAttendees: false`), cukup validasi Data Pemesan.
+ */
+export function buildPemesanSchema(
+  includedItems = [],
+  attendeeFields = [],
+  { requireAttendees = true } = {}
+) {
+  if (!requireAttendees) {
+    return merchOnlyPemesanSchema;
+  }
+
+  const safeMerch = Array.isArray(includedItems) ? includedItems : [];
+  const safeFields = Array.isArray(attendeeFields) ? attendeeFields : [];
+
+  if (safeMerch.length === 0 && safeFields.length === 0) {
+    return pemesanSchema;
+  }
+
+  return pemesanSchema.superRefine((data, ctx) => {
+    (data.attendees || []).forEach((person, idx) => {
+      const choices = person?.merchChoices || {};
+      safeMerch.forEach((item) => {
+        if (item.required === false) return;
+        const chosen = String(choices[item.id] || "").trim();
+        if (!chosen) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["attendees", idx, "merchChoices", item.id],
+            message: `${item.variantLabel || "Varian"} untuk ${item.name} wajib dipilih`,
+          });
+        }
+      });
+
+      const answers = person?.customAnswers || {};
+      safeFields.forEach((field) => {
+        if (!field.required) return;
+        const val = String(answers[field.id] || "").trim();
+        if (!val) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["attendees", idx, "customAnswers", field.id],
+            message: `${field.label} wajib diisi`,
+          });
+        }
+      });
+    });
+  });
+}

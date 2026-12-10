@@ -1,11 +1,22 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Check, Plus, Sparkles, X } from "lucide-react";
 import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
+import CategoryIcon from "@/components/events/category-icon";
+import TicketExtrasEditor from "./ticket-extras-editor";
 import { Field, fieldClass } from "./form-field";
 import { DateTimePicker } from "@/components/ui/date-picker";
 import { FormSelect } from "@/components/ui/form-select";
+import {
+  EVENT_CATEGORIES,
+  EVENT_CATEGORY_LABELS,
+} from "@/constants/event-categories";
+import {
+  buildTicketsFromCategoryTemplate,
+  getTicketTemplateForCategory,
+} from "@/constants/ticket-templates";
 import {
   formatDateTimeId,
   formatRupiahId,
@@ -26,8 +37,16 @@ const TICKET_FIELD_LABELS = {
   saleStart: "Mulai jual",
   saleEnd: "Akhir jual",
   description: "Deskripsi tiket",
+  benefits: "Benefit tiket",
+  includedItems: "Merchandise termasuk",
+  attendeeFields: "Pertanyaan peserta",
   paused: "Penjualan tiket",
 };
+
+const TEMPLATE_CATEGORY_OPTIONS = EVENT_CATEGORIES.map(({ id, label }) => ({
+  value: id,
+  label,
+}));
 
 export function simulateNet(price, feePayer) {
   return {
@@ -89,6 +108,18 @@ export default function TicketTypeList({ form, onChange, errors = {}, onClearErr
   const [rowErrors, setRowErrors] = useState({});
   const [templateOpen, setTemplateOpen] = useState(false);
   const [stageSeries, setStageSeries] = useState("Umum");
+  const [overrideTemplateCat, setOverrideTemplateCat] = useState("");
+  const [customBenefitDrafts, setCustomBenefitDrafts] = useState({});
+
+  const activeTemplateCat =
+    overrideTemplateCat ||
+    (form.categoryId && EVENT_CATEGORY_LABELS[form.categoryId]
+      ? form.categoryId
+      : "musik");
+  const activeTemplate = getTicketTemplateForCategory(activeTemplateCat);
+  const activeTemplateLabel =
+    EVENT_CATEGORY_LABELS[activeTemplateCat] || "Umum";
+  const hasAnySold = tickets.some((ticket) => Number(ticket.sold || 0) > 0);
   // Seed dari suffix terbesar yang sudah tersimpan supaya tidak bentrok saat
   // komponen dipasang ulang setelah pindah langkah / reload.
   const idRef = useRef(
@@ -183,6 +214,9 @@ export default function TicketTypeList({ form, onChange, errors = {}, onClearErr
     id: makeId(),
     name: "Tiket Biasa",
     description: "",
+    benefits: [],
+    includedItems: [],
+    attendeeFields: [],
     price: 100000,
     quota: 50,
     sold: 0,
@@ -195,6 +229,133 @@ export default function TicketTypeList({ form, onChange, errors = {}, onClearErr
     sortOrder: tickets.length,
     ...patch,
   });
+
+  const applyCategoryTemplate = async (mode = "replace") => {
+    const startVal = today();
+    const endVal = saleMax || eventStartDate(form.startAt);
+    const shouldAppend = mode === "append" || hasAnySold;
+
+    if (!shouldAppend) {
+      const isOnlyUntouchedDefault =
+        tickets.length === 1 &&
+        tickets[0].name === "Reguler" &&
+        Number(tickets[0].sold || 0) === 0 &&
+        (!Array.isArray(tickets[0].benefits) || tickets[0].benefits.length === 0) &&
+        !tickets[0].description;
+
+      if (!isOnlyUntouchedDefault && tickets.length > 0) {
+        const confirmed = await notify.confirm({
+          title: `Terapkan Template ${activeTemplateLabel}?`,
+          text: `Daftar tiket saat ini (${tickets.length} tiket) akan diganti dengan ${activeTemplate.presetTickets.length} tier rekomendasi untuk kategori ${activeTemplateLabel}.`,
+          confirmText: "Ya, Ganti Tiket",
+          cancelText: "Batal",
+        });
+        if (!confirmed) return;
+      }
+
+      const generated = buildTicketsFromCategoryTemplate(activeTemplateCat, {
+        capacity: Number(form.capacity || 100),
+        saleStart: startVal,
+        saleEnd: endVal,
+        makeId: () => makeId(),
+        sortOffset: 0,
+      });
+      setTickets(generated, `Terapkan template tiket ${activeTemplateLabel}`);
+      onClearError?.("tickets");
+      notify.toast(
+        `Template ${activeTemplateLabel} (${generated.length} tiket) diterapkan.`
+      );
+      return;
+    }
+
+    const existingNames = new Set(
+      tickets.map((ticket) => String(ticket.name || "").trim().toLowerCase())
+    );
+    const existingSeries = new Set(
+      tickets
+        .map((ticket) => normalizeSeriesKey(ticket.stageGroup))
+        .filter(Boolean)
+    );
+    const remainingCap = Math.max(
+      10,
+      Number(form.capacity || 100) -
+        tickets.reduce((sum, ticket) => sum + quotaInPeople(ticket), 0)
+    );
+    const generated = buildTicketsFromCategoryTemplate(activeTemplateCat, {
+      capacity: remainingCap,
+      saleStart: startVal,
+      saleEnd: endVal,
+      makeId: () => makeId(),
+      sortOffset: tickets.length,
+    }).map((item) => {
+      let nextName = item.name;
+      let suffix = 2;
+      while (existingNames.has(nextName.toLowerCase())) {
+        nextName = `${item.name} ${suffix}`;
+        suffix += 1;
+      }
+      existingNames.add(nextName.toLowerCase());
+      const seriesKey = normalizeSeriesKey(item.stageGroup);
+      const safeStageGroup =
+        seriesKey && existingSeries.has(seriesKey) ? "" : item.stageGroup;
+      return {
+        ...item,
+        name: nextName,
+        stageGroup: safeStageGroup,
+      };
+    });
+
+    setTickets(
+      [...tickets, ...generated],
+      `Tambah template tiket ${activeTemplateLabel}`
+    );
+    onClearError?.("tickets");
+    notify.toast(
+      `${generated.length} tiket dari template ${activeTemplateLabel} ditambahkan.`
+    );
+  };
+
+  const toggleBenefit = (index, benefitLabel) => {
+    const clean = String(benefitLabel || "").trim();
+    if (!clean) return;
+    const current = Array.isArray(tickets[index]?.benefits)
+      ? tickets[index].benefits
+      : [];
+    const exists = current.some(
+      (item) => item.toLowerCase() === clean.toLowerCase()
+    );
+    if (exists) {
+      updateTicket(index, {
+        benefits: current.filter(
+          (item) => item.toLowerCase() !== clean.toLowerCase()
+        ),
+      });
+      return;
+    }
+    if (current.length >= 12) {
+      notify.warning("Maksimal 12 benefit per jenis tiket.");
+      return;
+    }
+    updateTicket(index, { benefits: [...current, clean] });
+  };
+
+  const addCustomBenefit = (index, rowKey) => {
+    const raw = String(customBenefitDrafts[rowKey] || "").trim();
+    if (!raw) return;
+    const current = Array.isArray(tickets[index]?.benefits)
+      ? tickets[index].benefits
+      : [];
+    if (current.some((item) => item.toLowerCase() === raw.toLowerCase())) {
+      notify.warning(`Benefit "${raw}" sudah ditambahkan.`);
+      return;
+    }
+    if (current.length >= 12) {
+      notify.warning("Maksimal 12 benefit per jenis tiket.");
+      return;
+    }
+    updateTicket(index, { benefits: [...current, raw] });
+    setCustomBenefitDrafts((prev) => ({ ...prev, [rowKey]: "" }));
+  };
 
   const addFromTemplate = (kind, admits = 2) => {
     let patch = {};
@@ -241,6 +402,19 @@ export default function TicketTypeList({ form, onChange, errors = {}, onClearErr
         ...source,
         id: makeId(),
         name,
+        benefits: Array.isArray(source.benefits) ? [...source.benefits] : [],
+        includedItems: Array.isArray(source.includedItems)
+          ? source.includedItems.map((item) => ({
+              ...item,
+              variants: [...(item.variants || [])],
+            }))
+          : [],
+        attendeeFields: Array.isArray(source.attendeeFields)
+          ? source.attendeeFields.map((field) => ({
+              ...field,
+              options: [...(field.options || [])],
+            }))
+          : [],
         sold: 0,
         saleStart: isPackage ? source.saleStart : nextDay(source.saleEnd, "00:00"),
         saleEnd: isPackage ? source.saleEnd : nextDay(nextDay(source.saleEnd), "23:59"),
@@ -390,6 +564,91 @@ export default function TicketTypeList({ form, onChange, errors = {}, onClearErr
         )}
       </section>
 
+      {/* Panel Template Tiket Rekomendasi Sesuai Kategori */}
+      <section className="rounded-2xl border border-brand-200/80 bg-brand-50/45 p-4 space-y-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="flex items-start gap-3 min-w-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-brand-700 shadow-2xs ring-1 ring-brand-200/80">
+              <CategoryIcon categoryId={activeTemplateCat} className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-700 px-2 py-0.5 text-[10px] font-bold text-white">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" />
+                  Template Kategori
+                </span>
+                <h3 className="text-sm font-extrabold text-slate-900">
+                  {activeTemplateLabel}
+                </h3>
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                {activeTemplate.summary}
+              </p>
+            </div>
+          </div>
+
+          <div className="w-full sm:w-48 shrink-0">
+            <FormSelect
+              name="ticketTemplateCategory"
+              value={activeTemplateCat}
+              onValueChange={setOverrideTemplateCat}
+              options={TEMPLATE_CATEGORY_OPTIONS}
+              aria-label="Pilih kategori template tiket"
+              triggerClassName="h-9 rounded-xl border-brand-200 bg-white text-xs font-semibold text-slate-800"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {activeTemplate.presetTickets.map((preset) => (
+            <span
+              key={preset.name}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-brand-200/70 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700"
+            >
+              <span className="font-bold text-slate-900">{preset.name}</span>
+              <span className="text-slate-400">·</span>
+              <span className="text-brand-700 tabular-nums">
+                {preset.price === 0 ? "Gratis" : formatRupiahId(preset.price)}
+              </span>
+              {preset.admits > 1 && (
+                <span className="rounded bg-brand-50 px-1.5 py-0.2 text-[10px] font-bold text-brand-700">
+                  {preset.admits} org
+                </span>
+              )}
+            </span>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            rounded="xl"
+            onClick={() => applyCategoryTemplate("replace")}
+            leftIcon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+            className="h-9 w-full justify-center sm:w-auto"
+          >
+            {hasAnySold
+              ? `Tambah Template ${activeTemplateLabel}`
+              : `Terapkan Template ${activeTemplateLabel}`}
+          </Button>
+          {!hasAnySold && tickets.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              rounded="xl"
+              onClick={() => applyCategoryTemplate("append")}
+              leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
+              className="h-9 w-full justify-center bg-white sm:w-auto"
+            >
+              Tambahkan ke Daftar
+            </Button>
+          )}
+        </div>
+      </section>
+
       {errors.tickets && (
         <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs font-semibold text-rose-700">
           {errors.tickets}
@@ -438,6 +697,15 @@ export default function TicketTypeList({ form, onChange, errors = {}, onClearErr
                   </span>
                   <span className="block text-[11px] text-slate-400">
                     Seri: {ticket.stageGroup || "Tanpa seri"}
+                    {Array.isArray(ticket.benefits) && ticket.benefits.length > 0
+                      ? ` · ${ticket.benefits.length} benefit`
+                      : ""}
+                    {Array.isArray(ticket.includedItems) && ticket.includedItems.length > 0
+                      ? ` · ${ticket.includedItems.length} merch`
+                      : ""}
+                    {Array.isArray(ticket.attendeeFields) && ticket.attendeeFields.length > 0
+                      ? ` · ${ticket.attendeeFields.length} data tambahan`
+                      : ""}
                   </span>
                 </span>
               </button>
@@ -681,15 +949,144 @@ export default function TicketTypeList({ form, onChange, errors = {}, onClearErr
                 )}
               </Field>
 
-              <Field id={`ticket-${index}-desc`} label="Deskripsi / benefit" hint="Opsional." className="sm:col-span-2">
+              {/* Pemilih Chip Benefit + Benefit Kustom */}
+              <div className="sm:col-span-2 space-y-2.5 rounded-xl border border-slate-200/90 bg-white p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-extrabold text-slate-800">
+                      Benefit Tiket
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Klik chip rekomendasi sesuai kategori atau tambahkan benefit sendiri.
+                    </p>
+                  </div>
+                  {Array.isArray(ticket.benefits) && ticket.benefits.length > 0 && (
+                    <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700 tabular-nums">
+                      {ticket.benefits.length} dipilih
+                    </span>
+                  )}
+                </div>
+
+                {/* Chip Rekomendasi Kategori */}
+                <div className="flex flex-wrap gap-1.5">
+                  {activeTemplate.suggestedBenefits.map((benefit) => {
+                    const currentBenefits = Array.isArray(ticket.benefits)
+                      ? ticket.benefits
+                      : [];
+                    const selected = currentBenefits.some(
+                      (item) => item.toLowerCase() === benefit.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={benefit}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleBenefit(index, benefit)}
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                          selected
+                            ? "border-brand-700 bg-brand-700 text-white shadow-2xs"
+                            : "border-slate-200 bg-slate-50 text-slate-700 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                        }`}
+                      >
+                        {selected ? (
+                          <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Plus className="h-3 w-3 shrink-0 text-slate-400" aria-hidden="true" />
+                        )}
+                        <span>{benefit}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Benefit Kustom yang Ditambahkan Manual */}
+                {(() => {
+                  const suggestedLower = new Set(
+                    activeTemplate.suggestedBenefits.map((b) => b.toLowerCase())
+                  );
+                  const customSelected = (
+                    Array.isArray(ticket.benefits) ? ticket.benefits : []
+                  ).filter((item) => !suggestedLower.has(item.toLowerCase()));
+                  if (!customSelected.length) return null;
+                  return (
+                    <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-2">
+                      {customSelected.map((benefit) => (
+                        <span
+                          key={benefit}
+                          className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
+                        >
+                          <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span>{benefit}</span>
+                          <button
+                            type="button"
+                            onClick={() => toggleBenefit(index, benefit)}
+                            aria-label={`Hapus benefit ${benefit}`}
+                            className="ml-0.5 rounded-full p-0.5 text-emerald-700 hover:bg-emerald-200/70 cursor-pointer"
+                          >
+                            <X className="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                {/* Input Benefit Kustom */}
+                <div className="flex flex-col gap-2 pt-1 sm:flex-row">
+                  <input
+                    id={`ticket-${index}-custom-benefit`}
+                    type="text"
+                    maxLength={80}
+                    value={customBenefitDrafts[rowKey] || ""}
+                    onChange={(e) =>
+                      setCustomBenefitDrafts((prev) => ({
+                        ...prev,
+                        [rowKey]: e.target.value,
+                      }))
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addCustomBenefit(index, rowKey);
+                      }
+                    }}
+                    placeholder="Tambah benefit lain, mis. Parkir VIP gratis"
+                    aria-label={`Tambah benefit lain untuk tiket ${index + 1}`}
+                    className={fieldClass(false, "min-h-[38px] flex-1 text-xs")}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => addCustomBenefit(index, rowKey)}
+                    className="inline-flex h-[38px] shrink-0 items-center justify-center gap-1 rounded-xl border border-brand-200 bg-brand-50 px-3.5 text-xs font-bold text-brand-700 transition hover:bg-brand-100 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Tambah</span>
+                  </button>
+                </div>
+              </div>
+
+              <TicketExtrasEditor
+                ticketIndex={index}
+                includedItems={ticket.includedItems}
+                attendeeFields={ticket.attendeeFields}
+                suggestedFields={activeTemplate.suggestedAttendeeFields}
+                onChangeIncludedItems={(nextItems) =>
+                  updateTicket(index, { includedItems: nextItems })
+                }
+                onChangeAttendeeFields={(nextFields) =>
+                  updateTicket(index, { attendeeFields: nextFields })
+                }
+              />
+
+              <Field id={`ticket-${index}-desc`} label="Deskripsi singkat tiket" hint="Opsional, tampil sebagai keterangan tambahan." className="sm:col-span-2">
                 {({ describedBy }) => (
                   <textarea
                     id={`ticket-${index}-desc`}
                     rows={2}
                     value={ticket.description || ""}
-                    placeholder="Contoh: akses early bird, merchandise"
+                    placeholder="Contoh: harga spesial pendaftaran sebelum 10 Desember"
                     aria-describedby={describedBy}
-                    className={fieldClass(false, "min-h-[80px] py-2")}
+                    className={fieldClass(false, "min-h-[72px] py-2")}
                     onChange={(event) => updateTicket(index, { description: event.target.value })}
                   />
                 )}

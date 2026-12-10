@@ -135,7 +135,7 @@ export default function RegisterPage() {
           <p className="text-[11px] text-slate-500">
             Ingin membuat event?{" "}
             <Link
-              href="/organizer/daftar"
+              href="/penyelenggara/daftar"
               className="font-bold text-slate-700 transition hover:text-brand-700 hover:underline"
             >
               Daftar sebagai Penyelenggara (EO)
