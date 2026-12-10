@@ -54,7 +54,7 @@ async function registerUser({ nama, email, password, noHp }) {
     });
   } catch {
     throw new Error(
-      "Tidak dapat terhubung ke server pendaftaran. Periksa koneksi atau coba lagi."
+      "Tidak dapat terhubung ke server pendaftaran. Periksa koneksi atau coba lagi.",
     );
   }
 
@@ -67,7 +67,7 @@ async function registerUser({ nama, email, password, noHp }) {
 
   if (!response.ok) {
     throw new Error(
-      result.error || "Pendaftaran belum berhasil. Silakan periksa data Anda."
+      result.error || "Pendaftaran belum berhasil. Silakan periksa data Anda.",
     );
   }
 
@@ -105,12 +105,12 @@ export default function RegisterPage() {
         noHp: values.noHp?.trim() || "",
       });
       notify.success(
-        "Akun berhasil dibuat! Silakan masuk menggunakan akun Anda."
+        "Akun berhasil dibuat! Silakan masuk menggunakan akun Anda.",
       );
       router.push("/authentication/login");
     } catch (err) {
       setRegisterError(
-        err?.message || "Pendaftaran belum berhasil. Silakan coba lagi."
+        err?.message || "Pendaftaran belum berhasil. Silakan coba lagi.",
       );
     }
   };

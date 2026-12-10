@@ -15,6 +15,30 @@ export async function POST(request) {
       );
     }
 
+    if (typeof nama !== "string" || nama.trim().length < 3) {
+      return NextResponse.json(
+        { error: "nama minimal 3 karakter" },
+        { status: 400 },
+      );
+    }
+
+    if (
+      typeof email !== "string" ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      return NextResponse.json(
+        { error: "Format email tidak valid" },
+        { status: 400 },
+      );
+    }
+
+    if (typeof password !== "string" || password.length < 6) {
+      return NextResponse.json(
+        { error: "Password minimal 6 karakter" },
+        { status: 400 },
+      );
+    }
+
     const existing = await prisma.pengguna.findUnique({ where: { email } });
     if (existing) {
       return NextResponse.json(

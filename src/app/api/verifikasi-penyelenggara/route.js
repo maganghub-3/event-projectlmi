@@ -6,6 +6,7 @@ import {
   deleteUpload,
   saveDokumenLegal,
   saveKtp,
+  saveNpwp,
 } from "@/lib/upload";
 import {
   STATUS_VERIFIKASI,
@@ -40,7 +41,6 @@ export async function POST(request) {
     "nama",
   );
   const email = readField(formData, "email").toLowerCase();
-  const npwp = normalizeDigits(readField(formData, "npwp"));
   const rekeningBank = normalizeDigits(
     readField(formData, "rekeningBank", "rekening_bank", "rekening"),
   );
@@ -53,9 +53,6 @@ export async function POST(request) {
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return badRequest("Format email tidak valid");
-  }
-  if (![15, 16].includes(npwp.length)) {
-    return badRequest("NPWP harus berisi 15 atau 16 digit angka");
   }
   if (rekeningBank.length < 5 || rekeningBank.length > 30) {
     return badRequest("Nomor rekening bank harus berisi 5-30 digit angka");
@@ -86,13 +83,16 @@ export async function POST(request) {
   }
 
   let ktpPath = null;
+  let npwpPath = null;
   let dokumenLegalPath = null;
 
   try {
     ktpPath = await saveKtp(formData.get("ktp"));
+    npwpPath = await saveNpwp(formData.get("npwp"));
     dokumenLegalPath = await saveDokumenLegal(formData.get("dokumenLegal"));
   } catch (err) {
     if (ktpPath) await deleteUpload(ktpPath);
+    if (npwpPath) await deleteUpload(npwpPath);
     if (dokumenLegalPath) await deleteUpload(dokumenLegalPath);
     if (err instanceof UploadError) return badRequest(err.message);
     return NextResponse.json(
@@ -106,9 +106,9 @@ export async function POST(request) {
       data: {
         namaPenyelenggara,
         email,
-        npwp,
         rekeningBank,
         ktpPath,
+        npwpPath,
         dokumenLegalPath,
       },
       include: VERIFIKASI_INCLUDE,
@@ -123,6 +123,7 @@ export async function POST(request) {
     );
   } catch (err) {
     await deleteUpload(ktpPath);
+    await deleteUpload(npwpPath);
     await deleteUpload(dokumenLegalPath);
     return NextResponse.json(
       { error: "Gagal menyimpan pengajuan verifikasi" },

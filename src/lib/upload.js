@@ -9,6 +9,7 @@ export const UPLOAD_DIR = path.join(
 );
 
 const KTP_MAX_SIZE = 5 * 1024 * 1024;
+const NPWP_MAX_SIZE = 5 * 1024 * 1024;
 const DOKUMEN_LEGAL_MAX_SIZE = 10 * 1024 * 1024;
 
 export class UploadError extends Error {}
@@ -18,11 +19,9 @@ function startsWith(buffer, bytes) {
   return bytes.every((byte, index) => buffer[index] === byte);
 }
 
-function detectKtpExtension(buffer) {
+function detectImageExtension(buffer) {
   if (startsWith(buffer, [0xff, 0xd8, 0xff])) return ".jpg";
-  if (
-    startsWith(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-  ) {
+  if (startsWith(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
     return ".png";
   }
   if (
@@ -54,12 +53,41 @@ export async function saveKtp(file) {
   }
 
   const buffer = await toBuffer(file);
-  const extension = detectKtpExtension(buffer);
-  if (!extension) {
-    throw new UploadError("File KTP harus berupa gambar JPG, PNG, atau WEBP");
+  const extensionImage = detectImageExtension(buffer);
+  const extensionPDF = detectPdfExtension(buffer);
+
+  if (extensionImage) {
+    return saveBuffer(buffer, extensionImage);
+  }
+  if (extensionPDF) {
+    return saveBuffer(buffer, extensionPDF);
+  }
+  throw new UploadError(
+    "File KTP harus berupa gambar JPG, PNG, WEBP, atau PDF",
+  );
+}
+
+export async function saveNpwp(file) {
+  if (!file || typeof file.arrayBuffer !== "function" || file.size === 0) {
+    throw new UploadError("File NPWP wajib diunggah");
+  }
+  if (file.size > NPWP_MAX_SIZE) {
+    throw new UploadError("Ukuran file NPWP maksimal 5MB");
   }
 
-  return saveBuffer(buffer, extension);
+  const buffer = await toBuffer(file);
+  const extensionImage = detectImageExtension(buffer);
+  const extensionPDF = detectPdfExtension(buffer);
+
+  if (extensionImage) {
+    return saveBuffer(buffer, extensionImage);
+  }
+  if (extensionPDF) {
+    return saveBuffer(buffer, extensionPDF);
+  }
+  throw new UploadError(
+    "File NPWP harus berupa gambar JPG, PNG, WEBP, atau PDF",
+  );
 }
 
 export async function saveDokumenLegal(file) {
