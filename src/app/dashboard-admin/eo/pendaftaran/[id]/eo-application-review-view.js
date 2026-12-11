@@ -7,16 +7,21 @@ import {
   AlertTriangle,
   ArrowLeft,
   Building2,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Eye,
+  EyeOff,
   ExternalLink,
   FileText,
+  KeyRound,
   Landmark,
   Lock,
   Mail,
   MessageSquarePlus,
   Phone,
+  RefreshCw,
   RotateCcw,
   ShieldCheck,
   Unlock,
@@ -39,8 +44,10 @@ import {
   addEoApplicationNote,
   approveEoApplication,
   buildEoApprovalMailto,
+  buildEoCredentialsCopyText,
   claimEoApplicationReview,
   getEoApplicationById,
+  regenerateEoTemporaryPassword,
   rejectEoApplication,
   releaseEoApplicationReview,
   requestEoApplicationRevision,
@@ -88,6 +95,9 @@ export default function EoApplicationReviewView({ id }) {
   const [newInternalNote, setNewInternalNote] = useState("");
   const [revealBankNumber, setRevealBankNumber] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
+  const [credentialsModalOpen, setCredentialsModalOpen] = useState(false);
+  const [showTempPassword, setShowTempPassword] = useState(false);
+  const [copiedField, setCopiedField] = useState("");
 
   const loading = loadedState.id !== id;
   const item = loadedState.id === id ? loadedState.item : null;
@@ -261,10 +271,47 @@ export default function EoApplicationReviewView({ id }) {
     }
   };
 
+  const handleCopyText = async (text, key, label) => {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(key);
+      notify.toast(`${label} disalin ke clipboard.`);
+      setTimeout(() => {
+        setCopiedField((prev) => (prev === key ? "" : prev));
+      }, 2000);
+    } catch {
+      notify.error("Gagal menyalin ke clipboard.");
+    }
+  };
+
+  const handleRegenerateTempPassword = async () => {
+    const ok = await notify.confirm({
+      title: "Buat Ulang Kata Sandi Sementara?",
+      text: `Kata sandi lama untuk akun "${item.organizationName}" (${item.email}) akan diganti dengan kata sandi sementara baru.`,
+      confirmText: "Ya, Buat Ulang",
+      cancelText: "Batal",
+    });
+    if (!ok) return;
+
+    setActionBusy(true);
+    try {
+      const updated = await regenerateEoTemporaryPassword(item.id, {
+        reviewerName: currentAdminName,
+      });
+      setItem(updated);
+      setShowTempPassword(true);
+      setCredentialsModalOpen(true);
+      notify.success("Kata sandi sementara baru berhasil dibuat.");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleApproveApplication = async () => {
     const ok = await notify.confirm({
       title: "Setujui Pengajuan & Aktifkan Akun EO?",
-      text: `Seluruh berkas "${item.organizationName}" akan dinyatakan terverifikasi dan akun Penyelenggara aktif. Setelah ini Anda dapat mengirimkan informasi akun ke ${item.email}.`,
+      text: `Seluruh berkas "${item.organizationName}" akan dinyatakan terverifikasi, akun Penyelenggara dibuat dengan email ${item.email}, dan kata sandi sementara akan disiapkan untuk dikirim ke email pendaftar.`,
       confirmText: "Ya, Setujui & Aktifkan",
       cancelText: "Batal",
     });
@@ -286,8 +333,10 @@ export default function EoApplicationReviewView({ id }) {
       }
       setItem(updated);
       setDecisionNote("");
+      setShowTempPassword(true);
+      setCredentialsModalOpen(true);
       notify.success(
-        `Pengajuan "${item.organizationName}" disetujui! Akun EO siap dikirim ke ${item.email}.`
+        `Pengajuan "${item.organizationName}" disetujui! Kredensial akun EO siap dikirim ke ${item.email}.`
       );
     } finally {
       setActionBusy(false);
@@ -493,13 +542,26 @@ export default function EoApplicationReviewView({ id }) {
           </div>
 
           {item.status === EO_APPLICATION_STATUS.DISETUJUI && item.email && (
-            <a
-              href={buildEoApprovalMailto(item)}
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1"
-            >
-              <Mail className="h-4 w-4" />
-              <span>Kirim Akun EO via Email</span>
-            </a>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                rounded="xl"
+                onClick={() => setCredentialsModalOpen(true)}
+                leftIcon={<KeyRound className="h-4 w-4" />}
+                className="hover:translate-y-0"
+              >
+                Lihat Akun &amp; Sandi
+              </Button>
+              <a
+                href={buildEoApprovalMailto(item)}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1"
+              >
+                <Mail className="h-4 w-4" />
+                <span>Kirim Akun EO via Email</span>
+              </a>
+            </div>
           )}
         </div>
       </section>
@@ -883,23 +945,158 @@ export default function EoApplicationReviewView({ id }) {
             </div>
 
             {isFinalized ? (
-              <div
-                className={`rounded-2xl border p-4 text-xs space-y-2 ${
-                  item.status === EO_APPLICATION_STATUS.DISETUJUI
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-950"
-                    : "border-rose-200 bg-rose-50 text-rose-950"
-                }`}
-              >
-                <p className="font-extrabold">
-                  {item.status === EO_APPLICATION_STATUS.DISETUJUI
-                    ? "Pengajuan telah disetujui"
-                    : "Pengajuan telah ditolak"}
-                </p>
-                <p className="leading-relaxed">
-                  {item.status === EO_APPLICATION_STATUS.DISETUJUI
-                    ? `Akun EO untuk ${item.organizationName} sudah aktif di direktori Semua Penyelenggara. Pastikan Anda mengirimkan detail login ke ${item.email}.`
-                    : "Keputusan penolakan telah dicatat pada log audit."}
-                </p>
+              <div className="space-y-3">
+                <div
+                  className={`rounded-2xl border p-4 text-xs space-y-2 ${
+                    item.status === EO_APPLICATION_STATUS.DISETUJUI
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-950"
+                      : "border-rose-200 bg-rose-50 text-rose-950"
+                  }`}
+                >
+                  <p className="font-extrabold">
+                    {item.status === EO_APPLICATION_STATUS.DISETUJUI
+                      ? "Pengajuan telah disetujui"
+                      : "Pengajuan telah ditolak"}
+                  </p>
+                  <p className="leading-relaxed">
+                    {item.status === EO_APPLICATION_STATUS.DISETUJUI
+                      ? `Akun EO untuk ${item.organizationName} sudah aktif. Kirim nama akun, email login, dan kata sandi sementara ke ${item.email} agar EO dapat masuk lalu mengubah kata sandi sendiri di Dashboard EO.`
+                      : "Keputusan penolakan telah dicatat pada log audit."}
+                  </p>
+                </div>
+
+                {item.status === EO_APPLICATION_STATUS.DISETUJUI && item.email && (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-900">
+                        <KeyRound className="h-3.5 w-3.5 text-brand-700" />
+                        <span>Akses Akun EO</span>
+                      </span>
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={handleRegenerateTempPassword}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        <RefreshCw className="h-3 w-3" />
+                        <span>Buat ulang sandi</span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-1.5 rounded-xl border border-slate-200/80 bg-white p-3">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Nama Akun
+                        </p>
+                        <p className="font-bold text-slate-900">
+                          {item.provisionedAccount?.accountName ||
+                            item.organizationName}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Email Login
+                        </p>
+                        <p className="font-mono text-[11px] font-bold text-slate-900 break-all">
+                          {item.email}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                          Kata Sandi Sementara
+                        </p>
+                        {item.provisionedAccount?.passwordChangedByEo ? (
+                          <p className="text-[11px] font-semibold text-emerald-700">
+                            Sudah diubah sendiri oleh EO.
+                          </p>
+                        ) : item.provisionedAccount?.temporaryPassword ? (
+                          <div className="mt-0.5 flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-extrabold tracking-wider text-slate-900">
+                              {showTempPassword
+                                ? item.provisionedAccount.temporaryPassword
+                                : "••••••••••••"}
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setShowTempPassword((v) => !v)}
+                                aria-label={
+                                  showTempPassword
+                                    ? "Sembunyikan kata sandi"
+                                    : "Tampilkan kata sandi"
+                                }
+                                className="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                              >
+                                {showTempPassword ? (
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Eye className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleCopyText(
+                                    item.provisionedAccount.temporaryPassword,
+                                    "panel-pass",
+                                    "Kata sandi sementara"
+                                  )
+                                }
+                                aria-label="Salin kata sandi sementara"
+                                className="rounded-lg p-1 text-slate-500 transition hover:bg-slate-100 hover:text-brand-700 cursor-pointer"
+                              >
+                                {copiedField === "panel-pass" ? (
+                                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-slate-500">
+                            Klik &ldquo;Buat ulang sandi&rdquo; untuk membuat kata
+                            sandi sementara baru.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2">
+                      <a
+                        href={buildEoApprovalMailto(item)}
+                        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3.5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        <span>Kirim Nama Akun &amp; Sandi via Email</span>
+                      </a>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        fullWidth
+                        rounded="xl"
+                        onClick={() =>
+                          handleCopyText(
+                            buildEoCredentialsCopyText(item),
+                            "panel-all",
+                            "Detail akun EO"
+                          )
+                        }
+                        leftIcon={
+                          copiedField === "panel-all" ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )
+                        }
+                        className="hover:translate-y-0"
+                      >
+                        Salin Pesan Kredensial
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <>
@@ -1033,6 +1230,212 @@ export default function EoApplicationReviewView({ id }) {
           </section>
         </aside>
       </div>
+
+      {/* Modal Kredensial Akun EO Setelah Persetujuan */}
+      {credentialsModalOpen &&
+        item.status === EO_APPLICATION_STATUS.DISETUJUI && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="eo-credentials-title"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+            onClick={() => setCredentialsModalOpen(false)}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-lg space-y-5 rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl"
+            >
+              <div className="flex items-start gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                  <KeyRound className="h-5 w-5" />
+                </span>
+                <div className="min-w-0">
+                  <h3
+                    id="eo-credentials-title"
+                    className="text-base font-extrabold text-slate-900"
+                  >
+                    Akun Penyelenggara (EO) Siap Dikirim
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                    Kirim informasi nama akun, email login, dan kata sandi
+                    sementara berikut ke <strong>{item.email}</strong>. EO dapat
+                    langsung masuk dan mengganti kata sandi sendiri di Dashboard
+                    EO.
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      Nama Akun
+                    </p>
+                    <p className="font-bold text-slate-900">
+                      {item.provisionedAccount?.accountName ||
+                        item.organizationName}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopyText(
+                        item.provisionedAccount?.accountName ||
+                          item.organizationName,
+                        "modal-name",
+                        "Nama akun"
+                      )
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
+                  >
+                    {copiedField === "modal-name" ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>Salin</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      Email Login
+                    </p>
+                    <p className="font-mono font-bold text-slate-900 break-all">
+                      {item.email}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopyText(item.email, "modal-email", "Email login")
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
+                  >
+                    {copiedField === "modal-email" ? (
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" />
+                    )}
+                    <span>Salin</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3 border-t border-slate-200/70 pt-3">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-500">
+                      Kata Sandi Sementara
+                    </p>
+                    {item.provisionedAccount?.passwordChangedByEo ? (
+                      <p className="font-semibold text-emerald-700">
+                        EO telah mengubah kata sandinya sendiri.
+                      </p>
+                    ) : item.provisionedAccount?.temporaryPassword ? (
+                      <p className="font-mono text-sm font-black tracking-wider text-brand-800">
+                        {showTempPassword
+                          ? item.provisionedAccount.temporaryPassword
+                          : "••••••••••••"}
+                      </p>
+                    ) : (
+                      <p className="text-slate-500">
+                        Belum tersedia. Klik &ldquo;Buat Ulang Sandi&rdquo;.
+                      </p>
+                    )}
+                  </div>
+                  {item.provisionedAccount?.temporaryPassword &&
+                    !item.provisionedAccount?.passwordChangedByEo && (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowTempPassword((v) => !v)}
+                          aria-label={
+                            showTempPassword
+                              ? "Sembunyikan kata sandi"
+                              : "Tampilkan kata sandi"
+                          }
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 cursor-pointer"
+                        >
+                          {showTempPassword ? (
+                            <EyeOff className="h-3.5 w-3.5" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopyText(
+                              item.provisionedAccount.temporaryPassword,
+                              "modal-pass",
+                              "Kata sandi sementara"
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
+                        >
+                          {copiedField === "modal-pass" ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-600" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                          <span>Salin</span>
+                        </button>
+                      </div>
+                    )}
+                </div>
+              </div>
+
+              <p className="rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-[11px] leading-relaxed text-amber-900">
+                Saat backend email aktif, sistem otomatis mengirim email berisi
+                nama akun dan kata sandi sementara ini. Anda juga bisa langsung
+                membuka draft email atau menyalin pesan kredensial di bawah.
+              </p>
+
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  rounded="xl"
+                  onClick={() => setCredentialsModalOpen(false)}
+                >
+                  Tutup
+                </Button>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    rounded="xl"
+                    onClick={() =>
+                      handleCopyText(
+                        buildEoCredentialsCopyText(item),
+                        "modal-all",
+                        "Detail akun EO"
+                      )
+                    }
+                    leftIcon={
+                      copiedField === "modal-all" ? (
+                        <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )
+                    }
+                  >
+                    Salin Semua
+                  </Button>
+                  <a
+                    href={buildEoApprovalMailto(item)}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700"
+                  >
+                    <Mail className="h-4 w-4" />
+                    <span>Kirim via Email</span>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
       {/* Modal Pratinjau Dokumen */}
       <DocumentPreviewModal

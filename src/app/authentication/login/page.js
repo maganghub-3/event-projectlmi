@@ -49,11 +49,11 @@ function mapPeranToRole(peran) {
   return "buyer";
 }
 
-function loginWithManagedStaff(email, password) {
+function loginWithLocalManagedAccount(email, password) {
   const store = readAdminStore();
   const matched = (store.users || []).find(
     (item) =>
-      isInternalAdminRole(item.role) &&
+      (isInternalAdminRole(item.role) || item.role === "ADMIN_EVENT") &&
       String(item.email || "")
         .trim()
         .toLowerCase() === email &&
@@ -75,17 +75,18 @@ function loginWithManagedStaff(email, password) {
       id: matched.id,
       name: matched.name,
       email: matched.email,
-      penyelenggaraId: null,
+      penyelenggaraId: matched.penyelenggaraId ?? null,
       peran: matched.role,
       roles: [mapPeranToRole(matched.role)],
+      mustChangePassword: Boolean(matched.mustChangePassword),
       demo: true,
     },
   };
 }
 
 async function loginWithPassword(email, password) {
-  const managedStaff = loginWithManagedStaff(email, password);
-  if (managedStaff) return managedStaff;
+  const managedAccount = loginWithLocalManagedAccount(email, password);
+  if (managedAccount) return managedAccount;
 
   let response;
   try {

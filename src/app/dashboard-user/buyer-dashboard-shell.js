@@ -2,16 +2,17 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import Navbar from "@/app/landing/Navbar";
-import SiteFooter from "@/components/layout/site-footer";
+import { usePathname, useRouter } from "next/navigation";
+import { Compass, LogOut } from "lucide-react";
 import Icon from "@/app/landing/Icon";
 import {
   buildBuyerNavItems,
   resolveActiveNavId,
 } from "@/constants/dashboard-nav";
 import DashboardLoading from "@/components/layout/dashboard-loading";
-import { userInitials } from "@/lib/session";
+import notify from "@/lib/sweetalert";
+import { authFetch, clearToken, getToken } from "@/lib/authClient";
+import { clearSession, userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
 import { loadBuyerOrders, getOrderStatus } from "./_data/orders";
 
@@ -25,6 +26,7 @@ function formatRupiah(amount) {
 
 export default function BuyerDashboardShell({ children }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { user, loading } = useRequireRole("buyer");
   const [stats, setStats] = useState({
     pendingCount: 0,
@@ -81,12 +83,28 @@ export default function BuyerDashboardShell({ children }) {
   const avatar = userInitials(displayName, "PB");
   const avatarUrl = user?.avatarUrl || null;
 
+  const handleLogout = async () => {
+    const confirmed = await notify.confirm({
+      title: "Keluar dari Akun?",
+      text: "Anda akan keluar dari sesi ini dan diarahkan ke halaman login.",
+      confirmText: "Ya, Keluar",
+      cancelText: "Batal",
+      danger: true,
+    });
+    if (!confirmed) return;
+
+    if (getToken()) {
+      await authFetch("/api/logout", { method: "POST" }).catch(() => null);
+    }
+    clearSession();
+    clearToken();
+    notify.toast("Berhasil keluar dari akun.");
+    router.push("/authentication/login");
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-[#F4F6F9] text-slate-800 font-sans selection:bg-brand-200 selection:text-brand-900">
-      {/* 1. TOP NAVBAR PUBLIK */}
-      <Navbar />
-
-      {/* 2. PROFILE HERO BANNER */}
+      {/* 1. PROFILE HERO BANNER */}
       <section className="relative overflow-hidden bg-linear-to-r from-brand-800 via-brand-700 to-brand-600 text-white">
         {/* Dekorasi halus */}
         <div
@@ -107,7 +125,25 @@ export default function BuyerDashboardShell({ children }) {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-5xl px-4 py-7 sm:px-6 sm:py-9">
+        <div className="relative z-10 mx-auto max-w-5xl px-4 pt-5 pb-7 sm:px-6 sm:pt-6 sm:pb-9">
+          {/* Baris aksi ringkas pengganti navbar publik */}
+          <div className="mb-5 flex items-center justify-end gap-2 sm:gap-3 border-b border-white/10 pb-3.5 text-xs font-bold">
+            <Link
+              href="/explore"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-white/90 transition hover:bg-white/20 hover:text-white"
+            >
+              <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Explore Event</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 text-white/90 transition hover:bg-rose-500/80 hover:text-white cursor-pointer"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Keluar</span>
+            </button>
+          </div>
           <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
             {/* Identitas Pembeli */}
             <div className="flex items-center gap-4 min-w-0">
@@ -189,8 +225,8 @@ export default function BuyerDashboardShell({ children }) {
         </div>
       </section>
 
-      {/* 3. HORIZONTAL TAB NAVIGATION BAR */}
-      <div className="sticky top-20 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xs">
+      {/* 2. HORIZONTAL TAB NAVIGATION BAR */}
+      <div className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xs">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <nav
             aria-label="Menu akun pembeli"
@@ -237,8 +273,8 @@ export default function BuyerDashboardShell({ children }) {
         </div>
       </div>
 
-      {/* 4. MAIN CENTERED CONTENT */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+      {/* 3. MAIN CENTERED CONTENT */}
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
         {user?.demo && (
           <p className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm font-medium text-amber-900">
             Mode contoh aktif. Pesanan dan tiket di halaman ini adalah data simulasi.
@@ -246,9 +282,6 @@ export default function BuyerDashboardShell({ children }) {
         )}
         {children}
       </main>
-
-      {/* 5. FOOTER PUBLIK */}
-      <SiteFooter />
     </div>
   );
 }

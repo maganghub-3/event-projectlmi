@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@plugin "@tailwindcss/typography";
 
 :root {
   --radius: 0.75rem;
@@ -108,7 +109,6 @@
 
 html {
   scroll-behavior: smooth;
-  overscroll-behavior-y: none;
   overflow-x: clip;
   scrollbar-gutter: stable;
 }
@@ -120,7 +120,6 @@ body {
   font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overscroll-behavior-y: none;
   overflow-x: clip;
 }
 

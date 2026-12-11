@@ -15,9 +15,54 @@ import {
   readAdminStore,
   updateAdminStore,
 } from "@/data/admin-dashboard-store";
+import {
+  BANK_VERIFICATION,
+  VERIFICATION_STATUS,
+} from "@/lib/organizer-profile-config";
+import { saveOrganization } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
 const OVERRIDES_KEY = "lmi_eo_applications_overrides_v1";
 const EO_APPS_EVENT = "lmi:eo-apps-updated";
+
+// Generator kata sandi sementara 12 karakter yang kuat & mudah dibaca (tanpa 0/O/1/l/I)
+// selaras dengan generatePassword(12) di backend verifikasi-penyelenggara.
+export function generateTemporaryEoPassword(length = 12) {
+  const upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  const lower = "abcdefghijkmnopqrstuvwxyz";
+  const digits = "23456789";
+  const symbols = "@#$!";
+  const all = upper + lower + digits + symbols;
+
+  const pickChar = (charset) => {
+    if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
+      const buf = new Uint32Array(1);
+      window.crypto.getRandomValues(buf);
+      return charset[buf[0] % charset.length];
+    }
+    return charset[Math.floor(Math.random() * charset.length)];
+  };
+
+  const chars = [
+    pickChar(upper),
+    pickChar(lower),
+    pickChar(digits),
+    pickChar(symbols),
+  ];
+  while (chars.length < Math.max(8, length)) {
+    chars.push(pickChar(all));
+  }
+
+  for (let i = chars.length - 1; i > 0; i -= 1) {
+    let j = Math.floor(Math.random() * (i + 1));
+    if (typeof window !== "undefined" && window.crypto?.getRandomValues) {
+      const buf = new Uint32Array(1);
+      window.crypto.getRandomValues(buf);
+      j = buf[0] % (i + 1);
+    }
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
+}
 
 function readOverrides() {
   if (typeof window === "undefined") return {};
@@ -353,6 +398,9 @@ function applyOverrideToItem(baseItem, override) {
       ? { documents: override.documents }
       : {}),
     ...(override.rekening ? { rekening: override.rekening } : {}),
+    ...("provisionedAccount" in override
+      ? { provisionedAccount: override.provisionedAccount }
+      : {}),
   };
 
   if (Array.isArray(merged.documents)) {
@@ -690,6 +738,25 @@ export async function approveEoApplication(
   );
   const approvedBank = { ...current.rekening, status: "TERVERIFIKASI" };
   const cleanNote = String(note || "").trim();
+  const cleanEmail = String(current.email || "").trim().toLowerCase();
+  const temporaryPassword = generateTemporaryEoPassword(12);
+  const existingStore = readAdminStore();
+  const existingOrgBefore = (existingStore.organizers || []).find(
+    (o) =>
+      o.applicationId === appId ||
+      (cleanEmail && o.email.toLowerCase() === cleanEmail)
+  );
+  const resolvedOrganizerId = existingOrgBefore?.id || `eo-${Date.now()}`;
+
+  const provisionedAccount = {
+    accountName: current.organizationName,
+    picName: current.picName,
+    email: cleanEmail || current.email || "",
+    temporaryPassword,
+    organizerId: resolvedOrganizerId,
+    mustChangePassword: true,
+    provisionedAt: dateLabel,
+  };
 
   const nextHistory = cleanNote
     ? [
@@ -710,6 +777,7 @@ export async function approveEoApplication(
     activeLock: null,
     documents: approvedDocs,
     rekening: approvedBank,
+    provisionedAccount,
     ...(cleanNote
       ? { adminNote: { text: cleanNote, author: reviewerName, date: dateLabel } }
       : {}),
@@ -718,9 +786,9 @@ export async function approveEoApplication(
 
   // Sinkronkan ke direktori Semua Penyelenggara & Data Pengguna pada store Super Admin
   updateAdminStore((prev) => {
-    const cleanEmail = String(current.email || "").trim().toLowerCase();
     const existingOrg = (prev.organizers || []).find(
       (o) =>
+        o.id === resolvedOrganizerId ||
         o.applicationId === appId ||
         (cleanEmail && o.email.toLowerCase() === cleanEmail)
     );
@@ -748,7 +816,7 @@ export async function approveEoApplication(
         )
       : [
           {
-            id: `eo-${Date.now()}`,
+            id: resolvedOrganizerId,
             applicationId: appId,
             name: current.organizationName,
             slug: slugPart(current.organizationName),
@@ -788,14 +856,27 @@ export async function approveEoApplication(
       !cleanEmail || userExists
         ? (prev.users || []).map((u) =>
             cleanEmail && u.email.toLowerCase() === cleanEmail
-              ? { ...u, role: "ADMIN_EVENT", status: "AKTIF" }
+              ? {
+                  ...u,
+                  name: current.organizationName || u.name,
+                  picName: current.picName || u.picName,
+                  penyelenggaraId: resolvedOrganizerId,
+                  role: "ADMIN_EVENT",
+                  status: "AKTIF",
+                  password: temporaryPassword,
+                  mustChangePassword: true,
+                }
               : u
           )
         : [
             {
               id: `usr-${Date.now()}`,
-              name: current.picName,
+              name: current.organizationName || current.picName,
+              picName: current.picName,
               email: cleanEmail,
+              password: temporaryPassword,
+              mustChangePassword: true,
+              penyelenggaraId: resolvedOrganizerId,
               phone: current.phone || "—",
               city: current.city,
               role: "ADMIN_EVENT",
@@ -815,12 +896,165 @@ export async function approveEoApplication(
         action: "SETUJUI_PENGAJUAN_EO",
         entity: "PengajuanEO",
         target: current.organizationName,
-        detail: `Menyetujui pengajuan & dokumen EO ${current.organizationName} (${current.email}).`,
+        detail: `Menyetujui pengajuan & membuat akun EO ${current.organizationName} (${current.email}) dengan kata sandi sementara.`,
       }),
     };
   });
 
+  // Inisialisasi profil organisasi di Dashboard EO agar langsung sinkron saat EO login pertama kali.
+  const eoTypeLower =
+    current.jenis === "PERUSAHAAN"
+      ? "perusahaan"
+      : current.jenis === "PERORANGAN"
+      ? "perorangan"
+      : "komunitas";
+  saveOrganization(resolvedOrganizerId, {
+    name: current.organizationName,
+    slug: slugPart(current.organizationName),
+    picName: current.picName,
+    description: current.description || "",
+    kota: current.city || "",
+    eoType: eoTypeLower,
+    email: cleanEmail,
+    publicEmail: cleanEmail,
+    whatsapp: current.phone || "",
+    phone: current.phone || "",
+    verificationStatus: VERIFICATION_STATUS.TERVERIFIKASI,
+    bankVerification: BANK_VERIFICATION.TERVERIFIKASI,
+    payoutLocked: false,
+    bank: {
+      name: approvedBank.namaBank || "",
+      number: approvedBank.nomorRekening || "",
+      holder: approvedBank.namaPemilik || current.organizationName,
+    },
+    documents: approvedDocs.map((d) => ({
+      id: d.slotId || d.id,
+      label: d.label,
+      status: "Terverifikasi",
+      uploadedAt: dateLabel,
+      hasFile: Boolean(d.file),
+    })),
+  });
+
   return getEoApplicationById(appId);
+}
+
+/**
+ * Buat ulang kata sandi sementara untuk akun EO yang sudah disetujui (misal jika email sebelumnya gagal terkirim).
+ */
+export async function regenerateEoTemporaryPassword(
+  appId,
+  { reviewerName = "Super Administrator" } = {}
+) {
+  const current = collectAllEoApplications().find((item) => item.id === appId);
+  if (!current) throw new Error("Pengajuan tidak ditemukan.");
+
+  const cleanEmail = String(current.email || "").trim().toLowerCase();
+  const temporaryPassword = generateTemporaryEoPassword(12);
+  const dateLabel = formatIndonesianDateShort(new Date().toISOString());
+
+  const nextProvisioned = {
+    ...(current.provisionedAccount || {}),
+    accountName: current.organizationName,
+    picName: current.picName,
+    email: cleanEmail || current.email || "",
+    temporaryPassword,
+    mustChangePassword: true,
+    provisionedAt: dateLabel,
+  };
+
+  patchOverride(appId, { provisionedAccount: nextProvisioned });
+
+  if (cleanEmail) {
+    updateAdminStore((prev) => ({
+      ...prev,
+      users: (prev.users || []).map((u) =>
+        String(u.email || "").toLowerCase() === cleanEmail
+          ? {
+              ...u,
+              password: temporaryPassword,
+              mustChangePassword: true,
+            }
+          : u
+      ),
+      auditLogs: appendAuditLog(prev, {
+        actor: reviewerName,
+        action: "RESET_SANDI_SEMENTARA_EO",
+        entity: "PengajuanEO",
+        target: current.organizationName,
+        detail: `Membuat ulang kata sandi sementara untuk akun EO ${current.email}.`,
+      }),
+    }));
+  }
+
+  return getEoApplicationById(appId);
+}
+
+/**
+ * Perbarui kata sandi akun lokal (EO / staf) saat pengguna mengubah kata sandi sendiri dari Dashboard EO.
+ * TODO (Backend): sambungkan ke endpoint PATCH /api/profile/password saat integrasi backend aktif.
+ */
+export function updateManagedAccountPassword(
+  email,
+  { currentPassword = "", newPassword = "" } = {}
+) {
+  const cleanEmail = String(email || "").trim().toLowerCase();
+  if (!cleanEmail) {
+    return { ok: false, error: "Email akun tidak ditemukan." };
+  }
+  if (String(newPassword).length < 8) {
+    return { ok: false, error: "Kata sandi baru minimal 8 karakter." };
+  }
+
+  const store = readAdminStore();
+  const matched = (store.users || []).find(
+    (u) => String(u.email || "").trim().toLowerCase() === cleanEmail
+  );
+
+  if (matched?.password && matched.password !== currentPassword) {
+    return {
+      ok: false,
+      error: "Kata sandi saat ini tidak sesuai. Periksa kembali kata sandi Anda.",
+    };
+  }
+
+  if (matched) {
+    updateAdminStore((prev) => ({
+      ...prev,
+      users: (prev.users || []).map((u) =>
+        String(u.email || "").trim().toLowerCase() === cleanEmail
+          ? { ...u, password: newPassword, mustChangePassword: false }
+          : u
+      ),
+    }));
+  }
+
+  // Hapus kata sandi sementara pada override pengajuan terkait karena EO sudah mengganti kata sandinya sendiri.
+  const allOverrides = readOverrides();
+  let changedOverrides = false;
+  const nextOverrides = { ...allOverrides };
+  for (const [appId, entry] of Object.entries(allOverrides)) {
+    if (
+      entry?.provisionedAccount &&
+      String(entry.provisionedAccount.email || "").toLowerCase() === cleanEmail
+    ) {
+      nextOverrides[appId] = {
+        ...entry,
+        provisionedAccount: {
+          ...entry.provisionedAccount,
+          temporaryPassword: "",
+          mustChangePassword: false,
+          passwordChangedByEo: true,
+        },
+      };
+      changedOverrides = true;
+    }
+  }
+  if (changedOverrides) {
+    writeOverrides(nextOverrides);
+  }
+
+  return { ok: true };
 }
 
 /**
@@ -901,18 +1135,45 @@ export async function rejectEoApplication(
   return getEoApplicationById(appId);
 }
 
+export function buildEoCredentialsCopyText(item) {
+  const loginOrigin =
+    typeof window !== "undefined" ? window.location.origin : "https://lmi.id";
+  const loginUrl = `${loginOrigin}/authentication/login`;
+  const accountName =
+    item.provisionedAccount?.accountName || item.organizationName;
+  const password = item.provisionedAccount?.temporaryPassword || "";
+
+  return [
+    `Informasi Akun Penyelenggara (EO) LMI Event`,
+    `• Nama Akun: ${accountName}`,
+    `• Email Login: ${item.email}`,
+    `• Kata Sandi Sementara: ${password || "(sudah diperbarui oleh EO)"}`,
+    `• Halaman Login: ${loginUrl}`,
+    ``,
+    `Demi keamanan, silakan ubah kata sandi Anda setelah masuk melalui Dashboard EO → Profil Organisasi → Keamanan Akun.`,
+  ].join("\n");
+}
+
 export function buildEoApprovalMailto(item) {
+  const loginOrigin =
+    typeof window !== "undefined" ? window.location.origin : "https://lmi.id";
+  const loginUrl = `${loginOrigin}/authentication/login`;
+  const accountName =
+    item.provisionedAccount?.accountName || item.organizationName;
+  const tempPassword = item.provisionedAccount?.temporaryPassword || "";
+
   const subject = encodeURIComponent(
-    `[LMI Event] Pengajuan Penyelenggara "${item.organizationName}" Disetujui`
+    `[LMI Event] Akun Penyelenggara "${accountName}" Telah Aktif`
   );
   const body = encodeURIComponent(
-    `Halo ${item.picName},\n\n` +
-      `Selamat! Pengajuan pendaftaran dan dokumen legalitas untuk "${item.organizationName}" di LMI Event telah diverifikasi dan DISETUJUI.\n\n` +
-      `Informasi akses akun Penyelenggara (EO):\n` +
+    `Halo ${item.picName || accountName},\n\n` +
+      `Selamat! Pengajuan pendaftaran dan dokumen legalitas untuk "${accountName}" di LMI Event telah diverifikasi dan DISETUJUI.\n\n` +
+      `Berikut detail akses akun Penyelenggara (EO) Anda:\n` +
+      `• Nama Akun: ${accountName}\n` +
       `• Email Login: ${item.email}\n` +
-      `• Kata Sandi Sementara: (diisi oleh Super Admin)\n` +
-      `• Halaman Login: https://lmi.id/authentication/login\n\n` +
-      `Silakan masuk ke Dashboard EO untuk mulai membuat dan mempublikasikan event.\n\n` +
+      `• Kata Sandi Sementara: ${tempPassword || "(diisi oleh Super Admin)"}\n` +
+      `• Halaman Login: ${loginUrl}\n\n` +
+      `Silakan masuk ke Dashboard EO untuk mulai membuat dan mempublikasikan event. Demi keamanan akun, segera ubah kata sandi Anda di menu Profil Organisasi → Keamanan Akun.\n\n` +
       `Salam hangat,\nTim Super Admin LMI Event`
   );
   return `mailto:${item.email}?subject=${subject}&body=${body}`;
