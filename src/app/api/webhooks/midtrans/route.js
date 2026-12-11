@@ -6,6 +6,7 @@ import {
 } from "@/lib/payment/midtrans";
 import { validateStatusTransition } from "@/lib/pesanan/status";
 import { applyPromoCompensation } from "@/lib/pesanan/status-service";
+import { issueTicketsForPesanan } from "@/lib/tiket/issuance";
 
 // Status pembayaran yang sepadan dengan status pesanan.
 const STATUS_PEMBAYARAN = {
@@ -69,14 +70,21 @@ export async function POST(request) {
 
   try {
     // Notifikasi berulang dengan status yang sama: cukup sinkronkan pembayaran.
+    // Tetap pastikan tiket sudah terbit untuk pesanan DIBAYAR (self-healing).
     if (pesanan.status === target) {
-      await prisma.pembayaran.updateMany({
-        where: { pesananId: pesanan.id },
-        data: {
-          status: statusPembayaran,
-          referensiGateway: referensi,
-          ...(target === "DIBAYAR" ? { dibayarPada: new Date() } : {}),
-        },
+      await prisma.$transaction(async (tx) => {
+        await tx.pembayaran.updateMany({
+          where: { pesananId: pesanan.id },
+          data: {
+            status: statusPembayaran,
+            referensiGateway: referensi,
+            ...(target === "DIBAYAR" ? { dibayarPada: new Date() } : {}),
+          },
+        });
+
+        if (target === "DIBAYAR") {
+          await issueTicketsForPesanan(tx, pesanan.id);
+        }
       });
       return NextResponse.json({ received: true, status: target });
     }
@@ -114,6 +122,10 @@ export async function POST(request) {
         pesanan.status,
         target,
       );
+
+      if (target === "DIBAYAR") {
+        await issueTicketsForPesanan(tx, pesanan.id);
+      }
     });
 
     return NextResponse.json({ received: true, status: target });

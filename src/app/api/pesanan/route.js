@@ -117,7 +117,7 @@ export async function POST(request) {
     }
     // Error tak terduga (database, gateway tidak dikenal, dll).
     return NextResponse.json(
-      { error: "Gagal membuat pesanan" },
+      { error: "Gagal membuat pesanan", err },
       { status: 500 },
     );
   }

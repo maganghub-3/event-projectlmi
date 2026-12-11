@@ -43,6 +43,7 @@ export function hitungBiayaAdmin(dasarBiaya, daftarBiaya) {
 }
 
 // Menghitung total akhir yang harus dibayar pembeli.
-export function hitungTotal(dasarBiaya, biayaAdmin) {
-  return round2(dasarBiaya + biayaAdmin);
+// Donasi ditambahkan setelah biaya admin dan tidak terkena potongan promo.
+export function hitungTotal(dasarBiaya, biayaAdmin, donasi = 0) {
+  return round2(dasarBiaya + biayaAdmin + Number(donasi || 0));
 }

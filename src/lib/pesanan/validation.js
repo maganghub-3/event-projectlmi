@@ -11,21 +11,20 @@ export const METODE_PEMBAYARAN = [
   "TUNAI",
 ];
 
+// Donasi bersifat opsional; jika diisi, nominal minimal Rp2.000.
+export const MIN_DONASI = 2000;
+
 // Memvalidasi body request checkout.
-// Mengembalikan { data } jika valid, atau { error } berisi pesan jika tidak.
 export function validateCreatePesanan(body) {
-  // Body harus berupa objek JSON.
   if (!body || typeof body !== "object") {
     return { error: "Body tidak valid" };
   }
 
-  // eventId wajib berupa bilangan bulat positif.
   const eventId = Number(body.eventId);
   if (!Number.isInteger(eventId) || eventId <= 0) {
     return { error: "eventId tidak valid" };
   }
 
-  // items wajib berupa array dan minimal berisi satu item.
   if (!Array.isArray(body.items) || body.items.length === 0) {
     return { error: "items wajib diisi minimal 1" };
   }
@@ -34,6 +33,19 @@ export function validateCreatePesanan(body) {
   const metodePembayaran = body.metodePembayaran ?? "VA";
   if (!METODE_PEMBAYARAN.includes(metodePembayaran)) {
     return { error: "metodePembayaran tidak valid" };
+  }
+
+  // Donasi opsional. Nilai 0 / kosong dianggap tidak berdonasi.
+  let donasi = 0;
+  if (body.donasi != null && body.donasi !== "") {
+    donasi = Number(body.donasi);
+    if (!Number.isFinite(donasi) || donasi < 0) {
+      return { error: "donasi tidak valid" };
+    }
+    if (donasi > 0 && donasi < MIN_DONASI) {
+      return { error: `donasi minimal ${MIN_DONASI}` };
+    }
+    donasi = Math.round((donasi + Number.EPSILON) * 100) / 100;
   }
 
   // Normalisasi tiap item agar tipe datanya konsisten.
@@ -80,6 +92,7 @@ export function validateCreatePesanan(body) {
       eventId,
       items,
       metodePembayaran,
+      donasi,
       kodePromo: body.kodePromo,
       namaPembeli: body.namaPembeli,
       emailPembeli: body.emailPembeli,

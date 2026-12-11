@@ -1,8 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authMiddleware";
 import { TIKET_INCLUDE, withQrCode, parseId } from "@/lib/tiket/helpers";
+import { issueTicketsForItems } from "@/lib/tiket/issuance";
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -30,7 +30,7 @@ export async function GET(request) {
       prisma.tiket.count({ where }),
       prisma.tiket.findMany({
         where,
-        select: { id: true, kodeQr: true, namaPembeli: true },
+        select: { id: true, kodeQr: true, namaPemegang: true },
         orderBy: { dibuatPada: "desc" },
         skip,
         take: limit,
@@ -48,10 +48,10 @@ export async function GET(request) {
   }
 }
 
-// POST /api/tiket/me: menerbitkan tiket untuk item pesanan milik PEMBELI.
+// POST /api/tiket/me: melengkapi/menyimpan data pemegang tiket milik PEMBELI.
+// Tiket sudah terbit otomatis saat pembayaran DIBAYAR; endpoint ini tetap
+// idempoten dan dapat dipanggil untuk mengisi nama/no identitas pemegang.
 // Body: { itemPesananId, pemegang?: [{ nama, noIdentitas }] }
-// Jumlah tiket mengikuti jumlah item dikali isi paket bundling, dan hanya
-// dibuat bila belum ada sehingga pemanggilan ulang bersifat idempoten.
 export async function POST(request) {
   const { user, response } = requireRole(request, "PEMBELI");
   if (response) return response;
@@ -68,7 +68,11 @@ export async function POST(request) {
       include: {
         paketBundling: { select: { jumlah: true } },
         pesanan: {
-          select: { penggunaId: true, status: true, nomorPesanan: true },
+          select: {
+            penggunaId: true,
+            status: true,
+            nomorPesanan: true,
+          },
         },
         tiket: { select: { id: true } },
       },
@@ -87,41 +91,45 @@ export async function POST(request) {
       return badRequest("Tiket hanya terbit setelah pembayaran berhasil");
     }
 
-    const totalTiket =
-      Math.max(1, item.jumlah) * Math.max(1, item.paketBundling?.jumlah ?? 1);
-    const sisa = Math.max(0, totalTiket - item.tiket.length);
+    const tickets = await prisma.$transaction(async (tx) => {
+      // Pastikan semua tiket sudah terbit (untuk data lama/backfill).
+      await issueTicketsForItems(tx, [item]);
 
-    if (sisa > 0) {
-      const base = String(item.pesanan.nomorPesanan || "TIKET").replace(
-        /[^a-zA-Z0-9-]/g,
-        "",
-      );
-      const offset = item.tiket.length;
-
-      await prisma.tiket.createMany({
-        data: Array.from({ length: sisa }, (_, index) => {
-          const person = pemegang[offset + index] ?? {};
-          return {
-            itemPesananId,
-            kodeQr: `${base}-${itemPesananId}-${offset + index + 1}-${randomUUID().slice(0, 8)}`,
-            namaPemegang: person.nama ? String(person.nama).trim() : null,
-            noIdentitasPemegang: person.noIdentitas
-              ? String(person.noIdentitas).trim()
-              : null,
-          };
-        }),
+      const rows = await tx.tiket.findMany({
+        where: { itemPesananId },
+        orderBy: { id: "asc" },
       });
-    }
 
-    const data = await prisma.tiket.findMany({
-      where: { itemPesananId },
-      include: TIKET_INCLUDE,
-      orderBy: { id: "asc" },
+      for (let index = 0; index < rows.length && index < pemegang.length; index++) {
+        const person = pemegang[index];
+        if (!person || typeof person !== "object") continue;
+
+        const nama = person.nama ? String(person.nama).trim() : null;
+        const noIdentitas = person.noIdentitas
+          ? String(person.noIdentitas).trim()
+          : null;
+        if (!nama && !noIdentitas) continue;
+        if (rows[index].status !== "VALID") continue;
+
+        await tx.tiket.update({
+          where: { id: rows[index].id },
+          data: {
+            ...(nama ? { namaPemegang: nama } : {}),
+            ...(noIdentitas ? { noIdentitasPemegang: noIdentitas } : {}),
+          },
+        });
+      }
+
+      return tx.tiket.findMany({
+        where: { itemPesananId },
+        include: TIKET_INCLUDE,
+        orderBy: { id: "asc" },
+      });
     });
 
-    const tickets = await Promise.all(data.map(withQrCode));
+    const data = await Promise.all(tickets.map(withQrCode));
 
-    return NextResponse.json({ data: tickets }, { status: 201 });
+    return NextResponse.json({ data }, { status: 201 });
   } catch (err) {
     return NextResponse.json(
       { error: "Gagal menerbitkan tiket" },

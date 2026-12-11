@@ -5,6 +5,7 @@ import { requireRole } from "@/lib/authMiddleware";
 import { CheckoutError } from "@/lib/pesanan/errors";
 import { STATUS_PESANAN, validateStatusTransition } from "@/lib/pesanan/status";
 import { applyPromoCompensation } from "@/lib/pesanan/status-service";
+import { issueTicketsForPesanan } from "@/lib/tiket/issuance";
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -168,6 +169,11 @@ export async function PATCH(request, context) {
       }
 
       await applyPromoCompensation(tx, existing.kodePromoId, existing.status, body.status);
+
+      if (body.status === "DIBAYAR") {
+        await issueTicketsForPesanan(tx, id);
+      }
+
       return updated;
     });
 
