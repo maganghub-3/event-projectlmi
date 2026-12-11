@@ -152,7 +152,7 @@ export async function createPesanan({ user, input }) {
   // donasi opsional, lalu total akhir yang harus dibayar.
   const dasarBiaya = hitungDasarBiaya(subtotal, potongan);
   const biayaPlatform = await findActiveBiayaPlatform();
-  const biayaAdmin = hitungBiayaAdmin(dasarBiaya, biayaPlatform);
+  const biayaAdmin = hitungBiayaAdmin(biayaPlatform);
   const donasi = round2(Number(input.donasi) || 0);
   const total = hitungTotal(dasarBiaya, biayaAdmin, donasi);
 

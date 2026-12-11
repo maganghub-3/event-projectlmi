@@ -24,6 +24,17 @@ function readField(formData, ...keys) {
   return "";
 }
 
+const JENIS_PENYELENGGARA = ["PT", "PERORANGAN", "KOMUNITAS"];
+
+// Normalisasi jenis penyelenggara, termasuk alias dari form lama.
+function normalizeJenis(value) {
+  const upper = String(value ?? "").trim().toUpperCase();
+  if (upper === "PERUSAHAAN" || upper === "CV" || upper === "BADAN USAHA") {
+    return "PT";
+  }
+  return upper;
+}
+
 export async function POST(request) {
   let formData;
   try {
@@ -40,7 +51,37 @@ export async function POST(request) {
     "nama_penyelenggara",
     "nama",
   );
-  const email = readField(formData, "email").toLowerCase();
+  const jenisPenyelenggara = normalizeJenis(
+    readField(formData, "jenisPenyelenggara", "jenis_penyelenggara", "jenis"),
+  );
+  const kategoriAcaraUtama = readField(
+    formData,
+    "kategoriAcaraUtama",
+    "kategori_acara_utama",
+    "kategori",
+  );
+  const kota = readField(formData, "kota");
+  const website = readField(
+    formData,
+    "website",
+    "portfolio",
+    "portofolio",
+    "tautan",
+  );
+  const deskripsi = readField(formData, "deskripsi", "description");
+  const namaPic = readField(formData, "namaPic", "nama_pic", "picName");
+  const emailPic = readField(formData, "emailPic", "email_pic", "email").toLowerCase();
+  const noWaPic = normalizeDigits(
+    readField(
+      formData,
+      "noWaPic",
+      "no_wa_pic",
+      "noWa",
+      "whatsapp",
+      "telepon",
+      "phone",
+    ),
+  );
   const rekeningBank = normalizeDigits(
     readField(formData, "rekeningBank", "rekening_bank", "rekening"),
   );
@@ -51,14 +92,50 @@ export async function POST(request) {
   if (namaPenyelenggara.length > 150) {
     return badRequest("Nama penyelenggara maksimal 150 karakter");
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return badRequest("Format email tidak valid");
+  if (!JENIS_PENYELENGGARA.includes(jenisPenyelenggara)) {
+    return badRequest(
+      `jenisPenyelenggara harus salah satu dari ${JENIS_PENYELENGGARA.join(", ")}`,
+    );
+  }
+  if (!kategoriAcaraUtama) {
+    return badRequest("Kategori acara utama wajib diisi");
+  }
+  if (kategoriAcaraUtama.length > 100) {
+    return badRequest("Kategori acara utama maksimal 100 karakter");
+  }
+  if (!kota) {
+    return badRequest("Kota wajib diisi");
+  }
+  if (kota.length > 100) {
+    return badRequest("Kota maksimal 100 karakter");
+  }
+  if (website) {
+    if (website.length > 255) {
+      return badRequest("Website maksimal 255 karakter");
+    }
+    if (!/^https?:\/\/.+/i.test(website)) {
+      return badRequest("Website harus diawali http:// atau https://");
+    }
+  }
+  if (!namaPic) {
+    return badRequest("Nama PIC wajib diisi");
+  }
+  if (namaPic.length > 150) {
+    return badRequest("Nama PIC maksimal 150 karakter");
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailPic)) {
+    return badRequest("Format email PIC tidak valid");
+  }
+  if (noWaPic.length < 9 || noWaPic.length > 15) {
+    return badRequest("Nomor WhatsApp PIC harus berisi 9-15 digit angka");
   }
   if (rekeningBank.length < 5 || rekeningBank.length > 30) {
     return badRequest("Nomor rekening bank harus berisi 5-30 digit angka");
   }
 
-  const existingUser = await prisma.pengguna.findUnique({ where: { email } });
+  const existingUser = await prisma.pengguna.findUnique({
+    where: { email: emailPic },
+  });
   if (existingUser) {
     return NextResponse.json(
       { error: "Email sudah terdaftar sebagai akun" },
@@ -67,7 +144,7 @@ export async function POST(request) {
   }
 
   const existingSubmission = await prisma.verifikasiPenyelenggara.findFirst({
-    where: { email, status: { in: ["MENUNGGU", "DISETUJUI"] } },
+    where: { emailPic, status: { in: ["MENUNGGU", "DISETUJUI"] } },
     orderBy: { dibuatPada: "desc" },
   });
   if (existingSubmission) {
@@ -105,7 +182,14 @@ export async function POST(request) {
     const verifikasi = await prisma.verifikasiPenyelenggara.create({
       data: {
         namaPenyelenggara,
-        email,
+        jenisPenyelenggara,
+        kategoriAcaraUtama,
+        kota,
+        website: website || null,
+        deskripsi: deskripsi || null,
+        namaPic,
+        emailPic,
+        noWaPic,
         rekeningBank,
         ktpPath,
         npwpPath,
@@ -155,7 +239,7 @@ export async function GET(request) {
       ? {
           OR: [
             { namaPenyelenggara: { contains: search, mode: "insensitive" } },
-            { email: { contains: search, mode: "insensitive" } },
+            { emailPic: { contains: search, mode: "insensitive" } },
           ],
         }
       : {}),

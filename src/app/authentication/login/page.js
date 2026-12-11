@@ -54,13 +54,17 @@ function loginWithManagedStaff(email, password) {
   const matched = (store.users || []).find(
     (item) =>
       isInternalAdminRole(item.role) &&
-      String(item.email || "").trim().toLowerCase() === email &&
+      String(item.email || "")
+        .trim()
+        .toLowerCase() === email &&
       typeof item.password === "string" &&
-      item.password.length > 0
+      item.password.length > 0,
   );
   if (!matched) return null;
   if (matched.password !== password) {
-    throw new Error("Email atau kata sandi tidak cocok. Silakan periksa kembali.");
+    throw new Error(
+      "Email atau kata sandi tidak cocok. Silakan periksa kembali.",
+    );
   }
   if (matched.status === "DIBLOKIR") {
     throw new Error("Akun ini sedang diblokir oleh Super Admin.");
@@ -85,7 +89,7 @@ async function loginWithPassword(email, password) {
 
   let response;
   try {
-    response = await fetch("/api/login", {
+    response = await fetch("https://event.lmizakat.id/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
@@ -93,7 +97,7 @@ async function loginWithPassword(email, password) {
     });
   } catch {
     throw new Error(
-      "Tidak dapat terhubung ke server login. Periksa koneksi atau coba lagi."
+      "Tidak dapat terhubung ke server login. Periksa koneksi atau coba lagi.",
     );
   }
 
@@ -107,14 +111,14 @@ async function loginWithPassword(email, password) {
   if (response.status === 503) {
     throw new Error(
       result.error ||
-        "Layanan sedang tidak tersedia. Silakan coba beberapa saat lagi."
+        "Layanan sedang tidak tersedia. Silakan coba beberapa saat lagi.",
     );
   }
 
   if (!response.ok) {
     throw new Error(
       result.error ||
-        "Email atau kata sandi tidak cocok. Silakan periksa kembali."
+        "Email atau kata sandi tidak cocok. Silakan periksa kembali.",
     );
   }
 
@@ -153,20 +157,20 @@ export default function LoginPage() {
     try {
       const { user, token } = await loginWithPassword(
         values.email.trim().toLowerCase(),
-        values.password
+        values.password,
       );
       saveSession(user, { remember: values.rememberMe });
       if (token) setToken(token, { remember: values.rememberMe });
       else clearToken();
       notify.toast("Login berhasil!");
       const redirect = new URLSearchParams(window.location.search).get(
-        "redirect"
+        "redirect",
       );
       router.push(safeRedirect(redirect, getHomePath(user)));
     } catch (err) {
       setAuthError(
         err?.message ||
-          "Email atau kata sandi tidak cocok. Silakan periksa kembali."
+          "Email atau kata sandi tidak cocok. Silakan periksa kembali.",
       );
     }
   };
@@ -194,17 +198,17 @@ export default function LoginPage() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new Error(
-          result.error || "Gagal memproses permintaan reset kata sandi."
+          result.error || "Gagal memproses permintaan reset kata sandi.",
         );
       }
       setForgotOpen(false);
       notify.success(
         result.message ||
-          "Jika email terdaftar, instruksi reset kata sandi telah dikirim."
+          "Jika email terdaftar, instruksi reset kata sandi telah dikirim.",
       );
     } catch (err) {
       notify.error(
-        err?.message || "Gagal memproses permintaan reset kata sandi."
+        err?.message || "Gagal memproses permintaan reset kata sandi.",
       );
     } finally {
       setForgotSubmitting(false);
