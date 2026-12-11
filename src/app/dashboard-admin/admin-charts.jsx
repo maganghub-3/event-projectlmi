@@ -20,41 +20,6 @@ import {
 } from "@/components/ui/chart";
 import { formatRupiah } from "@/data/admin-dashboard-store";
 
-const TREND_BY_PERIOD = {
-  today: [
-    { label: "08:00", gmv: 8400000, infaq: 620000 },
-    { label: "10:00", gmv: 14200000, infaq: 1150000 },
-    { label: "12:00", gmv: 21500000, infaq: 1840000 },
-    { label: "14:00", gmv: 18900000, infaq: 1520000 },
-    { label: "16:00", gmv: 27800000, infaq: 2310000 },
-    { label: "18:00", gmv: 34200000, infaq: 2940000 },
-    { label: "20:00", gmv: 31000000, infaq: 2680000 },
-  ],
-  "7d": [
-    { label: "26 Nov", gmv: 42500000, infaq: 3100000 },
-    { label: "27 Nov", gmv: 51200000, infaq: 3850000 },
-    { label: "28 Nov", gmv: 68900000, infaq: 5400000 },
-    { label: "29 Nov", gmv: 74300000, infaq: 6150000 },
-    { label: "30 Nov", gmv: 61800000, infaq: 4920000 },
-    { label: "01 Des", gmv: 88400000, infaq: 7280000 },
-    { label: "02 Des", gmv: 96500000, infaq: 8140000 },
-  ],
-  "30d": [
-    { label: "Minggu 1", gmv: 112000000, infaq: 8200000 },
-    { label: "Minggu 2", gmv: 138500000, infaq: 10450000 },
-    { label: "Minggu 3", gmv: 149200000, infaq: 11100000 },
-    { label: "Minggu 4", gmv: 184800000, infaq: 14600000 },
-  ],
-  year: [
-    { label: "Jul", gmv: 215000000, infaq: 16200000 },
-    { label: "Agu", gmv: 268000000, infaq: 21400000 },
-    { label: "Sep", gmv: 312000000, infaq: 24900000 },
-    { label: "Okt", gmv: 394000000, infaq: 31800000 },
-    { label: "Nov", gmv: 486000000, infaq: 38500000 },
-    { label: "Des", gmv: 554810000, infaq: 42350000 },
-  ],
-};
-
 const CHART_MARGIN = { top: 12, right: 8, left: 0, bottom: 0 };
 const AXIS_TICK_MUTED = { fill: "#94a3b8", fontSize: 11 };
 const AXIS_TICK_SLATE = { fill: "#64748b", fontSize: 11 };
@@ -70,8 +35,16 @@ function formatCompactJuta(value) {
   return String(value);
 }
 
-export function AdminTrendChart({ period = "30d" }) {
-  const series = TREND_BY_PERIOD[period] || TREND_BY_PERIOD["30d"];
+export function AdminTrendChart({ data = [] }) {
+  const series = Array.isArray(data) ? data : [];
+
+  if (series.length === 0) {
+    return (
+      <div className="flex h-72 items-center justify-center rounded-2xl border border-dashed border-slate-200 text-xs text-slate-400">
+        Belum ada data tren transaksi untuk periode ini.
+      </div>
+    );
+  }
 
   return (
     <ChartContainer height={290}>

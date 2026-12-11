@@ -123,13 +123,32 @@ async function loginWithPassword(email, password) {
     );
   }
 
+  let penyelenggaraId = result.penyelenggaraId ?? null;
+  if (result.token && penyelenggaraId == null && result.peran === "ADMIN_EVENT") {
+    try {
+      const meRes = await fetch("/api/me", {
+        headers: { Authorization: `Bearer ${result.token}` },
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (meRes.ok) {
+        const meJson = await meRes.json().catch(() => ({}));
+        if (meJson.penyelenggaraId != null) {
+          penyelenggaraId = meJson.penyelenggaraId;
+        }
+      }
+    } catch {
+      /* Abaikan jika /api/me gagal; gunakan data login utama. */
+    }
+  }
+
   return {
     token: result.token || null,
     user: {
       id: result.id,
       name: result.nama,
       email: result.email,
-      penyelenggaraId: result.penyelenggaraId ?? null,
+      penyelenggaraId,
       peran: result.peran,
       roles: [mapPeranToRole(result.peran)],
     },

@@ -687,7 +687,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     setSavingPassword(true);
     try {
       const targetEmail = accountEmail || saved.email || "";
-      const result = updateManagedAccountPassword(targetEmail, {
+      const result = await updateManagedAccountPassword(targetEmail, {
         currentPassword,
         newPassword,
       });

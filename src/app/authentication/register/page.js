@@ -47,7 +47,7 @@ const REGISTER_SLIDES = [
 async function registerUser({ nama, email, password, noHp }) {
   let response;
   try {
-    response = await fetch("http://103.145.35.158:3000/api/register", {
+    response = await fetch("/api/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ nama, email, password, noHp: noHp || null }),

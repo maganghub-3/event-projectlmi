@@ -2,7 +2,7 @@
 // Ubah ACTIVE_SIDEBAR_COUNT_PRESET ke "default" | "zero" | "single" | "ninetyNine" | "overflow120"
 // untuk menguji skenario 0, 1, 99, dan 120 ("99+") dengan cepat.
 
-export const ACTIVE_SIDEBAR_COUNT_PRESET = "default";
+export const ACTIVE_SIDEBAR_COUNT_PRESET = "zero";
 
 export const SIDEBAR_COUNT_POLL_INTERVAL_MS = 60_000;
 
