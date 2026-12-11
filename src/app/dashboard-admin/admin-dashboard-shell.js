@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ShieldAlert } from "lucide-react";
+import { ChevronRight, ShieldAlert } from "lucide-react";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
 import Sidebar, {
@@ -176,6 +176,12 @@ function AdminDashboardShellInner({ children }) {
   const displayName = user?.name || "Super Administrator";
   const displayEmail = user?.email || "admin@lmi.id";
   const avatar = userInitials(displayName, "SA");
+  const parentBreadcrumbs = Array.isArray(meta.breadcrumbs)
+    ? meta.breadcrumbs.filter((crumb, idx) => {
+        const isLast = idx === meta.breadcrumbs.length - 1;
+        return !(isLast && (!crumb.href || crumb.label === meta.title));
+      })
+    : [];
 
   return (
     <div className="relative min-h-screen w-full overflow-x-clip bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
@@ -217,43 +223,42 @@ function AdminDashboardShellInner({ children }) {
               onToggle={toggleSidebarCollapsed}
             />
 
-            <div className="min-w-0">
-              {meta.breadcrumbs && meta.breadcrumbs.length > 0 && (
+            <div className="min-w-0 flex-1">
+              {parentBreadcrumbs.length > 0 && (
                 <nav
                   aria-label="Breadcrumb"
-                  className="mb-0.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600"
+                  className="mb-0.5 flex items-center gap-1 overflow-hidden whitespace-nowrap text-[11px] font-semibold leading-none text-slate-400"
                 >
-                  {meta.breadcrumbs.map((crumb, idx) => {
-                    const isLast = idx === meta.breadcrumbs.length - 1;
-                    return (
-                      <span key={crumb.label} className="inline-flex items-center gap-1.5">
-                        {idx > 0 && (
-                          <span aria-hidden="true" className="text-slate-500">
-                            ›
-                          </span>
-                        )}
-                        {crumb.href && !isLast ? (
-                          <Link
-                            href={crumb.href}
-                            className="rounded transition hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
-                          >
-                            {crumb.label}
-                          </Link>
-                        ) : (
-                          <span className={isLast ? "font-bold text-slate-900" : ""}>
-                            {crumb.label}
-                          </span>
-                        )}
-                      </span>
-                    );
-                  })}
+                  {parentBreadcrumbs.map((crumb, idx) => (
+                    <span
+                      key={crumb.label}
+                      className="inline-flex min-w-0 items-center gap-1"
+                    >
+                      {idx > 0 && (
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="h-3 w-3 shrink-0 text-slate-300"
+                        />
+                      )}
+                      {crumb.href ? (
+                        <Link
+                          href={crumb.href}
+                          className="truncate rounded transition hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                        >
+                          {crumb.label}
+                        </Link>
+                      ) : (
+                        <span className="truncate">{crumb.label}</span>
+                      )}
+                    </span>
+                  ))}
                 </nav>
               )}
-              <h1 className="text-base sm:text-lg font-extrabold text-slate-900 tracking-tight truncate">
+              <h1 className="truncate text-base sm:text-lg font-extrabold leading-tight text-slate-900 tracking-tight">
                 {meta.title}
               </h1>
-              {!meta.breadcrumbs && (
-                <p className="text-xs text-slate-500 hidden sm:block truncate">
+              {parentBreadcrumbs.length === 0 && (
+                <p className="mt-0.5 hidden sm:block truncate text-xs text-slate-500">
                   {meta.subtitle}
                 </p>
               )}

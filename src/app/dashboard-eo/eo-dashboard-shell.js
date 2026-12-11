@@ -138,20 +138,40 @@ export default function EODashboardLayout({ children }) {
               onToggle={toggleSidebarCollapsed}
             />
 
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
-                <Link href="/dashboard-eo" className="hover:text-brand-700">
-                  Dashboard
-                </Link>
-                <span>/</span>
-                <span className="truncate font-semibold text-slate-600">{pageTitle}</span>
-              </div>
-              <h1 className="truncate text-base sm:text-lg font-extrabold text-slate-900 tracking-tight">
+            <div className="min-w-0 flex-1">
+              {sectionActiveItem === "dashboard" && !inEvent ? (
+                <p className="mb-0.5 truncate text-[11px] font-semibold leading-none text-slate-400">
+                  Panel Event Organizer
+                </p>
+              ) : (
+                <nav
+                  aria-label="Breadcrumb"
+                  className="mb-0.5 flex items-center gap-1 overflow-hidden whitespace-nowrap text-[11px] font-semibold leading-none text-slate-400"
+                >
+                  <Link
+                    href="/dashboard-eo"
+                    className="truncate transition hover:text-brand-700"
+                  >
+                    Dashboard
+                  </Link>
+                  {inEvent && (
+                    <>
+                      <span aria-hidden="true" className="text-slate-300">
+                        /
+                      </span>
+                      <Link
+                        href="/dashboard-eo/events"
+                        className="truncate transition hover:text-brand-700"
+                      >
+                        Acara Saya
+                      </Link>
+                    </>
+                  )}
+                </nav>
+              )}
+              <h1 className="truncate text-base sm:text-lg font-extrabold leading-tight text-slate-900 tracking-tight">
                 {pageTitle}
               </h1>
-              <p className="text-xs text-slate-500 hidden sm:block">
-                Panel Event Organizer
-              </p>
             </div>
           </div>
 
@@ -259,6 +279,27 @@ export default function EODashboardLayout({ children }) {
 
         {/* Page Children Content */}
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto">
+          {user?.mustChangePassword && !pathname.startsWith("/dashboard-eo/profil") && (
+            <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3.5 text-xs text-amber-950 shadow-2xs sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-2.5">
+                <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                <div>
+                  <p className="font-extrabold text-amber-950">
+                    Segera ubah kata sandi sementara Anda
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-amber-900/90">
+                    Anda masuk menggunakan kata sandi sementara dari email aktivasi. Ganti kata sandi Anda di menu Keamanan Akun demi keamanan dashboard EO.
+                  </p>
+                </div>
+              </div>
+              <Link
+                href="/dashboard-eo/profil?tab=keamanan"
+                className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-amber-700"
+              >
+                Ubah Kata Sandi
+              </Link>
+            </div>
+          )}
           {children}
         </main>
       </div>
