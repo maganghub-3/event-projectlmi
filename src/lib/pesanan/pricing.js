@@ -29,16 +29,10 @@ export function hitungDasarBiaya(subtotal, potongan) {
 }
 
 // Menghitung total biaya admin dari semua biaya platform yang aktif.
-// Nilai bisa PERSEN (dihitung dari dasar biaya) atau NOMINAL.
-export function hitungBiayaAdmin(dasarBiaya, daftarBiaya) {
+// Biaya platform berupa nominal tetap.
+export function hitungBiayaAdmin(daftarBiaya) {
   return round2(
-    daftarBiaya.reduce((total, biaya) => {
-      const nilai =
-        biaya.jenisBiaya === "PERSEN"
-          ? (dasarBiaya * Number(biaya.nilaiBiaya)) / 100
-          : Number(biaya.nilaiBiaya);
-      return total + nilai;
-    }, 0),
+    daftarBiaya.reduce((total, biaya) => total + Number(biaya.nilaiBiaya), 0),
   );
 }
 

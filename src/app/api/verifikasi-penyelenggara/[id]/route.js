@@ -49,14 +49,15 @@ export async function PATCH(request, context) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return badRequest("Body tidak valid");
 
-  const { status, catatan } = body;
+  const { status, catatan, catatanAdmin } = body;
   if (!["DISETUJUI", "DITOLAK"].includes(status)) {
     return badRequest("status harus DISETUJUI atau DITOLAK");
   }
-  if (catatan != null && typeof catatan !== "string") {
+  const catatanNilai = catatanAdmin ?? catatan;
+  if (catatanNilai != null && typeof catatanNilai !== "string") {
     return badRequest("catatan harus berupa teks");
   }
-  const catatanBersih = catatan?.trim() || null;
+  const catatanBersih = catatanNilai?.trim() || null;
 
   const existing = await prisma.verifikasiPenyelenggara.findUnique({
     where: { id },
@@ -80,7 +81,7 @@ export async function PATCH(request, context) {
         where: { id },
         data: {
           status: "DITOLAK",
-          catatan: catatanBersih,
+          catatanAdmin: catatanBersih,
           diverifikasiOleh: user.id,
         },
         include: VERIFIKASI_INCLUDE,
@@ -98,7 +99,7 @@ export async function PATCH(request, context) {
   }
 
   const emailTaken = await prisma.pengguna.findUnique({
-    where: { email: existing.email },
+    where: { email: existing.emailPic },
   });
   if (emailTaken) {
     return NextResponse.json(
@@ -116,7 +117,7 @@ export async function PATCH(request, context) {
         where: { id, status: "MENUNGGU" },
         data: {
           status: "DISETUJUI",
-          catatan: catatanBersih,
+          catatanAdmin: catatanBersih,
           diverifikasiOleh: user.id,
         },
       });
@@ -127,7 +128,7 @@ export async function PATCH(request, context) {
       const penyelenggara = await tx.penyelenggara.create({
         data: {
           nama: existing.namaPenyelenggara,
-          emailKontak: existing.email,
+          emailKontak: existing.emailPic,
           status: "AKTIF",
         },
       });
@@ -135,7 +136,7 @@ export async function PATCH(request, context) {
       const pengguna = await tx.pengguna.create({
         data: {
           nama: existing.namaPenyelenggara,
-          email: existing.email,
+          email: existing.emailPic,
           kataSandiHash: hashPassword(password),
           peran: "ADMIN_EVENT",
           penyelenggaraId: penyelenggara.id,

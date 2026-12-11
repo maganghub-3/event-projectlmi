@@ -54,13 +54,6 @@ enum JenisPotongan {
   @@map("jenis_potongan")
 }
 
-enum JenisBiaya {
-  PERSEN
-  NOMINAL
-
-  @@map("jenis_biaya")
-}
-
 enum SumberPesanan {
   ONLINE
   OFFLINE
@@ -140,6 +133,14 @@ enum StatusVerifikasi {
   DITOLAK
 
   @@map("status_verifikasi")
+}
+
+enum JenisPenyelenggara {
+  PT
+  PERORANGAN
+  KOMUNITAS
+
+  @@map("jenis_penyelenggara")
 }
 
 // ============================================================
@@ -233,27 +234,34 @@ model Penyelenggara {
 }
 
 model VerifikasiPenyelenggara {
-  id                Int              @id @default(autoincrement())
-  namaPenyelenggara String           @map("nama_penyelenggara") @db.VarChar(150)
-  email             String           @db.VarChar(191)
-  npwpPath          String?          @map("npwp_path") @db.VarChar(255)
-  rekeningBank      String           @map("rekening_bank") @db.VarChar(100)
-  ktpPath           String           @map("ktp_path") @db.VarChar(255)
-  dokumenLegalPath  String           @map("dokumen_legal_path") @db.VarChar(255)
-  status            StatusVerifikasi @default(MENUNGGU)
-  catatan           String?          @db.Text
-  penyelenggaraId   Int?             @unique @map("penyelenggara_id")
-  penggunaId        Int?             @unique @map("pengguna_id")
-  diverifikasiOleh  Int?             @map("diverifikasi_oleh")
-  dibuatPada        DateTime         @default(now()) @map("dibuat_pada")
-  diperbaruiPada    DateTime         @updatedAt @map("diperbarui_pada")
+  id                 Int                 @id @default(autoincrement())
+  namaPenyelenggara  String              @map("nama_penyelenggara") @db.VarChar(150)
+  jenisPenyelenggara JenisPenyelenggara  @default(PERORANGAN) @map("jenis_penyelenggara")
+  kategoriAcaraUtama String?             @map("kategori_acara_utama") @db.VarChar(100)
+  kota               String?             @db.VarChar(100)
+  website            String?             @db.VarChar(255)
+  deskripsi          String?             @db.Text
+  catatanAdmin       String?             @map("catatan_admin") @db.Text
+  namaPic            String?             @map("nama_pic") @db.VarChar(150)
+  emailPic           String              @map("email_pic") @db.VarChar(191)
+  noWaPic            String?             @map("no_wa_pic") @db.VarChar(30)
+  npwpPath           String?             @map("npwp_path") @db.VarChar(255)
+  rekeningBank       String              @map("rekening_bank") @db.VarChar(100)
+  ktpPath            String              @map("ktp_path") @db.VarChar(255)
+  dokumenLegalPath   String              @map("dokumen_legal_path") @db.VarChar(255)
+  status             StatusVerifikasi    @default(MENUNGGU)
+  penyelenggaraId    Int?                @unique @map("penyelenggara_id")
+  penggunaId         Int?                @unique @map("pengguna_id")
+  diverifikasiOleh   Int?                @map("diverifikasi_oleh")
+  dibuatPada         DateTime            @default(now()) @map("dibuat_pada")
+  diperbaruiPada     DateTime            @updatedAt @map("diperbarui_pada")
 
   penyelenggara Penyelenggara? @relation(fields: [penyelenggaraId], references: [id], onDelete: SetNull)
   pengguna      Pengguna?      @relation("VerifikasiPenyelenggaraPengguna", fields: [penggunaId], references: [id], onDelete: SetNull)
   verifikator   Pengguna?      @relation("VerifikasiPenyelenggaraVerifikator", fields: [diverifikasiOleh], references: [id], onDelete: SetNull)
 
   @@index([status])
-  @@index([email])
+  @@index([emailPic])
   @@index([diverifikasiOleh])
   @@map("verifikasi_penyelenggara")
 }
@@ -514,11 +522,10 @@ model Berita {
 }
 
 model BiayaPlatform {
-  id         Int        @id @default(autoincrement())
-  nama       String     @db.VarChar(100)
-  jenisBiaya JenisBiaya @map("jenis_biaya")
-  nilaiBiaya Decimal    @map("nilai_biaya") @db.Decimal(14, 2)
-  aktif      Boolean    @default(true)
+  id         Int     @id @default(autoincrement())
+  nama       String  @db.VarChar(100)
+  nilaiBiaya Decimal @map("nilai_biaya") @db.Decimal(14, 2)
+  aktif      Boolean @default(true)
 
   @@map("biaya_platform")
 }
