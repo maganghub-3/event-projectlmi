@@ -67,6 +67,16 @@ export function buildAccountEmail({ nama, email, password, loginUrl }) {
   `;
 }
 
+// Proses kirim detail akun (email + kata sandi + tautan login) ke pengaju
+// setelah akun berhasil dibuat. Pengiriman memakai Resend lewat sendEmail.
+export function sendAccountCreatedEmail({ nama, email, password, loginUrl }) {
+  return sendEmail({
+    to: email,
+    subject: "Akun Penyelenggara LMI Event Anda Telah Aktif",
+    html: buildAccountEmail({ nama, email, password, loginUrl }),
+  });
+}
+
 function escapeHtml(value = "") {
   return String(value)
     .replace(/&/g, "&amp;")

@@ -28,7 +28,10 @@ export const EO_CATEGORY_OPTIONS = [
 ];
 
 export const EO_BANK_OPTIONS = [
-  { value: "Bank Syariah Indonesia (BSI)", label: "Bank Syariah Indonesia (BSI)" },
+  {
+    value: "Bank Syariah Indonesia (BSI)",
+    label: "Bank Syariah Indonesia (BSI)",
+  },
   { value: "Bank BCA", label: "Bank BCA" },
   { value: "Bank Mandiri", label: "Bank Mandiri" },
   { value: "Bank BNI", label: "Bank BNI" },
@@ -134,7 +137,9 @@ function parseDraftRaw(raw) {
       ...INITIAL_EO_DRAFT,
       ...parsed,
       documents:
-        parsed && typeof parsed.documents === "object" && parsed.documents !== null
+        parsed &&
+        typeof parsed.documents === "object" &&
+        parsed.documents !== null
           ? parsed.documents
           : {},
     };
