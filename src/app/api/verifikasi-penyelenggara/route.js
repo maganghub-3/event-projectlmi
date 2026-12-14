@@ -28,7 +28,9 @@ const JENIS_PENYELENGGARA = ["PT", "PERORANGAN", "KOMUNITAS"];
 
 // Normalisasi jenis penyelenggara, termasuk alias dari form lama.
 function normalizeJenis(value) {
-  const upper = String(value ?? "").trim().toUpperCase();
+  const upper = String(value ?? "")
+    .trim()
+    .toUpperCase();
   if (upper === "PERUSAHAAN" || upper === "CV" || upper === "BADAN USAHA") {
     return "PT";
   }
@@ -60,7 +62,7 @@ export async function POST(request) {
     "kategori_acara_utama",
     "kategori",
   );
-  const kota = readField(formData, "kota");
+  const kota = readField(formData, "kota", "Kota");
   const website = readField(
     formData,
     "website",
@@ -70,7 +72,12 @@ export async function POST(request) {
   );
   const deskripsi = readField(formData, "deskripsi", "description");
   const namaPic = readField(formData, "namaPic", "nama_pic", "picName");
-  const emailPic = readField(formData, "emailPic", "email_pic", "email").toLowerCase();
+  const emailPic = readField(
+    formData,
+    "emailPic",
+    "email_pic",
+    "email",
+  ).toLowerCase();
   const noWaPic = normalizeDigits(
     readField(
       formData,
