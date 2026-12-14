@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authMiddleware";
 import { hashPassword } from "@/lib/auth";
-import { buildAccountEmail, sendEmail } from "@/lib/email";
+import { sendAccountCreatedEmail } from "@/lib/email";
 import {
   VERIFIKASI_INCLUDE,
   badRequest,
@@ -178,15 +178,12 @@ export async function PATCH(request, context) {
   let emailError = null;
 
   try {
-    await sendEmail({
-      to: akun.pengguna.email,
-      subject: "Akun Penyelenggara LMI Event Anda Telah Aktif",
-      html: buildAccountEmail({
-        nama: akun.pengguna.nama,
-        email: akun.pengguna.email,
-        password,
-        loginUrl,
-      }),
+    // Kirim detail akun ke email pengaju agar dapat langsung login.
+    await sendAccountCreatedEmail({
+      nama: akun.pengguna.nama,
+      email: akun.pengguna.email,
+      password,
+      loginUrl,
     });
     emailSent = true;
   } catch (err) {

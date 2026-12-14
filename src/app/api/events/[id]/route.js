@@ -19,6 +19,47 @@ function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
 }
 
+async function resolveKategoriPatch(body, existing) {
+  const hasKategori = Object.prototype.hasOwnProperty.call(body, "kategoriEventId");
+  const hasSub = Object.prototype.hasOwnProperty.call(body, "subKategoriEventId");
+  if (!hasKategori && !hasSub) return { data: {} };
+
+  let kategoriEventId = hasKategori ? body.kategoriEventId : existing.kategoriEventId;
+  let subKategoriEventId = hasSub ? body.subKategoriEventId : existing.subKategoriEventId;
+
+  if (kategoriEventId === null) {
+    return { data: { kategoriEventId: null, subKategoriEventId: null } };
+  }
+  if (typeof kategoriEventId !== "string" || !kategoriEventId.trim()) {
+    return { error: "kategoriEventId tidak valid" };
+  }
+  const kategori = await prisma.kategoriEvent.findUnique({
+    where: { id: kategoriEventId.trim() },
+    select: { id: true },
+  });
+  if (!kategori) return { error: "Kategori event tidak ditemukan" };
+
+  let subId = null;
+  if (subKategoriEventId !== null && subKategoriEventId !== undefined) {
+    subId = Number(subKategoriEventId);
+    if (!Number.isInteger(subId) || subId <= 0) {
+      return { error: "subKategoriEventId tidak valid" };
+    }
+    const sub = await prisma.subKategoriEvent.findUnique({
+      where: { id: subId },
+      select: { id: true, kategoriEventId: true },
+    });
+    if (!sub) return { error: "Sub kategori tidak ditemukan" };
+    if (sub.kategoriEventId !== kategoriEventId.trim()) {
+      return { error: "Sub kategori tidak sesuai dengan kategori event" };
+    }
+  }
+
+  return {
+    data: { kategoriEventId: kategoriEventId.trim(), subKategoriEventId: subId },
+  };
+}
+
 function validateBody(body) {
   const data = {};
   for (const field of [
@@ -30,7 +71,10 @@ function validateBody(body) {
   ]) {
     if (body[field] !== undefined) data[field] = body[field];
   }
-  if (Object.keys(data).length === 0)
+  const hasKategori =
+    Object.prototype.hasOwnProperty.call(body, "kategoriEventId") ||
+    Object.prototype.hasOwnProperty.call(body, "subKategoriEventId");
+  if (Object.keys(data).length === 0 && !hasKategori)
     return { error: "Tidak ada data yang diperbarui" };
 
   for (const field of STRING_FIELDS) {
@@ -72,6 +116,10 @@ export async function GET(request, context) {
     const { id } = await context.params;
     const event = await prisma.event.findUnique({
       where: { id: Number(id) },
+      include: {
+        kategoriEvent: { select: { id: true, label: true } },
+        subKategoriEvent: { select: { id: true, label: true } },
+      },
     });
     if (!event) {
       return NextResponse.json(
@@ -120,7 +168,13 @@ export async function PUT(request, context) {
 
     const existing = await prisma.event.findUnique({
       where: { id: eventId },
-      select: { penyelenggaraId: true, mulaiPada: true, selesaiPada: true },
+      select: {
+        penyelenggaraId: true,
+        mulaiPada: true,
+        selesaiPada: true,
+        kategoriEventId: true,
+        subKategoriEventId: true,
+      },
     });
     if (!existing) {
       return NextResponse.json(
@@ -139,9 +193,17 @@ export async function PUT(request, context) {
       return badRequest("selesaiPada harus setelah atau sama dengan mulaiPada");
     }
 
+    const { data: kategoriData, error: kategoriError } =
+      await resolveKategoriPatch(body, existing);
+    if (kategoriError) return badRequest(kategoriError);
+
     const event = await prisma.event.update({
       where: { id: eventId },
-      data,
+      data: { ...data, ...kategoriData },
+      include: {
+        kategoriEvent: { select: { id: true, label: true } },
+        subKategoriEvent: { select: { id: true, label: true } },
+      },
     });
     return NextResponse.json(event);
   } catch (err) {

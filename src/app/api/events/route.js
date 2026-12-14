@@ -2,6 +2,40 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 
+async function resolveKategori(kategoriEventId, subKategoriEventId) {
+  if (kategoriEventId == null && subKategoriEventId == null) {
+    return { data: {} };
+  }
+  if (typeof kategoriEventId !== "string" || !kategoriEventId.trim()) {
+    return { error: "kategoriEventId tidak valid" };
+  }
+  const kategori = await prisma.kategoriEvent.findUnique({
+    where: { id: kategoriEventId.trim() },
+    select: { id: true },
+  });
+  if (!kategori) return { error: "Kategori event tidak ditemukan" };
+
+  let subId = null;
+  if (subKategoriEventId != null) {
+    subId = Number(subKategoriEventId);
+    if (!Number.isInteger(subId) || subId <= 0) {
+      return { error: "subKategoriEventId tidak valid" };
+    }
+    const sub = await prisma.subKategoriEvent.findUnique({
+      where: { id: subId },
+      select: { id: true, kategoriEventId: true },
+    });
+    if (!sub) return { error: "Sub kategori tidak ditemukan" };
+    if (sub.kategoriEventId !== kategoriEventId.trim()) {
+      return { error: "Sub kategori tidak sesuai dengan kategori event" };
+    }
+  }
+
+  return {
+    data: { kategoriEventId: kategoriEventId.trim(), subKategoriEventId: subId },
+  };
+}
+
 export async function GET(request) {
   const user = getAuthUser(request);
   const isAdmin =
@@ -9,7 +43,14 @@ export async function GET(request) {
   const where = isAdmin ? {} : { status: "PUBLISH", visibilitas: "PUBLIK" };
 
   try {
-    const events = await prisma.event.findMany({ where });
+    const events = await prisma.event.findMany({
+      where,
+      include: {
+        kategoriEvent: { select: { id: true, label: true } },
+        subKategoriEvent: { select: { id: true, label: true } },
+      },
+      orderBy: { mulaiPada: "desc" },
+    });
     return NextResponse.json(
       events.length == 0 ? { message: "Data Events Kosong" } : events,
     );
@@ -40,6 +81,8 @@ export async function POST(request) {
       selesaiPada,
       visibilitas,
       status,
+      kategoriEventId,
+      subKategoriEventId,
     } = body ?? {};
 
     if (!nama || !mulaiPada) {
@@ -59,6 +102,14 @@ export async function POST(request) {
       );
     }
 
+    const { data: kategoriData, error: kategoriError } = await resolveKategori(
+      kategoriEventId,
+      subKategoriEventId,
+    );
+    if (kategoriError) {
+      return NextResponse.json({ error: kategoriError }, { status: 400 });
+    }
+
     const event = await prisma.event.create({
       data: {
         penyelenggaraId: pengguna.penyelenggaraId,
@@ -73,6 +124,11 @@ export async function POST(request) {
         selesaiPada: selesaiPada ? new Date(selesaiPada) : null,
         visibilitas: visibilitas ?? "PUBLIK",
         status: status ?? "DRAFT",
+        ...kategoriData,
+      },
+      include: {
+        kategoriEvent: { select: { id: true, label: true } },
+        subKategoriEvent: { select: { id: true, label: true } },
       },
     });
 

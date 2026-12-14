@@ -305,29 +305,57 @@ model PenarikanDonasi {
 // EVENT
 // ============================================================
 
-model Event {
-  id              Int              @id @default(autoincrement())
-  penyelenggaraId Int              @map("penyelenggara_id")
-  nama            String           @db.VarChar(200)
-  poster          String?          @db.VarChar(255)
-  lokasi          String?          @db.VarChar(200)
-  googleMapsLink  String?          @map("google_maps_link") @db.VarChar(255)
-  kota            String?          @db.VarChar(100)
-  deskripsi       String?          @db.Text
-  syaratKetentuan String?          @map("syarat_ketentuan") @db.Text
-  mulaiPada       DateTime         @map("mulai_pada")
-  selesaiPada     DateTime?        @map("selesai_pada")
-  visibilitas     VisibilitasEvent @default(PUBLIK)
-  status          StatusEvent      @default(DRAFT)
-  dibuatPada      DateTime         @default(now()) @map("dibuat_pada")
-  diperbaruiPada  DateTime         @updatedAt @map("diperbarui_pada")
+model KategoriEvent {
+  id          String             @id @db.VarChar(50)
+  label       String             @db.VarChar(100)
+  subKategori SubKategoriEvent[]
+  event       Event[]
 
-  penyelenggara Penyelenggara   @relation(fields: [penyelenggaraId], references: [id], onDelete: Restrict)
-  kategoriTiket KategoriTiket[]
-  kodePromo     KodePromo[]
-  pesanan       Pesanan[]
+  @@map("kategori_event")
+}
+
+model SubKategoriEvent {
+  id              Int           @id @default(autoincrement())
+  kategoriEventId String        @map("kategori_event_id") @db.VarChar(50)
+  label           String        @db.VarChar(100)
+
+  kategoriEvent KategoriEvent @relation(fields: [kategoriEventId], references: [id], onDelete: Cascade)
+  event         Event[]
+
+  @@unique([kategoriEventId, label])
+  @@index([kategoriEventId])
+  @@map("sub_kategori_event")
+}
+
+model Event {
+  id                 Int              @id @default(autoincrement())
+  penyelenggaraId    Int              @map("penyelenggara_id")
+  kategoriEventId    String?          @map("kategori_event_id") @db.VarChar(50)
+  subKategoriEventId Int?             @map("sub_kategori_event_id")
+  nama               String           @db.VarChar(200)
+  poster             String?          @db.VarChar(255)
+  lokasi             String?          @db.VarChar(200)
+  googleMapsLink     String?          @map("google_maps_link") @db.VarChar(255)
+  kota               String?          @db.VarChar(100)
+  deskripsi          String?          @db.Text
+  syaratKetentuan    String?          @map("syarat_ketentuan") @db.Text
+  mulaiPada          DateTime         @map("mulai_pada")
+  selesaiPada        DateTime?        @map("selesai_pada")
+  visibilitas        VisibilitasEvent @default(PUBLIK)
+  status             StatusEvent      @default(DRAFT)
+  dibuatPada         DateTime         @default(now()) @map("dibuat_pada")
+  diperbaruiPada     DateTime         @updatedAt @map("diperbarui_pada")
+
+  penyelenggara  Penyelenggara     @relation(fields: [penyelenggaraId], references: [id], onDelete: Restrict)
+  kategoriEvent  KategoriEvent?    @relation(fields: [kategoriEventId], references: [id], onDelete: SetNull)
+  subKategoriEvent SubKategoriEvent? @relation(fields: [subKategoriEventId], references: [id], onDelete: SetNull)
+  kategoriTiket  KategoriTiket[]
+  kodePromo      KodePromo[]
+  pesanan        Pesanan[]
 
   @@index([penyelenggaraId])
+  @@index([kategoriEventId])
+  @@index([subKategoriEventId])
   @@index([status, visibilitas, mulaiPada])
   @@index([kota])
   @@map("event")
