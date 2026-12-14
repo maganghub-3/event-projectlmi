@@ -1,7 +1,12 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
 
-export const STATUS_VERIFIKASI = ["MENUNGGU", "DISETUJUI", "DITOLAK"];
+export const STATUS_VERIFIKASI = [
+  "MENUNGGU",
+  "DISETUJUI",
+  "DISETUJUI_DENGAN_CATATAN",
+  "DITOLAK",
+];
 
 export const VERIFIKASI_INCLUDE = {
   penyelenggara: {
