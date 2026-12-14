@@ -151,7 +151,10 @@ export async function POST(request) {
   }
 
   const existingSubmission = await prisma.verifikasiPenyelenggara.findFirst({
-    where: { emailPic, status: { in: ["MENUNGGU", "DISETUJUI"] } },
+    where: {
+      emailPic,
+      status: { in: ["MENUNGGU", "DISETUJUI", "DISETUJUI_DENGAN_CATATAN"] },
+    },
     orderBy: { dibuatPada: "desc" },
   });
   if (existingSubmission) {

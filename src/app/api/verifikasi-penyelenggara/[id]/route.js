@@ -50,8 +50,10 @@ export async function PATCH(request, context) {
   if (!body || typeof body !== "object") return badRequest("Body tidak valid");
 
   const { status, catatan, catatanAdmin } = body;
-  if (!["DISETUJUI", "DITOLAK"].includes(status)) {
-    return badRequest("status harus DISETUJUI atau DITOLAK");
+  if (!["DISETUJUI", "DISETUJUI_DENGAN_CATATAN", "DITOLAK"].includes(status)) {
+    return badRequest(
+      "status harus DISETUJUI, DISETUJUI_DENGAN_CATATAN, atau DITOLAK",
+    );
   }
   const catatanNilai = catatanAdmin ?? catatan;
   if (catatanNilai != null && typeof catatanNilai !== "string") {
@@ -98,6 +100,10 @@ export async function PATCH(request, context) {
     }
   }
 
+  if (status === "DISETUJUI_DENGAN_CATATAN" && !catatanBersih) {
+    return badRequest("catatan wajib diisi untuk status DISETUJUI_DENGAN_CATATAN");
+  }
+
   const emailTaken = await prisma.pengguna.findUnique({
     where: { email: existing.emailPic },
   });
@@ -116,7 +122,7 @@ export async function PATCH(request, context) {
       const guard = await tx.verifikasiPenyelenggara.updateMany({
         where: { id, status: "MENUNGGU" },
         data: {
-          status: "DISETUJUI",
+          status,
           catatanAdmin: catatanBersih,
           diverifikasiOleh: user.id,
         },
