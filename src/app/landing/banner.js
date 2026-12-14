@@ -48,7 +48,31 @@ export default function HeroBanner({
   autoPlayInterval = 4500,
   onSlideClick,
 }) {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const total = banners.length;
+  const isLoopable = total > 1;
+
+  // Susunan slide dengan kloning tepi: [klon-terakhir, ...asli, klon-pertama]
+  // agar perpindahan dari banner terakhir ke pertama (maupun sebaliknya)
+  // terus meluncur searah tanpa efek mundur/kembali ke awal.
+  const extendedBanners = isLoopable
+    ? [
+        { ...banners[total - 1], _slideKey: `clone-last-${banners[total - 1].id}`, _realIdx: total - 1 },
+        ...banners.map((item, idx) => ({
+          ...item,
+          _slideKey: `slide-${item.id ?? idx}`,
+          _realIdx: idx,
+        })),
+        { ...banners[0], _slideKey: `clone-first-${banners[0].id}`, _realIdx: 0 },
+      ]
+    : banners.map((item, idx) => ({
+        ...item,
+        _slideKey: `slide-${item.id ?? idx}`,
+        _realIdx: idx,
+      }));
+
+  // Mulai di indeks 1 (banner pertama asli) saat mode loop aktif
+  const [trackIndex, setTrackIndex] = useState(isLoopable ? 1 : 0);
+  const [transitionEnabled, setTransitionEnabled] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
@@ -57,27 +81,90 @@ export default function HeroBanner({
   const isMouseDownRef = useRef(false);
   const didSwipeRef = useRef(false);
 
-  const total = banners.length;
+  // Indeks asli (0..total-1) untuk indikator titik & sinkronisasi efek zoom
+  const activeIndex = !isLoopable
+    ? 0
+    : trackIndex === 0
+    ? total - 1
+    : trackIndex === total + 1
+    ? 0
+    : Math.max(0, Math.min(total - 1, trackIndex - 1));
+
+  // Kembalikan indeks dari posisi klon tepi ke posisi asli secara senyap (tanpa animasi)
+  const snapFromCloneIfNeeded = useCallback(() => {
+    if (!isLoopable) return;
+    if (trackIndex === total + 1) {
+      setTransitionEnabled(false);
+      setTrackIndex(1);
+    } else if (trackIndex === 0) {
+      setTransitionEnabled(false);
+      setTrackIndex(total);
+    }
+  }, [isLoopable, trackIndex, total]);
 
   const nextSlide = useCallback(() => {
-    setActiveIndex((prev) => (prev + 1) % total);
-  }, [total]);
+    if (!isLoopable) return;
+    setTransitionEnabled(true);
+    setTrackIndex((prev) => (prev >= total + 1 ? prev : prev + 1));
+  }, [isLoopable, total]);
 
   const prevSlide = useCallback(() => {
-    setActiveIndex((prev) => (prev - 1 + total) % total);
-  }, [total]);
+    if (!isLoopable) return;
+    setTransitionEnabled(true);
+    setTrackIndex((prev) => (prev <= 0 ? prev : prev - 1));
+  }, [isLoopable]);
 
-  // Auto-slide bergantian penuh seukuran Hero
+  const goToSlide = useCallback(
+    (realIdx) => {
+      if (!isLoopable) return;
+      setTransitionEnabled(true);
+      setTrackIndex(realIdx + 1);
+    },
+    [isLoopable]
+  );
+
+  // Aktifkan kembali transisi halus setelah perpindahan senyap selesai dirender browser
   useEffect(() => {
-    if (isPaused || isDragging || total <= 1) return;
+    if (transitionEnabled || isDragging) return undefined;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        setTransitionEnabled(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [transitionEnabled, isDragging]);
+
+  // Pengaman cadangan bila tab browser sedang tidak aktif (transitionend tidak terpicu)
+  useEffect(() => {
+    if (!isLoopable) return undefined;
+    if (trackIndex !== 0 && trackIndex !== total + 1) return undefined;
+    const timer = setTimeout(() => {
+      snapFromCloneIfNeeded();
+    }, 760);
+    return () => clearTimeout(timer);
+  }, [isLoopable, trackIndex, total, snapFromCloneIfNeeded]);
+
+  // Auto-slide berkelanjutan penuh seukuran Hero
+  useEffect(() => {
+    if (isPaused || isDragging || !isLoopable) return undefined;
     const interval = setInterval(() => {
       nextSlide();
     }, autoPlayInterval);
     return () => clearInterval(interval);
-  }, [isPaused, isDragging, nextSlide, autoPlayInterval, total]);
+  }, [isPaused, isDragging, nextSlide, autoPlayInterval, isLoopable]);
+
+  const handleTrackTransitionEnd = (e) => {
+    if (e.target !== e.currentTarget || e.propertyName !== "transform") return;
+    snapFromCloneIfNeeded();
+  };
 
   // Touch Swipe Handlers (Mobile)
   const handleTouchStart = (e) => {
+    snapFromCloneIfNeeded();
     dragStartXRef.current = e.touches[0].clientX;
     didSwipeRef.current = false;
     setIsDragging(true);
@@ -104,6 +191,7 @@ export default function HeroBanner({
 
   // Mouse Drag Handlers (Desktop)
   const handleMouseDown = (e) => {
+    snapFromCloneIfNeeded();
     dragStartXRef.current = e.clientX;
     isMouseDownRef.current = true;
     didSwipeRef.current = false;
@@ -130,6 +218,8 @@ export default function HeroBanner({
     setDragOffset(0);
   };
 
+  if (total === 0) return null;
+
   return (
     <div
       className="group relative w-full overflow-hidden bg-slate-900 select-none"
@@ -145,25 +235,28 @@ export default function HeroBanner({
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
     >
-      {/* FULL-HERO SLIDING TRACK */}
+      {/* FULL-HERO SLIDING TRACK (INFINITE LOOP) */}
       <div
+        onTransitionEnd={handleTrackTransitionEnd}
         className="flex h-70 xs:h-[320px] sm:h-105 md:h-127.5 lg:h-147.5 xl:h-175 w-full will-change-transform"
         style={{
-          transform: `translate3d(calc(${-activeIndex * 100}% + ${isDragging ? dragOffset : 0}px), 0, 0)`,
-          transition: isDragging
-            ? "none"
-            : "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)",
+          transform: `translate3d(calc(${-trackIndex * 100}% + ${isDragging ? dragOffset : 0}px), 0, 0)`,
+          transition:
+            isDragging || !transitionEnabled
+              ? "none"
+              : "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
       >
-        {banners.map((item, idx) => {
-          const isActive = idx === activeIndex;
+        {extendedBanners.map((item) => {
+          const realIdx = item._realIdx;
+          const isActive = realIdx === activeIndex;
           return (
             <div
-              key={item.id}
+              key={item._slideKey}
               onClick={() => {
                 if (didSwipeRef.current) return;
                 if (onSlideClick) {
-                  onSlideClick(item, idx);
+                  onSlideClick(item, realIdx);
                 } else if (item.link && item.link !== "#") {
                   window.location.href = item.link;
                 }
@@ -174,7 +267,7 @@ export default function HeroBanner({
             >
               <img
                 src={item.image}
-                alt={item.alt || `Banner ${idx + 1}`}
+                alt={item.alt || `Banner ${realIdx + 1}`}
                 draggable={false}
                 className={`h-full w-full object-cover select-none pointer-events-none transition-transform duration-4500 ease-out ${
                   isActive ? "scale-105" : "scale-100"
@@ -191,7 +284,7 @@ export default function HeroBanner({
       </div>
 
       {/* TOMBOL NAVIGASI KIRI & KANAN */}
-      {total > 1 && (
+      {isLoopable && (
         <>
           <button
             type="button"
@@ -228,7 +321,7 @@ export default function HeroBanner({
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setActiveIndex(dotIdx);
+                      goToSlide(dotIdx);
                     }}
                     aria-label={`Pindah ke banner ke-${dotIdx + 1}`}
                     className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 ${

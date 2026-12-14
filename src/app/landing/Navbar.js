@@ -19,10 +19,10 @@ import { getHomePath } from "@/lib/auth-utils";
 const getServerSessionSnapshot = () => null;
 
 const NAV_LINKS = [
-  { id: "event",   label: "Event" },
-  { id: "explore", label: "Explore", href: "/explore" },
-  { id: "blog",    label: "Blog & Berita" },
-  { id: "bantuan", label: "Bantuan" },
+  { id: "event",        label: "Event" },
+  { id: "explore",      label: "Explore", href: "/explore" },
+  { id: "blog",         label: "Blog & Berita" },
+  { id: "hubungi-kami", label: "Hubungi Kami", href: "/hubungi-kami" },
 ];
 
 export default function Navbar() {
@@ -88,10 +88,12 @@ export default function Navbar() {
     };
   }, [profileMenuOpen]);
 
-  // Jika di halaman explore / sub-kategori, aktifkan menu 'explore'; di home pakai scrollActiveId
+  // Jika di halaman explore / sub-kategori atau Hubungi Kami, aktifkan menu terkait; di home pakai scrollActiveId
   const activeId =
     pathname.startsWith("/explore") || pathname.startsWith("/sub-kategori")
       ? "explore"
+      : pathname.startsWith("/hubungi-kami")
+      ? "hubungi-kami"
       : scrollActiveId;
 
   // Kunci scroll halaman & dukung tombol Escape saat menu mobile layar penuh terbuka
@@ -121,18 +123,22 @@ export default function Navbar() {
       const line = window.innerHeight * 0.35;
       let current = "";
 
-      NAV_LINKS.forEach(({ id }) => {
+      const sectionLinks = NAV_LINKS.filter((item) => !item.href);
+
+      sectionLinks.forEach(({ id }) => {
         const el = document.getElementById(id);
         if (el && el.getBoundingClientRect().top <= line) {
           current = id;
         }
       });
 
-      // Saat sudah mentok di dasar halaman, aktifkan menu terakhir
+      // Saat sudah mentok di dasar halaman, aktifkan menu section terakhir di landing
       const atBottom =
         window.innerHeight + window.scrollY >=
         document.documentElement.scrollHeight - 2;
-      if (atBottom) current = NAV_LINKS[NAV_LINKS.length - 1].id;
+      if (atBottom && sectionLinks.length > 0) {
+        current = sectionLinks[sectionLinks.length - 1].id;
+      }
 
       setScrollActiveId((prev) => (prev === current ? prev : current));
     };
@@ -250,13 +256,6 @@ export default function Navbar() {
 
           {/* Action Buttons */}
           <div className="hidden sm:flex items-center gap-3">
-            <Button
-              href="/hubungi-kami"
-              variant="primary"
-              className="bg-brand-600 hover:bg-brand-700"
-            >
-              Hubungi Kami
-            </Button>
             {session ? (
               <div className="relative" ref={profileMenuRef}>
                 <button
@@ -534,17 +533,6 @@ export default function Navbar() {
                 Masuk / Daftar Akun
               </Button>
             )}
-            <Button
-              href="/hubungi-kami"
-              onClick={() => setMobileMenuOpen(false)}
-              variant="primary"
-              rounded="2xl"
-              size="lg"
-              fullWidth
-              rightIcon={<Icon name="arrowRight" className="h-4 w-4" />}
-            >
-              Hubungi Kami
-            </Button>
           </div>
         </div>
       )}

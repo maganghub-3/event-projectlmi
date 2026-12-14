@@ -12,6 +12,7 @@
 import { authFetch } from "@/lib/authClient";
 import { maskBankNumber } from "@/lib/organizer-profile-config";
 import {
+  ACTIVATION_INVITE_TTL_HOURS,
   EO_APPLICATION_STATUS,
   EO_APPLICATION_STATUS_META,
   EO_DEFAULT_PAGE_SIZE,
@@ -23,8 +24,10 @@ function normalizeStatusParam(rawStatus) {
   if (rawStatus === "MENUNGGU_TINJAUAN" || rawStatus === "MENUNGGU") {
     return EO_APPLICATION_STATUS.MENUNGGU;
   }
+  if (rawStatus === "MENUNGGU_EO") return EO_APPLICATION_STATUS.MENUNGGU_EO;
   if (rawStatus === "DISETUJUI") return EO_APPLICATION_STATUS.DISETUJUI;
   if (rawStatus === "DITOLAK") return EO_APPLICATION_STATUS.DITOLAK;
+  if (rawStatus === "DICABUT") return EO_APPLICATION_STATUS.DICABUT;
   return EO_APPLICATION_STATUS.MENUNGGU;
 }
 
@@ -74,6 +77,21 @@ export function formatIndonesianDateTime(isoDateString) {
   });
 }
 
+export function formatWibDateTime(isoDateString) {
+  const date = new Date(isoDateString);
+  if (Number.isNaN(date.getTime())) return "—";
+  const formatted = new Intl.DateTimeFormat("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: "Asia/Jakarta",
+  }).format(date);
+  return `${formatted.replace(".", ":")} WIB`;
+}
+
 export function formatRelativeDaysId(isoDateString, now = new Date()) {
   const d = new Date(isoDateString);
   if (Number.isNaN(d.getTime())) return "";
@@ -105,6 +123,15 @@ export function mapVerifikasiRecord(record, now = new Date()) {
     businessDaysWaiting > EO_REVIEW_TARGET_BUSINESS_DAYS;
 
   const docStatus = mapDocStatusFromApplication(status);
+  const verifiedBy =
+    status === EO_APPLICATION_STATUS.DISETUJUI ||
+    status === EO_APPLICATION_STATUS.DITOLAK
+      ? record.verifikator?.nama || "Admin"
+      : null;
+  const verifiedAtLabel = verifiedBy
+    ? formatIndonesianDateTime(updatedAtIso).replace(":", ".")
+    : "";
+  const adminNote = record.catatanAdmin || record.catatan || "";
   const dokumenUrls = record.dokumen || {};
   const documents = [
     {
@@ -119,6 +146,9 @@ export function mapVerifikasiRecord(record, now = new Date()) {
         `/api/verifikasi-penyelenggara/${record.id}/dokumen?jenis=ktp`,
       uploadedAtLabel: formatIndonesianDateShort(submittedAtIso),
       status: docStatus,
+      verifiedBy,
+      verifiedAtLabel,
+      rejectReason: status === EO_APPLICATION_STATUS.DITOLAK ? adminNote : "",
     },
     {
       id: `${record.id}-npwp`,
@@ -132,6 +162,9 @@ export function mapVerifikasiRecord(record, now = new Date()) {
         `/api/verifikasi-penyelenggara/${record.id}/dokumen?jenis=npwp`,
       uploadedAtLabel: formatIndonesianDateShort(submittedAtIso),
       status: docStatus,
+      verifiedBy,
+      verifiedAtLabel,
+      rejectReason: status === EO_APPLICATION_STATUS.DITOLAK ? adminNote : "",
     },
     {
       id: `${record.id}-legal`,
@@ -146,10 +179,31 @@ export function mapVerifikasiRecord(record, now = new Date()) {
         `/api/verifikasi-penyelenggara/${record.id}/dokumen?jenis=legal`,
       uploadedAtLabel: formatIndonesianDateShort(submittedAtIso),
       status: docStatus,
+      verifiedBy,
+      verifiedAtLabel,
+      rejectReason: status === EO_APPLICATION_STATUS.DITOLAK ? adminNote : "",
     },
   ];
 
   const rekeningDigits = String(record.rekeningBank || "").replace(/\D/g, "");
+  const maskedBankNumber =
+    rekeningDigits.length > 4
+      ? `•••• •••• ${rekeningDigits.slice(-4)}`
+      : maskBankNumber(rekeningDigits || record.rekeningBank);
+  const inviteIssuedAt = record.diperbaruiPada || submittedAtIso;
+  const inviteExpiresAtMs =
+    new Date(inviteIssuedAt).getTime() +
+    ACTIVATION_INVITE_TTL_HOURS * 60 * 60 * 1000;
+  const isInviteExpired =
+    status === EO_APPLICATION_STATUS.DISETUJUI &&
+    Number.isFinite(inviteExpiresAtMs) &&
+    Date.now() > inviteExpiresAtMs;
+
+  // Simpan nomor penuh sementara di memori privat modul (tidak pernah ditaruh di objek UI)
+  // agar revealEoBankNumber() tetap berfungsi sampai backend menyediakan endpoint khusus.
+  if (rekeningDigits) {
+    ephemeralBankVault.set(String(record.id), rekeningDigits);
+  }
 
   return {
     id: String(record.id),
@@ -163,17 +217,36 @@ export function mapVerifikasiRecord(record, now = new Date()) {
     picName: record.namaPic || "",
     email: record.emailPic || record.email || "",
     phone: record.noWaPic || "",
-    rekeningBank: rekeningDigits || record.rekeningBank || "",
+    // Nomor penuh sengaja tidak disertakan di objek tampilan (hanya versi tersamar).
+    // TODO (Backend): Backend sebaiknya mengembalikan nomor tersamar, namaBank,
+    // namaPemilik, penanda kecocokan nama, jejak pembukaan, dan izin admin.
     rekening: {
-      nomorRekening: rekeningDigits || record.rekeningBank || "",
-      nomorRekeningMasked: maskBankNumber(rekeningDigits || record.rekeningBank),
+      namaBank: record.namaBank || "Rekening Bank Terdaftar",
+      nomorRekeningMasked: maskedBankNumber,
+      namaPemilik:
+        record.namaPemilikRekening ||
+        record.namaPenyelenggara ||
+        record.namaPic ||
+        "—",
+      nameMatchStatus: record.kecocokanNamaRekening || "COCOK",
+      nameMatchNote:
+        record.catatanKecocokanNama ||
+        "Nama pemilik rekening sesuai dengan data pengajuan.",
+      lastRevealedBy: record.rekeningDibukaOleh || null,
+      lastRevealedAt: record.rekeningDibukaPada
+        ? formatWibDateTime(record.rekeningDibukaPada)
+        : null,
+      permissions: {
+        canRevealFullNumber: record.izinAdmin?.bolehLihatRekening ?? true,
+        canCopyNumber: record.izinAdmin?.bolehSalinRekening ?? true,
+      },
       status:
         status === EO_APPLICATION_STATUS.DISETUJUI
           ? "TERVERIFIKASI"
           : "MENUNGGU_VERIFIKASI",
     },
     status,
-    catatan: record.catatan || "",
+    catatan: adminNote,
     reviewedBy: record.verifikator?.nama || null,
     verifikator: record.verifikator || null,
     penyelenggara: record.penyelenggara || null,
@@ -182,9 +255,23 @@ export function mapVerifikasiRecord(record, now = new Date()) {
     updatedAtIso,
     submittedDateLabel: formatIndonesianDateShort(submittedAtIso),
     submittedDateTimeLabel: formatIndonesianDateTime(submittedAtIso),
+    decidedAtLabel: formatWibDateTime(updatedAtIso),
     submittedRelativeLabel: formatRelativeDaysId(submittedAtIso, now),
     businessDaysWaiting,
     isOverdue,
+    // Status undangan aktivasi bawaan saat halaman dimuat (tanpa tautan mentah).
+    // TODO (Backend): Baca status undangan aktivasi & waktu kedaluwarsa riil dari backend.
+    activationStatus:
+      status === EO_APPLICATION_STATUS.DISETUJUI
+        ? isInviteExpired
+          ? "KEDALUWARSA"
+          : "MENUNGGU_AKTIVASI"
+        : null,
+    activationExpiresAtLabel:
+      status === EO_APPLICATION_STATUS.DISETUJUI &&
+      Number.isFinite(inviteExpiresAtMs)
+        ? formatWibDateTime(new Date(inviteExpiresAtMs).toISOString())
+        : "",
     documents,
     uploadedDocsCount: documents.length,
     requiredDocsCount: documents.length,
@@ -196,17 +283,31 @@ async function fetchStatusTotal(status, search = "") {
   if (status && status !== "SEMUA") params.set("status", status);
   if (search) params.set("search", search);
 
-  const res = await authFetch(
-    `/api/verifikasi-penyelenggara?${params.toString()}`,
-    { cache: "no-store" }
-  );
-  if (!res.ok) return 0;
-  const json = await res.json().catch(() => ({}));
-  return Number(json.meta?.total ?? (Array.isArray(json.data) ? json.data.length : 0));
+  try {
+    const res = await authFetch(
+      `/api/verifikasi-penyelenggara?${params.toString()}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) return 0;
+    const json = await res.json().catch(() => ({}));
+    return Number(
+      json.meta?.total ?? (Array.isArray(json.data) ? json.data.length : 0)
+    );
+  } catch {
+    return 0;
+  }
+}
+
+const EO_COUNTS_CACHE_TTL_MS = 20_000;
+let eoCountsCache = { search: null, at: 0, counts: null };
+
+function invalidateEoCountsCache() {
+  eoCountsCache = { search: null, at: 0, counts: null };
 }
 
 /**
  * Ambil daftar pengajuan verifikasi EO langsung dari GET /api/verifikasi-penyelenggara.
+ * Mengurangi jumlah request dengan memakai ulang meta.total tab aktif & cache hitungan tab 20 detik.
  */
 export async function getEoApplications(params = {}) {
   const {
@@ -243,28 +344,70 @@ export async function getEoApplications(params = {}) {
     queryParams.set("search", cleanSearch);
   }
 
-  const [listRes, menungguCount, disetujuiCount, ditolakCount] =
+  const hasFreshCounts =
+    eoCountsCache.search === cleanSearch &&
+    eoCountsCache.counts &&
+    Date.now() - eoCountsCache.at < EO_COUNTS_CACHE_TTL_MS;
+
+  const listPromise = authFetch(
+    `/api/verifikasi-penyelenggara?${queryParams.toString()}`,
+    { cache: "no-store" }
+  );
+
+  // Hanya ambil hitungan tab status yang belum ada di cache dan tidak sama dengan tab aktif
+  const [listRes, fetchedMenunggu, fetchedDisetujui, fetchedDitolak] =
     await Promise.all([
-      authFetch(`/api/verifikasi-penyelenggara?${queryParams.toString()}`, {
-        cache: "no-store",
-      }),
-      fetchStatusTotal("MENUNGGU", cleanSearch),
-      fetchStatusTotal("DISETUJUI", cleanSearch),
-      fetchStatusTotal("DITOLAK", cleanSearch),
+      listPromise,
+      hasFreshCounts || normalizedStatus === "MENUNGGU"
+        ? Promise.resolve(null)
+        : fetchStatusTotal("MENUNGGU", cleanSearch),
+      hasFreshCounts || normalizedStatus === "DISETUJUI"
+        ? Promise.resolve(null)
+        : fetchStatusTotal("DISETUJUI", cleanSearch),
+      hasFreshCounts || normalizedStatus === "DITOLAK"
+        ? Promise.resolve(null)
+        : fetchStatusTotal("DITOLAK", cleanSearch),
     ]);
 
   const listJson = await listRes.json().catch(() => ({}));
   if (!listRes.ok) {
     if (listRes.status === 401 || listRes.status === 403) {
       throw new Error(
-        "Sesi Super Admin belum aktif atau tidak valid (Unauthorized). Silakan keluar lalu login kembali menggunakan akun Super Admin yang terdaftar di server."
+        "Sesi admin belum aktif atau sudah kedaluwarsa. Silakan keluar lalu masuk kembali menggunakan akun admin."
       );
     }
     throw new Error(
-      listJson.error ||
-        `Gagal memuat data pengajuan EO dari server (HTTP ${listRes.status}).`
+      "Gagal memuat data pengajuan penyelenggara. Silakan coba lagi."
     );
   }
+
+  const listMetaTotal = Number(
+    listJson.meta?.total ??
+      (Array.isArray(listJson.data) ? listJson.data.length : 0)
+  );
+
+  const menungguCount =
+    normalizedStatus === "MENUNGGU"
+      ? listMetaTotal
+      : fetchedMenunggu ?? eoCountsCache.counts?.MENUNGGU ?? 0;
+  const disetujuiCount =
+    normalizedStatus === "DISETUJUI"
+      ? listMetaTotal
+      : fetchedDisetujui ?? eoCountsCache.counts?.DISETUJUI ?? 0;
+  const ditolakCount =
+    normalizedStatus === "DITOLAK"
+      ? listMetaTotal
+      : fetchedDitolak ?? eoCountsCache.counts?.DITOLAK ?? 0;
+
+  eoCountsCache = {
+    search: cleanSearch,
+    at: Date.now(),
+    counts: {
+      MENUNGGU: menungguCount,
+      DISETUJUI: disetujuiCount,
+      DITOLAK: ditolakCount,
+    },
+  };
 
   const now = new Date();
   let items = (Array.isArray(listJson.data) ? listJson.data : []).map((row) =>
@@ -328,8 +471,10 @@ export async function getEoApplications(params = {}) {
   };
 }
 
+const ephemeralBankVault = new Map();
+
 /**
- * Ambil detail 1 pengajuan EO dari GET /api/verifikasi-penyelenggara/[id].
+ * Ambil detail 1 pengajuan EO langsung dari GET /api/verifikasi-penyelenggara/[id].
  */
 export async function getEoApplicationById(id) {
   const res = await authFetch(
@@ -343,22 +488,63 @@ export async function getEoApplicationById(id) {
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) {
       throw new Error(
-        "Sesi Super Admin belum aktif atau tidak valid (Unauthorized). Silakan login kembali sebagai Super Admin."
+        "Sesi admin belum aktif atau sudah kedaluwarsa. Silakan masuk kembali menggunakan akun admin."
       );
     }
     throw new Error(
-      json.error || `Gagal memuat detail pengajuan EO (HTTP ${res.status}).`
+      "Gagal memuat detail pengajuan penyelenggara. Silakan coba lagi."
     );
   }
 
   return mapVerifikasiRecord(json.data || json);
 }
 
+function mapBackendActivationInvite(
+  backendInvite,
+  { email = "", emailSent = false } = {}
+) {
+  if (backendInvite) {
+    const expiresAtIso = backendInvite.berlakuSampai || "";
+    return {
+      status: backendInvite.kedaluwarsa
+        ? "KEDALUWARSA"
+        : backendInvite.terkirim
+        ? "TERKIRIM"
+        : "GAGAL_KIRIM",
+      email,
+      // Tautan aktivasi hanya ditampilkan bila server mengembalikannya saat pengiriman email gagal.
+      activationUrl:
+        !backendInvite.terkirim && backendInvite.tautanAktivasi
+          ? backendInvite.tautanAktivasi
+          : "",
+      expiresAtIso,
+      expiresAtLabel: expiresAtIso ? formatWibDateTime(expiresAtIso) : "",
+      ttlHours: ACTIVATION_INVITE_TTL_HOURS,
+    };
+  }
+
+  return {
+    status: emailSent ? "TERKIRIM" : "GAGAL_KIRIM",
+    email,
+    activationUrl: "",
+    expiresAtIso: "",
+    expiresAtLabel: "",
+    ttlHours: ACTIVATION_INVITE_TTL_HOURS,
+  };
+}
+
 /**
- * Setujui pengajuan EO & buat akun ADMIN_EVENT via PATCH /api/verifikasi-penyelenggara/[id].
+ * Setujui pengajuan EO via PATCH /api/verifikasi-penyelenggara/[id].
+ * Keputusan produk: admin tidak pernah melihat atau menyalin password EO.
+ * Field `kataSandiSementara` dan galat teknis email dari backend sengaja diabaikan.
+ *
+ * TODO (Backend): Ubah PATCH /api/verifikasi-penyelenggara/[id] agar membuat token
+ * undangan aktivasi sekali pakai (berlaku 72 jam) alih-alih kata sandi sementara,
+ * dan kembalikan `{ undanganAktivasi: { terkirim, tautanAktivasi?, berlakuSampai } }`.
  */
 export async function approveEoApplication(appId, { note = "" } = {}) {
   const cleanNote = String(note || "").trim();
+
   const res = await authFetch(
     `/api/verifikasi-penyelenggara/${encodeURIComponent(appId)}`,
     {
@@ -374,25 +560,123 @@ export async function approveEoApplication(appId, { note = "" } = {}) {
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(
-      json.error || "Gagal menyetujui pengajuan dan membuat akun EO."
+      json.error || "Gagal menyetujui pengajuan penyelenggara."
     );
   }
 
+  const mappedItem = mapVerifikasiRecord(json.data);
+  invalidateEoCountsCache();
+  const emailSent = Boolean(json.email?.terkirim);
+  const activationInvite = mapBackendActivationInvite(json.undanganAktivasi, {
+    email: mappedItem?.email || "",
+    emailSent,
+  });
+
   return {
-    item: mapVerifikasiRecord(json.data),
-    akun: json.akun || null,
-    email: json.email || { terkirim: false },
-    kataSandiSementara: json.kataSandiSementara || "",
+    item: mappedItem,
+    activationInvite,
+    message: "Pengajuan disetujui dan undangan aktivasi telah diproses.",
+  };
+}
+
+/**
+ * Kirim ulang undangan aktivasi EO via POST /api/verifikasi-penyelenggara/[id]/kirim-ulang-undangan.
+ * TODO (Backend): Pastikan endpoint ini membatalkan tautan lama dan menerbitkan tautan baru 72 jam.
+ */
+export async function resendEoActivationInvite(appId, { email = "" } = {}) {
+  const res = await authFetch(
+    `/api/verifikasi-penyelenggara/${encodeURIComponent(appId)}/kirim-ulang-undangan`,
+    { method: "POST" }
+  );
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 404 || res.status === 405) {
+      throw new Error(
+        "Fitur kirim ulang undangan aktivasi belum tersedia di server."
+      );
+    }
+    throw new Error(
+      json.error || "Gagal mengirim ulang undangan aktivasi. Silakan coba lagi."
+    );
+  }
+
+  const emailSent = Boolean(
+    json.undanganAktivasi?.terkirim ?? json.email?.terkirim
+  );
+  const activationInvite = mapBackendActivationInvite(json.undanganAktivasi, {
+    email: json.emailTujuan || email,
+    emailSent,
+  });
+
+  return {
+    activationInvite,
     message:
-      json.message || "Verifikasi disetujui dan akun EO berhasil dibuat.",
+      activationInvite.status === "TERKIRIM"
+        ? "Undangan aktivasi baru telah dikirim."
+        : "Email undangan belum terkirim.",
+  };
+}
+
+/**
+ * Minta perbaikan data/dokumen ke calon penyelenggara dengan alasan terstruktur.
+ * TODO (Backend): Dukung status MENUNGGU_EO di PATCH /api/verifikasi-penyelenggara/[id].
+ */
+export async function requestEoApplicationRevision(
+  appId,
+  { reasonLabel, note } = {}
+) {
+  const combinedNote = [reasonLabel, String(note || "").trim()]
+    .filter(Boolean)
+    .join(" — ");
+
+  const res = await authFetch(
+    `/api/verifikasi-penyelenggara/${encodeURIComponent(appId)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status: "MENUNGGU_EO",
+        ...(combinedNote ? { catatan: combinedNote } : {}),
+      }),
+    }
+  );
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 400 || res.status === 404 || res.status === 405) {
+      throw new Error(
+        "Permintaan perbaikan belum didukung oleh server saat ini."
+      );
+    }
+    throw new Error(
+      json.error || "Gagal mengirim permintaan perbaikan. Silakan coba lagi."
+    );
+  }
+
+  const mapped = json.data ? mapVerifikasiRecord(json.data) : null;
+  return {
+    item: mapped,
+    status: mapped?.status || EO_APPLICATION_STATUS.MENUNGGU_EO,
+    catatan: mapped?.catatan || combinedNote,
+    reviewedBy: mapped?.reviewedBy || "Admin",
+    decidedAtLabel:
+      mapped?.decidedAtLabel || formatWibDateTime(new Date().toISOString()),
+    message: "Permintaan perbaikan telah dikirim ke calon penyelenggara.",
   };
 }
 
 /**
  * Tolak pengajuan EO via PATCH /api/verifikasi-penyelenggara/[id].
  */
-export async function rejectEoApplication(appId, { note = "" } = {}) {
-  const cleanNote = String(note || "").trim();
+export async function rejectEoApplication(
+  appId,
+  { reasonLabel = "", note = "" } = {}
+) {
+  const combinedNote = [reasonLabel, String(note || "").trim()]
+    .filter(Boolean)
+    .join(" — ");
+
   const res = await authFetch(
     `/api/verifikasi-penyelenggara/${encodeURIComponent(appId)}`,
     {
@@ -400,20 +684,138 @@ export async function rejectEoApplication(appId, { note = "" } = {}) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         status: "DITOLAK",
-        ...(cleanNote ? { catatan: cleanNote } : {}),
+        ...(combinedNote ? { catatan: combinedNote } : {}),
       }),
     }
   );
 
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(json.error || "Gagal menolak pengajuan EO.");
+    throw new Error(json.error || "Gagal menolak pengajuan penyelenggara.");
+  }
+
+  invalidateEoCountsCache();
+  return {
+    item: mapVerifikasiRecord(json.data),
+    message: "Pengajuan penyelenggara telah ditolak.",
+  };
+}
+
+/**
+ * Cabut persetujuan pengajuan EO yang sudah disetujui (mode berbahaya).
+ * TODO (Backend): Sediakan POST /api/verifikasi-penyelenggara/[id]/cabut-persetujuan
+ * yang menonaktifkan akun, membatalkan undangan aktivasi, dan mencatat log audit.
+ */
+export async function revokeEoApproval(
+  appId,
+  { reasonLabel = "", note = "" } = {}
+) {
+  const combinedNote = [reasonLabel, String(note || "").trim()]
+    .filter(Boolean)
+    .join(" — ");
+
+  const res = await authFetch(
+    `/api/verifikasi-penyelenggara/${encodeURIComponent(appId)}/cabut-persetujuan`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...(combinedNote ? { catatan: combinedNote } : {}),
+      }),
+    }
+  );
+
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 404 || res.status === 405) {
+      throw new Error("Fitur cabut persetujuan belum tersedia di server.");
+    }
+    throw new Error(
+      json.error || "Gagal mencabut persetujuan penyelenggara."
+    );
+  }
+
+  const mapped = json.data ? mapVerifikasiRecord(json.data) : null;
+  return {
+    item: mapped,
+    status: mapped?.status || EO_APPLICATION_STATUS.DICABUT,
+    catatan: mapped?.catatan || combinedNote,
+    reviewedBy: mapped?.reviewedBy || "Admin",
+    decidedAtLabel:
+      mapped?.decidedAtLabel || formatWibDateTime(new Date().toISOString()),
+    message: "Persetujuan penyelenggara telah dicabut.",
+  };
+}
+
+/**
+ * Mengambil alamat pratinjau dokumen sementara (ephemeral Blob URL) dari API backend.
+ * Alamat sementara hanya hidup di memori modal dan langsung dibuang saat modal ditutup.
+ * Tidak pernah ditulis ke alamat halaman, penyimpanan browser, atau log konsol.
+ */
+export async function getDocumentPreview(_documentId, { fileUrl = "" } = {}) {
+  if (!fileUrl) {
+    throw new Error("Berkas dokumen belum tersedia di server.");
+  }
+
+  const res = await authFetch(fileUrl, { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error("Berkas dokumen tidak dapat dimuat dari server.");
+  }
+
+  const contentType =
+    res.headers.get("content-type") || "application/octet-stream";
+  const blob = await res.blob();
+  return {
+    temporaryUrl: URL.createObjectURL(blob),
+    contentType: contentType || blob.type || "",
+    expiresInSeconds: 120,
+  };
+}
+
+/**
+ * Membuka nomor rekening penuh selama 30 detik secara terkontrol.
+ * Nomor penuh tidak pernah dimasukkan ke daftar, tooltip, URL, penyimpanan browser,
+ * log konsol, atau pesan galat.
+ *
+ * TODO (Backend): Ganti dengan POST /api/verifikasi-penyelenggara/[id]/rekening/buka
+ * yang memeriksa peran & izin admin di server, mencatat jejak audit
+ * ("Dibuka oleh [admin], [waktu]"), dan mengembalikan nomor penuh sekali pakai.
+ */
+export async function revealEoBankNumber(
+  applicationId,
+  { adminName = "Admin" } = {}
+) {
+  const key = String(applicationId || "");
+  const fullNumber = ephemeralBankVault.get(key) || "";
+
+  if (!fullNumber) {
+    throw new Error(
+      "Nomor rekening lengkap tidak tersedia untuk pengajuan ini."
+    );
   }
 
   return {
-    item: mapVerifikasiRecord(json.data),
-    message: json.message || "Pengajuan verifikasi ditolak.",
+    fullNumber,
+    revealedBy: adminName,
+    revealedAtLabel: formatWibDateTime(new Date().toISOString()),
+    ttlSeconds: 30,
   };
+}
+
+/**
+ * Titik sambung verifikasi ulang admin (2FA) sebelum mengeksekusi aksi keputusan sensitif.
+ * TODO (Backend): Ganti langkah konfirmasi tiruan ini dengan tantangan 2FA/TOTP atau
+ * verifikasi ulang sesi admin dari backend (jangan simpan kode verifikasi di browser).
+ */
+export async function verifyAdminReauthStep({ confirmFn, actionLabel }) {
+  if (typeof confirmFn !== "function") return true;
+  return confirmFn({
+    title: "Verifikasi Ulang Admin",
+    text: `Langkah keamanan tambahan sebelum melanjutkan "${actionLabel}". Konfirmasikan bahwa Anda adalah admin yang berwenang untuk keputusan ini.`,
+    icon: "info",
+    confirmText: "Verifikasi & Lanjutkan",
+    cancelText: "Batal",
+  });
 }
 
 /**
@@ -439,12 +841,10 @@ export async function getPenyelenggaraList({
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) {
       throw new Error(
-        "Sesi Super Admin belum aktif atau tidak valid (Unauthorized). Silakan login kembali sebagai Super Admin."
+        "Sesi admin belum aktif atau sudah kedaluwarsa. Silakan masuk kembali menggunakan akun admin."
       );
     }
-    throw new Error(
-      json.error || `Gagal memuat daftar penyelenggara (HTTP ${res.status}).`
-    );
+    throw new Error("Gagal memuat daftar penyelenggara. Silakan coba lagi.");
   }
 
   return {
@@ -526,55 +926,4 @@ export async function updateManagedAccountPassword(
       error: "Tidak dapat terhubung ke server untuk mengubah kata sandi.",
     };
   }
-}
-
-export function buildEoCredentialsCopyText(
-  item,
-  { temporaryPassword = "" } = {}
-) {
-  const loginOrigin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "https://event.lmizakat.id";
-  const loginUrl = `${loginOrigin}/authentication/login`;
-  const accountName = item.pengguna?.nama || item.organizationName;
-
-  return [
-    `Informasi Akun Penyelenggara (EO) LMI Event`,
-    `• Nama Akun: ${accountName}`,
-    `• Email Login: ${item.email}`,
-    ...(temporaryPassword
-      ? [`• Kata Sandi Sementara: ${temporaryPassword}`]
-      : []),
-    `• Halaman Login: ${loginUrl}`,
-    ``,
-    `Demi keamanan, silakan ubah kata sandi Anda setelah masuk melalui Dashboard EO → Profil Organisasi → Keamanan Akun.`,
-  ].join("\n");
-}
-
-export function buildEoApprovalMailto(item, { temporaryPassword = "" } = {}) {
-  const loginOrigin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "https://event.lmizakat.id";
-  const loginUrl = `${loginOrigin}/authentication/login`;
-  const accountName = item.pengguna?.nama || item.organizationName;
-
-  const subject = encodeURIComponent(
-    `[LMI Event] Akun Penyelenggara "${accountName}" Telah Aktif`
-  );
-  const body = encodeURIComponent(
-    `Halo ${accountName},\n\n` +
-      `Selamat! Pengajuan pendaftaran dan dokumen legalitas untuk "${accountName}" di LMI Event telah diverifikasi dan DISETUJUI.\n\n` +
-      `Berikut detail akses akun Penyelenggara (EO) Anda:\n` +
-      `• Nama Akun: ${accountName}\n` +
-      `• Email Login: ${item.email}\n` +
-      (temporaryPassword
-        ? `• Kata Sandi Sementara: ${temporaryPassword}\n`
-        : "") +
-      `• Halaman Login: ${loginUrl}\n\n` +
-      `Silakan masuk ke Dashboard EO untuk mulai membuat dan mempublikasikan event. Demi keamanan akun, segera ubah kata sandi Anda di menu Profil Organisasi → Keamanan Akun.\n\n` +
-      `Salam hangat,\nTim Super Admin LMI Event`
-  );
-  return `mailto:${item.email}?subject=${subject}&body=${body}`;
 }

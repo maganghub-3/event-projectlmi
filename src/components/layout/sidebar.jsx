@@ -545,11 +545,13 @@ export default function Sidebar({
               )}
               <div className={`min-w-0 ${collapsed ? "lg:hidden" : ""}`}>
                 <p className="text-xs font-bold text-white truncate">{user.name}</p>
-                {user.caption && (
-                  <p className="text-[10px] font-semibold text-brand-200 truncate">
-                    {user.caption}
-                  </p>
-                )}
+                {user.caption &&
+                  String(user.caption).toLowerCase().replace(/[^a-z0-9]/g, "") !==
+                    String(user.name || "").toLowerCase().replace(/[^a-z0-9]/g, "") && (
+                    <p className="text-[10px] font-semibold text-brand-200 truncate">
+                      {user.caption}
+                    </p>
+                  )}
                 <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
               </div>
             </div>

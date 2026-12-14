@@ -8,7 +8,6 @@ import EventSearch from "./event-search";
 import KategoriSection from "./kategori";
 import EventSection from "./event";
 import BlogSection from "./blog";
-import BantuanSection from "./bantuan";
 import SiteFooter from "@/components/layout/site-footer";
 import { INITIAL_EVENTS } from "./data";
 import {
@@ -125,10 +124,7 @@ export default function LandingPage() {
       {/* 6. BLOG & KILAS EVENT KERJASAMA (File: blog.js) */}
       <BlogSection />
 
-      {/* 7. BANTUAN SECTION (File: bantuan.js) */}
-      <BantuanSection />
-
-      {/* 8. FOOTER (Terpusat: site-footer.jsx) */}
+      {/* 7. FOOTER (Terpusat: site-footer.jsx) */}
       <SiteFooter />
 
     </div>

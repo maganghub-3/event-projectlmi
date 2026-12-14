@@ -24,21 +24,21 @@ const ABOUT_LINKS = [
 ];
 
 const HELP_LINKS = [
-  { label: "FAQ & Bantuan", href: "/#bantuan" },
-  { label: "Pesanan & Tiket Saya", href: "/pesanan" },
-  { label: "Validasi E-Ticket", href: "/#bantuan" },
-  { label: "Hubungi Kami", href: "/hubungi-kami" },
+  { label: "Syarat & Ketentuan", href: "/syarat-dan-ketentuan" },
+  { label: "Kebijakan Privasi", href: "/kebijakan-privasi" },
+  { label: "FAQ", href: "/faq" },
+  { label: "Validasi Tiket", href: "/validasi-tiket" },
 ];
 
 const LINK_COLUMNS = [
   { title: "Jelajahi", links: EXPLORE_LINKS },
   { title: "Tentang Kami", links: ABOUT_LINKS },
-  { title: "Bantuan", links: HELP_LINKS },
+  { title: "Informasi", links: HELP_LINKS },
 ];
 
 const LEGAL_LINKS = [
-  { label: "Kebijakan Privasi", href: "/#bantuan" },
-  { label: "Syarat & Ketentuan", href: "/#bantuan" },
+  { label: "Kebijakan Privasi", href: "/kebijakan-privasi" },
+  { label: "Syarat & Ketentuan", href: "/syarat-dan-ketentuan" },
   { label: "Kebijakan Cookie", href: "/#bantuan" },
 ];
 

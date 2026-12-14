@@ -90,7 +90,7 @@ async function loginWithPassword(email, password) {
 
   let response;
   try {
-    response = await fetch("https://event.lmizakat.id/api/login", {
+    response = await fetch("/api/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       credentials: "include",
