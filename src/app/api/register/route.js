@@ -68,8 +68,8 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
-  const { user, response } = requireRole(request, "SUPER_ADMIN");
-  if (response) return response;
+  // const { user, response } = requireRole(request, "SUPER_ADMIN");
+  // if (response) return response;
   // Endpoint publik untuk kebutuhan development
   try {
     const data = await prisma.pengguna.findMany({

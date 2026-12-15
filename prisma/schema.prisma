@@ -130,6 +130,7 @@ enum StatusBerita {
 enum StatusVerifikasi {
   MENUNGGU
   DISETUJUI
+  DISETUJUI_DENGAN_CATATAN
   DITOLAK
 
   @@map("status_verifikasi")

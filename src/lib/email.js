@@ -1,34 +1,38 @@
-const RESEND_ENDPOINT = "https://api.resend.com/emails";
-const DEFAULT_FROM = "LMI Event <onboarding@resend.dev>";
+﻿import nodemailer from "nodemailer";
+
+function createTransporter() {
+  const port = Number(process.env.SMTP_PORT || 465);
+  const secure =
+    process.env.SMTP_SECURE != null
+      ? String(process.env.SMTP_SECURE) !== "false"
+      : port === 465;
+
+  return nodemailer.createTransport({
+    host: process.env.SMTP_HOST || "smtp.gmail.com",
+    port,
+    secure,
+    auth: {
+      user: process.env.SMTP_USER,
+      pass: process.env.SMTP_PASS,
+    },
+  });
+}
+
+const transporter = createTransporter();
 
 export async function sendEmail({ to, subject, html, from }) {
-  const apiKey = process.env.RESEND_API_KEY;
-  if (!apiKey) {
-    throw new Error("RESEND_API_KEY belum dikonfigurasi");
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  if (!user || !pass) {
+    throw new Error("SMTP_USER/SMTP_PASS belum dikonfigurasi");
   }
 
-  const response = await fetch(RESEND_ENDPOINT, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: from || process.env.EMAIL_FROM || DEFAULT_FROM,
-      to: Array.isArray(to) ? to : [to],
-      subject,
-      html,
-    }),
+  return transporter.sendMail({
+    from: from || process.env.EMAIL_FROM || user,
+    to: Array.isArray(to) ? to.join(", ") : to,
+    subject,
+    html,
   });
-
-  if (!response.ok) {
-    const detail = await response.text().catch(() => "");
-    throw new Error(
-      `Gagal mengirim email (${response.status})${detail ? `: ${detail}` : ""}`,
-    );
-  }
-
-  return response.json();
 }
 
 export function buildAccountEmail({ nama, email, password, loginUrl }) {
@@ -68,7 +72,7 @@ export function buildAccountEmail({ nama, email, password, loginUrl }) {
 }
 
 // Proses kirim detail akun (email + kata sandi + tautan login) ke pengaju
-// setelah akun berhasil dibuat. Pengiriman memakai Resend lewat sendEmail.
+// setelah akun berhasil dibuat. Pengiriman memakai SMTP (Gmail) lewat nodemailer.
 export function sendAccountCreatedEmail({ nama, email, password, loginUrl }) {
   return sendEmail({
     to: email,
