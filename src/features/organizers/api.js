@@ -874,6 +874,61 @@ export async function getPenyelenggaraById(id) {
 }
 
 /**
+ * Perbarui profil Penyelenggara via PUT /api/penyelenggara/[id].
+ */
+export async function updatePenyelenggaraProfile(
+  id,
+  { nama, logo, deskripsi, emailKontak, teleponKontak } = {}
+) {
+  const payload = {};
+  if (nama !== undefined) payload.nama = nama;
+  if (deskripsi !== undefined) payload.deskripsi = deskripsi;
+  if (emailKontak !== undefined) payload.emailKontak = emailKontak || null;
+  if (teleponKontak !== undefined) payload.teleponKontak = teleponKontak || null;
+  // Kolom `logo` di database bertipe VarChar(255), jadi hanya kirim URL/path pendek (bukan data URI).
+  if (
+    typeof logo === "string" &&
+    logo.trim() &&
+    !logo.startsWith("data:") &&
+    logo.length <= 255
+  ) {
+    payload.logo = logo.trim();
+  }
+
+  const res = await authFetch(`/api/penyelenggara/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json.error || "Gagal menyimpan profil penyelenggara ke server.");
+  }
+  return json;
+}
+
+/**
+ * Sinkronkan metadata akun pengguna aktif (mis. kota & noHp) via PATCH /api/profile.
+ */
+export async function syncCurrentUserProfileMeta({ noHp, kota } = {}) {
+  const payload = {};
+  if (noHp !== undefined) payload.noHp = noHp || null;
+  if (kota !== undefined) payload.kota = kota || null;
+  if (Object.keys(payload).length === 0) return null;
+
+  const res = await authFetch("/api/profile", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json.error || "Gagal memperbarui informasi akun.");
+  }
+  return json;
+}
+
+/**
  * Ubah status aktif/nonaktif Penyelenggara via PATCH /api/penyelenggara/[id].
  */
 export async function updatePenyelenggaraStatus(id, status) {

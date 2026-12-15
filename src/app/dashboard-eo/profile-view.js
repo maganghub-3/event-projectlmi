@@ -54,7 +54,15 @@ import {
   syncEoBankToAdmin,
   syncEoDocumentsToAdmin,
 } from "@/features/organizers/registration-service";
-import { updateManagedAccountPassword } from "@/features/organizers/api";
+import {
+  getDocumentPreview,
+  getPenyelenggaraById,
+  syncCurrentUserProfileMeta,
+  updateManagedAccountPassword,
+  updatePenyelenggaraProfile,
+} from "@/features/organizers/api";
+import { mapRemotePenyelenggaraToProfile } from "@/features/organizers/profile-mapper";
+import { authFetch } from "@/lib/authClient";
 import {
   buildDocumentList,
   getOrganizationServerSnapshot,
@@ -183,7 +191,16 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [savingProfil, setSavingProfil] = useState(false);
+  const [fetchedOwnerId, setFetchedOwnerId] = useState(null);
+  const [remoteSyncState, setRemoteSyncState] = useState({
+    loading: Boolean(ownerId),
+    hasVerifikasi: false,
+    error: "",
+  });
+  const [reloadNonce, setReloadNonce] = useState(0);
   const historyIdRef = useRef(0);
+  const effectiveOwnerId = ownerId ?? fetchedOwnerId;
   // OTP tiruan sampai backend mengirim kode ke email akun EO.
   // TODO(backend): generate & kirim kode ke email akun PIC, jangan ke browser.
   const [otpCode] = useState(() => String(Math.floor(100000 + Math.random() * 900000)));
@@ -220,6 +237,108 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     keamanan: keamananDirty,
   };
   const hasDirty = profilDirty || verifikasiDirty || bankDirty || keamananDirty;
+  const hasDirtyRef = useRef(hasDirty);
+  useEffect(() => {
+    hasDirtyRef.current = hasDirty;
+  }, [hasDirty]);
+
+  /* ---------------- Sinkronisasi Profil EO dari API Backend ---------------- */
+  useEffect(() => {
+    let active = true;
+
+    async function loadRemoteOrganizer() {
+      let targetId = ownerId;
+
+      if (!targetId) {
+        try {
+          const meRes = await authFetch("https://event.lmizakat.id/api/me", { cache: "no-store" });
+          if (meRes.ok) {
+            const me = await meRes.json().catch(() => null);
+            if (me?.penyelenggaraId) {
+              targetId = me.penyelenggaraId;
+              if (active) setFetchedOwnerId(targetId);
+              const currentSession = getSession();
+              if (currentSession && !currentSession.penyelenggaraId) {
+                const remember =
+                  typeof window !== "undefined" &&
+                  Boolean(window.localStorage.getItem("lmi_session"));
+                saveSession(
+                  { ...currentSession, penyelenggaraId: targetId },
+                  { remember }
+                );
+              }
+            }
+          }
+        } catch {
+          // Abaikan bila sesi belum memiliki /api/me; tetap pakai data lokal.
+        }
+      }
+
+      const numericId = Number(targetId);
+      if (!Number.isInteger(numericId) || numericId <= 0) {
+        if (active) {
+          setRemoteSyncState({ loading: false, hasVerifikasi: false, error: "" });
+        }
+        return;
+      }
+
+      try {
+        const remote = await getPenyelenggaraById(numericId);
+        if (!active) return;
+        if (!remote) {
+          setRemoteSyncState({ loading: false, hasVerifikasi: false, error: "" });
+          return;
+        }
+
+        const localSnapshot = getOrganizationSnapshot(targetId);
+        const merged = mapRemotePenyelenggaraToProfile(remote, localSnapshot);
+        saveOrganization(targetId, merged);
+
+        if (!hasDirtyRef.current) {
+          setSaved(merged);
+          setDraft(merged);
+          setSlugManual(
+            Boolean(merged.slug) && merged.slug !== slugifyOrganizer(merged.name || "")
+          );
+        } else {
+          setSaved(merged);
+        }
+
+        const currentSession = getSession();
+        if (currentSession && merged.name && currentSession.name !== merged.name) {
+          const remember =
+            typeof window !== "undefined" &&
+            Boolean(window.localStorage.getItem("lmi_session"));
+          saveSession(
+            {
+              ...currentSession,
+              name: merged.name,
+              penyelenggaraId: currentSession.penyelenggaraId || targetId,
+            },
+            { remember }
+          );
+        }
+
+        setRemoteSyncState({
+          loading: false,
+          hasVerifikasi: Boolean(remote.verifikasi),
+          error: "",
+        });
+      } catch (err) {
+        if (!active) return;
+        setRemoteSyncState({
+          loading: false,
+          hasVerifikasi: false,
+          error: err?.message || "Gagal menyinkronkan profil penyelenggara dari server.",
+        });
+      }
+    }
+
+    loadRemoteOrganizer();
+    return () => {
+      active = false;
+    };
+  }, [ownerId, reloadNonce]);
 
   /* --------------------------- Field error helpers ------------------------- */
   const clearFieldError = (key) =>
@@ -311,7 +430,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   const commit = (next, message) => {
     setSaved(next);
     setDraft(next);
-    saveOrganization(ownerId, next);
+    saveOrganization(effectiveOwnerId, next);
     if (accountEmail) {
       saveUserAvatar(accountEmail, next.logoData || next.logo || null);
     }
@@ -382,19 +501,41 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       if (!confirmed) return;
     }
 
-    commit(
-      {
-        ...draft,
-        name: effectiveName,
-        slug,
-        description: String(draft.description || "").trim(),
-        kota: draft.kota.trim(),
-        publicEmail: String(draft.publicEmail || "").trim(),
-        whatsapp: normalizeWhatsapp(draft.whatsapp),
-        socials: normalizeSocials(draft.socials || {}),
-      },
-      "Profil publik disimpan."
-    );
+    const nextProfile = {
+      ...draft,
+      name: effectiveName,
+      slug,
+      description: String(draft.description || "").trim(),
+      kota: draft.kota.trim(),
+      publicEmail: String(draft.publicEmail || "").trim(),
+      whatsapp: normalizeWhatsapp(draft.whatsapp),
+      socials: normalizeSocials(draft.socials || {}),
+    };
+
+    const numericId = Number(effectiveOwnerId);
+    if (Number.isInteger(numericId) && numericId > 0) {
+      setSavingProfil(true);
+      try {
+        await updatePenyelenggaraProfile(numericId, {
+          nama: nextProfile.name,
+          deskripsi: nextProfile.description,
+          emailKontak: nextProfile.publicEmail,
+          teleponKontak: nextProfile.whatsapp,
+          logo: nextProfile.logoData || nextProfile.logo,
+        });
+        await syncCurrentUserProfileMeta({
+          noHp: nextProfile.whatsapp,
+          kota: nextProfile.kota,
+        }).catch(() => null);
+      } catch (err) {
+        notify.error(err?.message || "Gagal menyimpan profil penyelenggara ke server.");
+        return;
+      } finally {
+        setSavingProfil(false);
+      }
+    }
+
+    commit(nextProfile, "Profil publik berhasil disimpan.");
   };
 
   /* --------------------- Nama terverifikasi -> pengajuan ------------------- */
@@ -538,20 +679,37 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     event.target.value = "";
   };
 
-  const viewDocument = (doc) => {
+  const viewDocument = async (doc) => {
     const stored = getPrivateDocument({
-      ownerId,
+      ownerId: effectiveOwnerId,
       documentId: doc.id,
-      requesterId: ownerId,
+      requesterId: effectiveOwnerId,
       isAdmin: false, // hanya pemilik EO (atau admin) — tidak pernah alamat publik
     });
-    if (!stored?.dataUrl) {
-      notify.info(`Dokumen "${doc.label}" belum diunggah.`);
+    if (stored?.dataUrl) {
+      const objectUrl = URL.createObjectURL(dataUrlToBlob(stored.dataUrl));
+      window.open(objectUrl, "_blank", "noopener,noreferrer");
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
       return;
     }
-    const objectUrl = URL.createObjectURL(dataUrlToBlob(stored.dataUrl));
-    window.open(objectUrl, "_blank", "noopener,noreferrer");
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+
+    if (doc.verifikasiId && doc.remoteJenis) {
+      try {
+        const preview = await getDocumentPreview(
+          `/api/verifikasi-penyelenggara/${encodeURIComponent(doc.verifikasiId)}/dokumen?jenis=${encodeURIComponent(doc.remoteJenis)}`
+        );
+        window.open(preview.blobUrl, "_blank", "noopener,noreferrer");
+        setTimeout(() => preview.revoke(), 60000);
+        return;
+      } catch {
+        notify.info(
+          `Berkas "${doc.label}" sudah tercatat dari pendaftaran, namun pratinjau langsung untuk akun EO sedang menunggu akses dari backend.`
+        );
+        return;
+      }
+    }
+
+    notify.info(`Dokumen "${doc.label}" belum diunggah.`);
   };
 
   /* ---------------------------- Tahap D: Rekening -------------------------- */
@@ -742,6 +900,26 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   /* -------------------------------- Render --------------------------------- */
   return (
     <div className="space-y-6">
+      {remoteSyncState.error && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800"
+        >
+          <span>{remoteSyncState.error}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            rounded="lg"
+            onClick={() => {
+              setRemoteSyncState((prev) => ({ ...prev, loading: true, error: "" }));
+              setReloadNonce((n) => n + 1);
+            }}
+          >
+            Muat ulang
+          </Button>
+        </div>
+      )}
+
       {/* Kelengkapan + tombol halaman publik */}
       <section className="rounded-3xl border border-brand-200 bg-brand-50/60 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
@@ -1044,7 +1222,8 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
           <TabSaveBar
             dirty={profilDirty}
-            label="Simpan Profil Publik"
+            label={savingProfil ? "Menyimpan..." : "Simpan Profil Publik"}
+            saveDisabled={savingProfil}
             onSave={saveProfilTab}
             onPublic={() => window.open(`/penyelenggara/${saved.slug || organizerSlug(saved.name || "organisasi")}`, "_blank", "noopener,noreferrer")}
           />
@@ -1085,6 +1264,15 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
               />
               <p className="text-[11px] text-slate-400">Menentukan daftar dokumen wajib.</p>
             </div>
+
+            {!remoteSyncState.loading &&
+              !remoteSyncState.hasVerifikasi &&
+              verified &&
+              documentList.every((doc) => !doc.hasFile) && (
+                <div className="mb-4 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 text-xs leading-relaxed text-brand-900">
+                  Akun penyelenggara Anda sudah <strong>aktif dan terverifikasi</strong> dari proses pendaftaran. Rincian berkas yang dikirim saat mendaftar akan tampil otomatis setelah server menyertakan data verifikasi pada profil EO.
+                </div>
+              )}
 
             <div className="space-y-3">
               {documentList.map((doc) => (
@@ -1138,6 +1326,15 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
                 </span>
               )}
             </div>
+
+            {!remoteSyncState.loading &&
+              !remoteSyncState.hasVerifikasi &&
+              verified &&
+              !draft.bank?.number && (
+                <div className="mb-4 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 text-xs leading-relaxed text-brand-900">
+                  Akun penyelenggara Anda sudah <strong>aktif</strong>. Data rekening dari formulir pendaftaran akan tampil otomatis di sini setelah disinkronkan dari server.
+                </div>
+              )}
 
             {!bankUnlocked ? (
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">

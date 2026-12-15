@@ -1,10 +1,10 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, Calendar, MapPin, Search, X } from "lucide-react";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
 
 function getPublishedOrder(evt, fallbackIndex) {
   if (evt.publishedAt) {
@@ -88,7 +88,7 @@ export default function EventSearch({
   return (
     <div
       ref={containerRef}
-      className="relative z-30 -mt-8 sm:-mt-9 mx-auto w-full max-w-2xl px-4 sm:px-6 text-left"
+      className="relative z-30 mt-3 md:-mt-8 lg:-mt-9 mx-auto w-full max-w-2xl px-4 sm:px-6 text-left"
     >
       {/* Search Bar Liquid Glass Murni (tanpa tombol Cari) */}
       <form
@@ -100,8 +100,8 @@ export default function EventSearch({
         }}
         className={`relative flex items-center gap-3 overflow-hidden rounded-full border px-5 sm:px-6 py-1.5 backdrop-blur-2xl backdrop-saturate-150 transition-all duration-300 cursor-text ${
           open
-            ? "border-white bg-white/80 ring-2 ring-brand-500/25 shadow-[inset_0_1px_2px_rgba(255,255,255,1),0_24px_56px_-14px_rgba(59,65,151,0.25)]"
-            : "border-white/75 bg-white/60 ring-1 ring-slate-900/6 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.9),0_20px_48px_-14px_rgba(15,23,42,0.18)] hover:bg-white/75"
+            ? "border-white bg-white/95 ring-2 ring-brand-500/25 shadow-[inset_0_1px_2px_rgba(255,255,255,1),0_24px_56px_-14px_rgba(59,65,151,0.25)]"
+            : "border-white/85 bg-white/85 ring-1 ring-slate-900/6 shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.9),0_20px_48px_-14px_rgba(15,23,42,0.18)] hover:bg-white/92"
         }`}
       >
         {/* Kilau refraksi kaca bagian atas */}
@@ -129,9 +129,9 @@ export default function EventSearch({
           placeholder="Cari konser, workshop, kajian, atau nama EO..."
           aria-label="Cari acara"
           aria-expanded={open}
-          aria-controls="landing-search-results"
+          aria-controls={open ? "landing-search-results" : undefined}
           autoComplete="off"
-          className="relative z-10 min-w-0 flex-1 bg-transparent py-2.5 sm:py-3 text-sm sm:text-base font-medium text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-500"
+          className="relative z-10 min-w-0 flex-1 bg-transparent py-2.5 sm:py-3 text-sm sm:text-base font-medium text-slate-900 outline-none placeholder:font-normal placeholder:text-slate-600"
         />
 
         {searchQuery && (
@@ -200,11 +200,14 @@ export default function EventSearch({
                       className="group flex items-center gap-3.5 px-4 sm:px-5 py-3 transition hover:bg-white/70"
                     >
                       {/* Thumbnail Poster */}
-                      <div className="h-14 w-22 sm:h-15 sm:w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-900/5">
-                        <img
+                      <div className="relative h-14 w-22 sm:h-15 sm:w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-900/5">
+                        <Image
                           src={evt.image}
                           alt={evt.alt || evt.title}
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                          fill
+                          sizes="96px"
+                          unoptimized={!isOptimizableImageSrc(evt.image)}
+                          className="object-cover transition duration-300 group-hover:scale-105"
                         />
                       </div>
 
@@ -212,9 +215,12 @@ export default function EventSearch({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5 min-w-0">
                           {organizerLogo ? (
-                            <img
+                            <Image
                               src={organizerLogo}
                               alt={organizerName}
+                              width={16}
+                              height={16}
+                              unoptimized={!isOptimizableImageSrc(organizerLogo)}
                               className="h-4 w-4 shrink-0 rounded-full border border-white/90 bg-white object-cover shadow-2xs"
                             />
                           ) : (

@@ -32,9 +32,9 @@ export default function BrandedLoader({
             <Image
               src="/images/LMIbiru.png"
               alt={BRAND.name}
-              width={44}
-              height={21}
-              priority
+              width={256}
+              height={124}
+              loading="eager"
               className="h-auto w-11 object-contain"
             />
           </div>

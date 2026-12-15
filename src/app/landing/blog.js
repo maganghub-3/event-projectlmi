@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Button from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { BRAND } from "@/constants/brand";
 import { getPublicNews } from "@/features/news/api";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
 
 const CARD_GRADIENTS = [
   "from-brand-600 via-indigo-600 to-slate-800",
@@ -70,7 +72,7 @@ export default function BlogSection() {
           <h2 className="text-3xl sm:text-4xl font-black text-slate-900 mt-3 tracking-tight">
             Event yang Pernah Tumbuh Bersama {BRAND.name}
           </h2>
-          <p className="text-sm sm:text-base text-slate-500 mt-3 leading-relaxed">
+          <p className="text-sm sm:text-base text-slate-600 mt-3 leading-relaxed">
             Liputan dokumentasi dan cerita di balik layar bagaimana kami membantu
             penyelenggara event di Indonesia mengelola tiket resmi, sistem
             antrean cepat, dan pencairan dana tepat waktu.
@@ -112,11 +114,13 @@ export default function BlogSection() {
                     >
                       {story.photo && (
                         <>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
+                          <Image
                             src={story.photo}
                             alt={story.title}
-                            className="absolute inset-0 h-full w-full object-cover"
+                            fill
+                            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                            unoptimized={!isOptimizableImageSrc(story.photo)}
+                            className="object-cover"
                           />
                           <div className="absolute inset-0 bg-linear-to-t from-slate-950/85 via-slate-950/45 to-slate-950/20 pointer-events-none" />
                         </>
@@ -124,12 +128,12 @@ export default function BlogSection() {
                       <div className="z-10 flex items-center justify-between gap-2">
                         <Badge
                           variant="secondary"
-                          className="bg-white/20 backdrop-blur-md text-white border-white/20 font-bold"
+                          className="bg-slate-950/60 backdrop-blur-md text-white border-white/25 font-bold"
                         >
                           Berita Event
                         </Badge>
                         {story.readTime && (
-                          <span className="text-[11px] font-semibold bg-white/20 backdrop-blur-md px-2.5 py-0.5 rounded-full text-white/95">
+                          <span className="text-[11px] font-semibold bg-slate-950/60 backdrop-blur-md px-2.5 py-0.5 rounded-full text-white">
                             {story.readTime}
                           </span>
                         )}
@@ -158,7 +162,7 @@ export default function BlogSection() {
 
                   {/* Footer Action */}
                   <div className="px-5 pb-5 pt-3 sm:px-6 sm:pb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 mt-2">
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-slate-600">
                       {story.updatedAt}
                     </span>
                     <Button

@@ -247,8 +247,8 @@ export default function Sidebar({
             <Image
               src="/images/lmi-logo.png"
               alt="LMI Event - Lembaga Manajemen Infaq"
-              width={112}
-              height={54}
+              width={256}
+              height={124}
               loading="eager"
               className={`h-auto w-28 ${collapsed ? "lg:hidden" : ""}`}
             />

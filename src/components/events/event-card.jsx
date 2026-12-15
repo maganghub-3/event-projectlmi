@@ -1,9 +1,9 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
-
 import Link from "next/link";
+import Image from "next/image";
 import { Calendar, MapPin } from "lucide-react";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
 
 /**
  * Kartu event standar (digunakan di halaman Landing dan Explore).
@@ -28,11 +28,14 @@ export default function EventCard({ event, className = "", ...props }) {
       {...props}
     >
       {/* Poster bersih tanpa badge */}
-      <div className="aspect-video overflow-hidden bg-slate-100">
-        <img
+      <div className="relative aspect-video overflow-hidden bg-slate-100">
+        <Image
           src={event.image}
           alt={event.alt || event.title}
-          className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+          fill
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          unoptimized={!isOptimizableImageSrc(event.image)}
+          className="object-cover transition duration-500 group-hover:scale-105"
         />
       </div>
 
@@ -40,9 +43,12 @@ export default function EventCard({ event, className = "", ...props }) {
       <div className="flex flex-1 flex-col p-3.5">
         <div className="flex items-center gap-1.5 min-w-0">
           {organizerLogo ? (
-            <img
+            <Image
               src={organizerLogo}
               alt={organizerName}
+              width={20}
+              height={20}
+              unoptimized={!isOptimizableImageSrc(organizerLogo)}
               className="h-5 w-5 shrink-0 rounded-full border border-slate-200 bg-white object-cover"
             />
           ) : (
@@ -59,13 +65,13 @@ export default function EventCard({ event, className = "", ...props }) {
           {event.title}
         </h3>
 
-        <div className="mt-2.5 mb-3 space-y-1 text-[11px] text-slate-500">
+        <div className="mt-2.5 mb-3 space-y-1 text-[11px] text-slate-600">
           <p className="flex items-center gap-1.5 truncate">
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
             <span className="truncate">{locationText}</span>
           </p>
           <p className="flex items-center gap-1.5 truncate">
-            <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+            <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
             <span className="truncate">
               {event.day} {event.month} {event.year}
             </span>

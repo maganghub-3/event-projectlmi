@@ -622,6 +622,9 @@ export function buildDocumentList(profile) {
       uploadedAt: found?.uploadedAt || "",
       reason: found?.reason || "",
       hasFile: Boolean(found?.hasFile),
+      fromRegistration: Boolean(found?.fromRegistration),
+      verifikasiId: found?.verifikasiId ?? null,
+      remoteJenis: found?.remoteJenis ?? null,
     };
   });
   // Dokumen pendukung tambahan yang disimpan EO.

@@ -19,7 +19,7 @@ export default function KategoriSection({ activeCategory = "all", onSelectCatego
               Temukan Acara Berdasarkan Minat
             </h2>
           </div>
-          <p className="text-sm text-slate-500 max-w-sm">
+          <p className="text-sm text-slate-600 max-w-sm">
             Klik kategori favoritmu untuk menyaring event yang paling sesuai dengan minat dan aktivitasmu!
           </p>
         </div>
@@ -56,7 +56,7 @@ export default function KategoriSection({ activeCategory = "all", onSelectCatego
                   <h3 className={`font-bold text-xs sm:text-sm leading-snug transition-colors ${isActive ? "text-white" : "text-slate-900 group-hover:text-brand-700"}`}>
                     {cat.name}
                   </h3>
-                  <p className={`text-[11px] mt-0.5 font-medium ${isActive ? "text-brand-100" : "text-slate-400"}`}>
+                  <p className={`text-[11px] mt-0.5 font-medium ${isActive ? "text-brand-100" : "text-slate-600"}`}>
                     {cat.count}
                   </p>
                 </div>

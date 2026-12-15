@@ -1,8 +1,9 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element */
 import { useState, useEffect, useRef, useCallback } from "react";
+import Image from "next/image";
 import Icon from "./Icon";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
 
 // ============================================================================
 // DATA BANNER GAMBAR FULL-HERO (UKURAN IDEAL DESAIN: 1920 x 720 px / RASIO ~8:3)
@@ -222,7 +223,7 @@ export default function HeroBanner({
 
   return (
     <div
-      className="group relative w-full overflow-hidden bg-slate-900 select-none"
+      className="group relative w-full aspect-[1920/877] max-h-175 overflow-hidden bg-slate-900 select-none"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => {
         setIsPaused(false);
@@ -238,7 +239,7 @@ export default function HeroBanner({
       {/* FULL-HERO SLIDING TRACK (INFINITE LOOP) */}
       <div
         onTransitionEnd={handleTrackTransitionEnd}
-        className="flex h-70 xs:h-[320px] sm:h-105 md:h-127.5 lg:h-147.5 xl:h-175 w-full will-change-transform"
+        className="flex h-full w-full will-change-transform"
         style={{
           transform: `translate3d(calc(${-trackIndex * 100}% + ${isDragging ? dragOffset : 0}px), 0, 0)`,
           transition:
@@ -247,9 +248,10 @@ export default function HeroBanner({
               : "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)",
         }}
       >
-        {extendedBanners.map((item) => {
+        {extendedBanners.map((item, slidePosition) => {
           const realIdx = item._realIdx;
-          const isActive = realIdx === activeIndex;
+          const isInitialLcp = slidePosition === (isLoopable ? 1 : 0);
+          const unoptimized = !isOptimizableImageSrc(item.image);
           return (
             <div
               key={item._slideKey}
@@ -265,18 +267,22 @@ export default function HeroBanner({
                 isDragging ? "cursor-grabbing" : "cursor-pointer"
               }`}
             >
-              <img
+              <Image
                 src={item.image}
                 alt={item.alt || `Banner ${realIdx + 1}`}
+                fill
+                sizes="100vw"
+                preload={isInitialLcp || undefined}
+                loading={isInitialLcp ? undefined : "lazy"}
+                fetchPriority={isInitialLcp ? undefined : "low"}
+                unoptimized={unoptimized}
                 draggable={false}
-                className={`h-full w-full object-cover select-none pointer-events-none transition-transform duration-4500 ease-out ${
-                  isActive ? "scale-105" : "scale-100"
-                }`}
+                className="object-cover object-center select-none pointer-events-none"
               />
               {/* Gradasi halus hanya di tepi bawah agar indikator & search bar kontras rapi */}
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-28 sm:h-36 bg-linear-to-t from-slate-950/55 via-slate-950/15 to-transparent"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-14 sm:h-24 md:h-32 bg-linear-to-t from-slate-950/55 via-slate-950/15 to-transparent"
               />
             </div>
           );
@@ -293,9 +299,9 @@ export default function HeroBanner({
               prevSlide();
             }}
             aria-label="Banner sebelumnya"
-            className="absolute left-3 sm:left-6 md:left-8 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-white/25 bg-slate-950/35 text-white shadow-lg backdrop-blur-md transition-all hover:scale-110 hover:bg-white hover:text-slate-900 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
+            className="absolute left-2 sm:left-6 md:left-8 top-1/2 -translate-y-1/2 z-20 flex h-8 w-8 sm:h-11 sm:w-11 md:h-12 md:w-12 items-center justify-center rounded-full border border-white/25 bg-slate-950/35 text-white shadow-lg backdrop-blur-md transition-all hover:scale-110 hover:bg-white hover:text-slate-900 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
           >
-            <Icon name="arrowLeft" className="h-5 w-5 sm:h-6 sm:w-6" />
+            <Icon name="arrowLeft" className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6" />
           </button>
 
           <button
@@ -305,14 +311,14 @@ export default function HeroBanner({
               nextSlide();
             }}
             aria-label="Banner berikutnya"
-            className="absolute right-3 sm:right-6 md:right-8 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full border border-white/25 bg-slate-950/35 text-white shadow-lg backdrop-blur-md transition-all hover:scale-110 hover:bg-white hover:text-slate-900 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
+            className="absolute right-2 sm:right-6 md:right-8 top-1/2 -translate-y-1/2 z-20 flex h-8 w-8 sm:h-11 sm:w-11 md:h-12 md:w-12 items-center justify-center rounded-full border border-white/25 bg-slate-950/35 text-white shadow-lg backdrop-blur-md transition-all hover:scale-110 hover:bg-white hover:text-slate-900 active:scale-95 sm:opacity-0 sm:group-hover:opacity-100"
           >
-            <Icon name="arrowRight" className="h-5 w-5 sm:h-6 sm:w-6" />
+            <Icon name="arrowRight" className="h-4 w-4 sm:h-5 sm:w-5 md:h-6 md:w-6" />
           </button>
 
           {/* INDIKATOR PROGRES SLIDE (DI ATAS FLOATING SEARCH BAR) */}
-          <div className="absolute inset-x-0 bottom-12 sm:bottom-16 z-20 flex items-center justify-center px-4">
-            <div className="flex items-center gap-2 rounded-full border border-white/20 bg-slate-950/40 px-3.5 py-1.5 backdrop-blur-md">
+          <div className="absolute inset-x-0 bottom-2 sm:bottom-3 md:bottom-12 lg:bottom-16 z-20 flex items-center justify-center px-4">
+            <div className="flex items-center gap-0.5 rounded-full border border-white/20 bg-slate-950/50 px-2 py-0.5 backdrop-blur-md">
               {banners.map((_, dotIdx) => {
                 const active = dotIdx === activeIndex;
                 return (
@@ -324,21 +330,26 @@ export default function HeroBanner({
                       goToSlide(dotIdx);
                     }}
                     aria-label={`Pindah ke banner ke-${dotIdx + 1}`}
-                    className={`relative h-1.5 overflow-hidden rounded-full transition-all duration-300 ${
-                      active
-                        ? "w-9 bg-white/35"
-                        : "w-2 bg-white/45 hover:bg-white/80"
-                    }`}
+                    aria-current={active ? "true" : undefined}
+                    className="inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                   >
-                    {active && !isPaused && !isDragging && (
-                      <span
-                        key={`progress-${activeIndex}`}
-                        className="block h-full w-full rounded-full bg-white animate-slide-progress"
-                      />
-                    )}
-                    {active && (isPaused || isDragging) && (
-                      <span className="block h-full w-full rounded-full bg-white" />
-                    )}
+                    <span
+                      className={`relative block h-1.5 overflow-hidden rounded-full transition-all duration-300 ${
+                        active
+                          ? "w-9 bg-white/35"
+                          : "w-2 bg-white/55 hover:bg-white/85"
+                      }`}
+                    >
+                      {active && !isPaused && !isDragging && (
+                        <span
+                          key={`progress-${activeIndex}`}
+                          className="block h-full w-full rounded-full bg-white animate-slide-progress"
+                        />
+                      )}
+                      {active && (isPaused || isDragging) && (
+                        <span className="block h-full w-full rounded-full bg-white" />
+                      )}
+                    </span>
                   </button>
                 );
               })}

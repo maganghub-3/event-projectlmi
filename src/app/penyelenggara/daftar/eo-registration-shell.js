@@ -54,9 +54,9 @@ export default function EoRegistrationShell({
             <Image
               src="/images/LMIbiru.png"
               alt="LMI Event"
-              width={112}
-              height={54}
-              priority
+              width={256}
+              height={124}
+              loading="eager"
               className="h-auto w-24 sm:w-28"
             />
           </Link>
