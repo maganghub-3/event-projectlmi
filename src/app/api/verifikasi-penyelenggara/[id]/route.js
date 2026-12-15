@@ -49,13 +49,13 @@ export async function PATCH(request, context) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== "object") return badRequest("Body tidak valid");
 
-  const { status, catatan, catatanAdmin } = body;
+  const { status, catatanAdmin } = body;
   if (!["DISETUJUI", "DISETUJUI_DENGAN_CATATAN", "DITOLAK"].includes(status)) {
     return badRequest(
       "status harus DISETUJUI, DISETUJUI_DENGAN_CATATAN, atau DITOLAK",
     );
   }
-  const catatanNilai = catatanAdmin ?? catatan;
+  const catatanNilai = catatanAdmin;
   if (catatanNilai != null && typeof catatanNilai !== "string") {
     return badRequest("catatan harus berupa teks");
   }
@@ -101,7 +101,9 @@ export async function PATCH(request, context) {
   }
 
   if (status === "DISETUJUI_DENGAN_CATATAN" && !catatanBersih) {
-    return badRequest("catatan wajib diisi untuk status DISETUJUI_DENGAN_CATATAN");
+    return badRequest(
+      "catatan wajib diisi untuk status DISETUJUI_DENGAN_CATATAN",
+    );
   }
 
   const emailTaken = await prisma.pengguna.findUnique({
@@ -114,7 +116,7 @@ export async function PATCH(request, context) {
     );
   }
 
-  const password = generatePassword(12);
+  const password = generatePassword(5);
   let akun;
 
   try {
@@ -135,6 +137,13 @@ export async function PATCH(request, context) {
         data: {
           nama: existing.namaPenyelenggara,
           emailKontak: existing.emailPic,
+          teleponKontak: existing.noWaPic,
+          website: existing.website,
+          jenisPenyelenggara: existing.jenisPenyelenggara,
+          kategoriAcaraUtama: existing.kategoriAcaraUtama,
+          kota: existing.kota,
+          deskripsi: existing.deskripsi,
+          nomorRekening: existing.rekeningBank,
           status: "AKTIF",
         },
       });

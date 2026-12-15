@@ -22,32 +22,34 @@ export function validateCreatePenarikan(body) {
     return { error: "jumlah harus lebih dari 0" };
   }
 
-  const namaBank = typeof body.namaBank === "string" ? body.namaBank.trim() : "";
-  const nomorRekening =
-    typeof body.nomorRekening === "string" ? body.nomorRekening.trim() : "";
-  const namaPemilikRekening =
-    typeof body.namaPemilikRekening === "string"
-      ? body.namaPemilikRekening.trim()
-      : "";
-
-  if (!namaBank || namaBank.length > 100) {
-    return { error: "namaBank wajib diisi dan maksimal 100 karakter" };
-  }
-  if (!/^[0-9A-Za-z .-]{3,50}$/.test(nomorRekening)) {
-    return { error: "nomorRekening tidak valid" };
-  }
-  if (!namaPemilikRekening || namaPemilikRekening.length > 150) {
-    return { error: "namaPemilikRekening wajib diisi dan maksimal 150 karakter" };
-  }
-
   return {
     data: {
       jumlah: Math.round(jumlah * 100) / 100,
-      namaBank,
-      nomorRekening,
-      namaPemilikRekening,
     },
   };
+}
+
+export function validateRekeningPenyelenggara(penyelenggara) {
+  const namaBank =
+    typeof penyelenggara?.namaBank === "string"
+      ? penyelenggara.namaBank.trim()
+      : "";
+  const nomorRekening =
+    typeof penyelenggara?.nomorRekening === "string"
+      ? penyelenggara.nomorRekening.trim()
+      : "";
+  const namaPemilikRekening =
+    typeof penyelenggara?.namaPemilikRekening === "string"
+      ? penyelenggara.namaPemilikRekening.trim()
+      : "";
+
+  if (!namaBank || !nomorRekening || !namaPemilikRekening) {
+    return "Rekening penyelenggara belum lengkap. Lengkapi data bank di profil penyelenggara";
+  }
+  if (!/^[0-9A-Za-z .-]{3,50}$/.test(nomorRekening)) {
+    return "nomorRekening penyelenggara tidak valid";
+  }
+  return null;
 }
 
 export function validateStatusTransition(current, next) {

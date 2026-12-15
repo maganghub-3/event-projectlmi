@@ -216,15 +216,22 @@ model LogAudit {
 // ============================================================
 
 model Penyelenggara {
-  id             Int                 @id @default(autoincrement())
-  nama           String              @db.VarChar(150)
-  logo           String?             @db.VarChar(255)
-  deskripsi      String?             @db.Text
-  emailKontak    String?             @map("email_kontak") @db.VarChar(191)
-  teleponKontak  String?             @map("telepon_kontak") @db.VarChar(30)
-  status         StatusPenyelenggara @default(AKTIF)
-  dibuatPada     DateTime            @default(now()) @map("dibuat_pada")
-  diperbaruiPada DateTime            @updatedAt @map("diperbarui_pada")
+  id                  Int                 @id @default(autoincrement())
+  nama                String              @db.VarChar(150)
+  logo                String?             @db.VarChar(255)
+  deskripsi           String?             @db.Text
+  emailKontak         String?             @map("email_kontak") @db.VarChar(191)
+  teleponKontak       String?             @map("telepon_kontak") @db.VarChar(30)
+  website             String?             @db.VarChar(255)
+  jenisPenyelenggara  JenisPenyelenggara? @map("jenis_penyelenggara")
+  kategoriAcaraUtama  String?             @map("kategori_acara_utama") @db.VarChar(100)
+  kota                String?             @db.VarChar(100)
+  namaBank            String?             @map("nama_bank") @db.VarChar(100)
+  nomorRekening       String?             @map("nomor_rekening") @db.VarChar(50)
+  namaPemilikRekening String?             @map("nama_pemilik_rekening") @db.VarChar(150)
+  status              StatusPenyelenggara @default(AKTIF)
+  dibuatPada          DateTime            @default(now()) @map("dibuat_pada")
+  diperbaruiPada      DateTime            @updatedAt @map("diperbarui_pada")
 
   pengguna      Pengguna?
   event         Event[]
