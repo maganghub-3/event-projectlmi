@@ -137,6 +137,13 @@ export async function PATCH(request, context) {
         data: {
           nama: existing.namaPenyelenggara,
           emailKontak: existing.emailPic,
+          teleponKontak: existing.noWaPic,
+          website: existing.website,
+          jenisPenyelenggara: existing.jenisPenyelenggara,
+          kategoriAcaraUtama: existing.kategoriAcaraUtama,
+          kota: existing.kota,
+          deskripsi: existing.deskripsi,
+          nomorRekening: existing.rekeningBank,
           status: "AKTIF",
         },
       });

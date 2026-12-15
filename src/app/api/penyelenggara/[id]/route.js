@@ -3,12 +3,19 @@ import { prisma } from "@/lib/prisma";
 import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 
 const STATUS = ["AKTIF", "NONAKTIF"];
+const JENIS_PENYELENGGARA = ["PT", "PERORANGAN", "KOMUNITAS"];
 const STRING_FIELDS = [
   "nama",
   "logo",
   "deskripsi",
   "emailKontak",
   "teleponKontak",
+  "website",
+  "kategoriAcaraUtama",
+  "kota",
+  "namaBank",
+  "nomorRekening",
+  "namaPemilikRekening",
 ];
 
 const PUBLIC_SELECT = {
@@ -18,6 +25,10 @@ const PUBLIC_SELECT = {
   deskripsi: true,
   emailKontak: true,
   teleponKontak: true,
+  website: true,
+  jenisPenyelenggara: true,
+  kategoriAcaraUtama: true,
+  kota: true,
   status: true,
   dibuatPada: true,
   diperbaruiPada: true,
@@ -30,6 +41,9 @@ const PUBLIC_SELECT = {
 
 const ADMIN_SELECT = {
   ...PUBLIC_SELECT,
+  namaBank: true,
+  nomorRekening: true,
+  namaPemilikRekening: true,
   pengguna: {
     select: {
       id: true,
@@ -60,7 +74,7 @@ function parseId(value) {
 
 function validateBody(body) {
   const data = {};
-  for (const field of [...STRING_FIELDS, "status"]) {
+  for (const field of [...STRING_FIELDS, "status", "jenisPenyelenggara"]) {
     if (body[field] !== undefined) data[field] = body[field];
   }
   if (Object.keys(data).length === 0)
@@ -73,8 +87,12 @@ function validateBody(body) {
       if (typeof value !== "string" || value.trim().length < 3)
         return { error: "nama wajib diisi minimal 3 karakter" };
       data.nama = value.trim();
-    } else if (value !== null && typeof value !== "string") {
+    } else if (value === null) {
+      data[field] = null;
+    } else if (typeof value !== "string") {
       return { error: `${field} harus berupa teks atau null` };
+    } else {
+      data[field] = value.trim() || null;
     }
   }
 
@@ -85,6 +103,22 @@ function validateBody(body) {
 
   if ("status" in data && !STATUS.includes(data.status))
     return { error: "status harus AKTIF atau NONAKTIF" };
+
+  if (
+    "jenisPenyelenggara" in data &&
+    data.jenisPenyelenggara != null &&
+    !JENIS_PENYELENGGARA.includes(data.jenisPenyelenggara)
+  ) {
+    return { error: "jenisPenyelenggara tidak valid" };
+  }
+
+  if (
+    "nomorRekening" in data &&
+    data.nomorRekening != null &&
+    !/^[0-9A-Za-z .-]{3,50}$/.test(data.nomorRekening)
+  ) {
+    return { error: "nomorRekening tidak valid" };
+  }
 
   return { data };
 }
@@ -132,7 +166,14 @@ export async function GET(request, context) {
           { status: 404 },
         );
       }
-      const { pengguna, _count, ...publicData } = penyelenggara;
+      const {
+        pengguna,
+        _count,
+        namaBank,
+        nomorRekening,
+        namaPemilikRekening,
+        ...publicData
+      } = penyelenggara;
       return NextResponse.json({
         ...publicData,
         jumlahEvent: _count.event,

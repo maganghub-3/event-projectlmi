@@ -1,7 +1,10 @@
 ﻿import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authMiddleware";
-import { validateCreatePenarikan } from "@/lib/penarikanDana/validation";
+import {
+  validateCreatePenarikan,
+  validateRekeningPenyelenggara,
+} from "@/lib/penarikanDana/validation";
 import {
   getAdminPenyelenggaraId,
   getSaldoTersedia,
@@ -53,6 +56,17 @@ export async function POST(request) {
       return badRequest("Akun admin belum terhubung ke penyelenggara");
     }
 
+    const penyelenggara = await prisma.penyelenggara.findUnique({
+      where: { id: penyelenggaraId },
+      select: {
+        namaBank: true,
+        nomorRekening: true,
+        namaPemilikRekening: true,
+      },
+    });
+    const rekeningError = validateRekeningPenyelenggara(penyelenggara);
+    if (rekeningError) return badRequest(rekeningError);
+
     const saldoTersedia = await getSaldoTersedia(penyelenggaraId);
     if (data.jumlah > saldoTersedia) {
       return badRequest(
@@ -63,7 +77,10 @@ export async function POST(request) {
     const created = await prisma.penarikanDana.create({
       data: {
         penyelenggaraId,
-        ...data,
+        jumlah: data.jumlah,
+        namaBank: penyelenggara.namaBank.trim(),
+        nomorRekening: penyelenggara.nomorRekening.trim(),
+        namaPemilikRekening: penyelenggara.namaPemilikRekening.trim(),
       },
     });
 

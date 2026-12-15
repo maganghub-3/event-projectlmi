@@ -2,7 +2,13 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Eye, EyeOff, KeyRound, ShieldAlert, ShieldCheck } from "lucide-react";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
@@ -54,15 +60,7 @@ import {
   syncEoBankToAdmin,
   syncEoDocumentsToAdmin,
 } from "@/features/organizers/registration-service";
-import {
-  getDocumentPreview,
-  getPenyelenggaraById,
-  syncCurrentUserProfileMeta,
-  updateManagedAccountPassword,
-  updatePenyelenggaraProfile,
-} from "@/features/organizers/api";
-import { mapRemotePenyelenggaraToProfile } from "@/features/organizers/profile-mapper";
-import { authFetch } from "@/lib/authClient";
+import { updateManagedAccountPassword } from "@/features/organizers/api";
 import {
   buildDocumentList,
   getOrganizationServerSnapshot,
@@ -87,7 +85,10 @@ const today = () =>
 function InlineError({ message, warning = false }) {
   if (!message) return null;
   return (
-    <p role="alert" className={`mt-1 text-[11px] font-semibold ${warning ? "text-amber-700" : "text-rose-600"}`}>
+    <p
+      role="alert"
+      className={`mt-1 text-[11px] font-semibold ${warning ? "text-amber-700" : "text-rose-600"}`}
+    >
       {message}
     </p>
   );
@@ -107,7 +108,10 @@ function verificationVariant(label) {
 
 function SectionCard({ id, title, subtitle, children }) {
   return (
-    <section id={id} className="scroll-mt-24 rounded-3xl border border-slate-200/90 bg-white shadow-sm">
+    <section
+      id={id}
+      className="scroll-mt-24 rounded-3xl border border-slate-200/90 bg-white shadow-sm"
+    >
       <div className="p-6">
         <h3 className="text-lg font-extrabold text-slate-900">{title}</h3>
         {subtitle && <p className="text-xs text-slate-500">{subtitle}</p>}
@@ -133,7 +137,9 @@ const PROFIL_KEYS = [
 ];
 
 function pick(obj, keys) {
-  return Object.fromEntries(keys.map((key) => [key, obj?.[key] ?? (key === "kategori" ? [] : "")]));
+  return Object.fromEntries(
+    keys.map((key) => [key, obj?.[key] ?? (key === "kategori" ? [] : "")]),
+  );
 }
 
 // Titik sambung notifikasi email (mis. perubahan rekening). Lihat TODO backend.
@@ -161,23 +167,31 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type });
 }
 
-export default function ProfileView({ ownerId, actorName, accountEmail = "", initialTab }) {
+export default function ProfileView({
+  ownerId,
+  actorName,
+  accountEmail = "",
+  initialTab,
+}) {
   const session = useSyncExternalStore(
     subscribeSession,
     getSessionSnapshot,
-    getServerSession
+    getServerSession,
   );
   const initial = useSyncExternalStore(
     subscribeProfiles,
     () => getOrganizationSnapshot(ownerId),
-    () => getOrganizationServerSnapshot(ownerId)
+    () => getOrganizationServerSnapshot(ownerId),
   );
   const [draft, setDraft] = useState(initial);
   const [saved, setSaved] = useState(initial);
-  const [tab, setTab] = useState(() => normalizeProfileTab(initialTab || DEFAULT_PROFILE_TAB));
+  const [tab, setTab] = useState(() =>
+    normalizeProfileTab(initialTab || DEFAULT_PROFILE_TAB),
+  );
   // Slug manual bila sudah disimpan berbeda dari slug otomatis dari nama.
   const [slugManual, setSlugManual] = useState(
-    Boolean(initial.slug) && initial.slug !== slugifyOrganizer(initial.name || "")
+    Boolean(initial.slug) &&
+      initial.slug !== slugifyOrganizer(initial.name || ""),
   );
   const [otpOpen, setOtpOpen] = useState(false);
   const [otp, setOtp] = useState("");
@@ -191,19 +205,12 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
-  const [savingProfil, setSavingProfil] = useState(false);
-  const [fetchedOwnerId, setFetchedOwnerId] = useState(null);
-  const [remoteSyncState, setRemoteSyncState] = useState({
-    loading: Boolean(ownerId),
-    hasVerifikasi: false,
-    error: "",
-  });
-  const [reloadNonce, setReloadNonce] = useState(0);
   const historyIdRef = useRef(0);
-  const effectiveOwnerId = ownerId ?? fetchedOwnerId;
   // OTP tiruan sampai backend mengirim kode ke email akun EO.
   // TODO(backend): generate & kirim kode ke email akun PIC, jangan ke browser.
-  const [otpCode] = useState(() => String(Math.floor(100000 + Math.random() * 900000)));
+  const [otpCode] = useState(() =>
+    String(Math.floor(100000 + Math.random() * 900000)),
+  );
 
   const verified = isVerifiedOrganizer(saved);
   const verificationBadge = getVerificationBadge(saved);
@@ -214,21 +221,26 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     const b = JSON.stringify(pick(saved, PROFIL_KEYS));
     return (
       a !== b ||
-      JSON.stringify(draft.socials || {}) !== JSON.stringify(saved.socials || {}) ||
-      JSON.stringify(draft.kategori || []) !== JSON.stringify(saved.kategori || [])
+      JSON.stringify(draft.socials || {}) !==
+        JSON.stringify(saved.socials || {}) ||
+      JSON.stringify(draft.kategori || []) !==
+        JSON.stringify(saved.kategori || [])
     );
   }, [draft, saved]);
   const verifikasiDirty = useMemo(
     () =>
       draft.eoType !== saved.eoType ||
-      JSON.stringify(draft.documents || []) !== JSON.stringify(saved.documents || []),
-    [draft, saved]
+      JSON.stringify(draft.documents || []) !==
+        JSON.stringify(saved.documents || []),
+    [draft, saved],
   );
   const bankDirty = useMemo(
     () => JSON.stringify(draft.bank || {}) !== JSON.stringify(saved.bank || {}),
-    [draft, saved]
+    [draft, saved],
   );
-  const keamananDirty = Boolean(currentPassword || newPassword || confirmPassword);
+  const keamananDirty = Boolean(
+    currentPassword || newPassword || confirmPassword,
+  );
 
   const dirtyByTab = {
     profil: profilDirty,
@@ -237,108 +249,6 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     keamanan: keamananDirty,
   };
   const hasDirty = profilDirty || verifikasiDirty || bankDirty || keamananDirty;
-  const hasDirtyRef = useRef(hasDirty);
-  useEffect(() => {
-    hasDirtyRef.current = hasDirty;
-  }, [hasDirty]);
-
-  /* ---------------- Sinkronisasi Profil EO dari API Backend ---------------- */
-  useEffect(() => {
-    let active = true;
-
-    async function loadRemoteOrganizer() {
-      let targetId = ownerId;
-
-      if (!targetId) {
-        try {
-          const meRes = await authFetch("https://event.lmizakat.id/api/me", { cache: "no-store" });
-          if (meRes.ok) {
-            const me = await meRes.json().catch(() => null);
-            if (me?.penyelenggaraId) {
-              targetId = me.penyelenggaraId;
-              if (active) setFetchedOwnerId(targetId);
-              const currentSession = getSession();
-              if (currentSession && !currentSession.penyelenggaraId) {
-                const remember =
-                  typeof window !== "undefined" &&
-                  Boolean(window.localStorage.getItem("lmi_session"));
-                saveSession(
-                  { ...currentSession, penyelenggaraId: targetId },
-                  { remember }
-                );
-              }
-            }
-          }
-        } catch {
-          // Abaikan bila sesi belum memiliki /api/me; tetap pakai data lokal.
-        }
-      }
-
-      const numericId = Number(targetId);
-      if (!Number.isInteger(numericId) || numericId <= 0) {
-        if (active) {
-          setRemoteSyncState({ loading: false, hasVerifikasi: false, error: "" });
-        }
-        return;
-      }
-
-      try {
-        const remote = await getPenyelenggaraById(numericId);
-        if (!active) return;
-        if (!remote) {
-          setRemoteSyncState({ loading: false, hasVerifikasi: false, error: "" });
-          return;
-        }
-
-        const localSnapshot = getOrganizationSnapshot(targetId);
-        const merged = mapRemotePenyelenggaraToProfile(remote, localSnapshot);
-        saveOrganization(targetId, merged);
-
-        if (!hasDirtyRef.current) {
-          setSaved(merged);
-          setDraft(merged);
-          setSlugManual(
-            Boolean(merged.slug) && merged.slug !== slugifyOrganizer(merged.name || "")
-          );
-        } else {
-          setSaved(merged);
-        }
-
-        const currentSession = getSession();
-        if (currentSession && merged.name && currentSession.name !== merged.name) {
-          const remember =
-            typeof window !== "undefined" &&
-            Boolean(window.localStorage.getItem("lmi_session"));
-          saveSession(
-            {
-              ...currentSession,
-              name: merged.name,
-              penyelenggaraId: currentSession.penyelenggaraId || targetId,
-            },
-            { remember }
-          );
-        }
-
-        setRemoteSyncState({
-          loading: false,
-          hasVerifikasi: Boolean(remote.verifikasi),
-          error: "",
-        });
-      } catch (err) {
-        if (!active) return;
-        setRemoteSyncState({
-          loading: false,
-          hasVerifikasi: false,
-          error: err?.message || "Gagal menyinkronkan profil penyelenggara dari server.",
-        });
-      }
-    }
-
-    loadRemoteOrganizer();
-    return () => {
-      active = false;
-    };
-  }, [ownerId, reloadNonce]);
 
   /* --------------------------- Field error helpers ------------------------- */
   const clearFieldError = (key) =>
@@ -358,19 +268,26 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     setDraft((prev) => {
       const next = { ...prev, [key]: value };
       // Slug otomatis dari nama bila pengguna tidak mengubahnya manual.
-      if (key === "name" && !slugManual) next.slug = slugifyOrganizer(String(value || ""));
+      if (key === "name" && !slugManual)
+        next.slug = slugifyOrganizer(String(value || ""));
       return next;
     });
   };
 
   const setSocial = (key, value) => {
     clearFieldError(key);
-    setDraft((prev) => ({ ...prev, socials: { ...(prev.socials || {}), [key]: value } }));
+    setDraft((prev) => ({
+      ...prev,
+      socials: { ...(prev.socials || {}), [key]: value },
+    }));
   };
 
   const setBank = (key, value) => {
     clearFieldError(`bank.${key}`);
-    setDraft((prev) => ({ ...prev, bank: { ...(prev.bank || {}), [key]: value } }));
+    setDraft((prev) => ({
+      ...prev,
+      bank: { ...(prev.bank || {}), [key]: value },
+    }));
   };
 
   /* --------------------------- Unsaved-changes guard ----------------------- */
@@ -400,7 +317,9 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onPopState = () => {
-      const next = normalizeProfileTab(new URLSearchParams(window.location.search).get("tab"));
+      const next = normalizeProfileTab(
+        new URLSearchParams(window.location.search).get("tab"),
+      );
       setTab(next);
     };
     window.addEventListener("popstate", onPopState);
@@ -422,7 +341,11 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     }
     setTab(safeTab);
     if (typeof window !== "undefined") {
-      window.history.pushState(window.history.state, "", currentUrlForTab(safeTab));
+      window.history.pushState(
+        window.history.state,
+        "",
+        currentUrlForTab(safeTab),
+      );
     }
   };
 
@@ -430,7 +353,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   const commit = (next, message) => {
     setSaved(next);
     setDraft(next);
-    saveOrganization(effectiveOwnerId, next);
+    saveOrganization(ownerId, next);
     if (accountEmail) {
       saveUserAvatar(accountEmail, next.logoData || next.logo || null);
     }
@@ -445,7 +368,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
           name: next.name,
           avatarUrl: next.logoData || next.logo || null,
         },
-        { remember }
+        { remember },
       );
     }
     if (message) notify.success(message);
@@ -463,14 +386,19 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     // Jangan diam-diam ubah nama untuk EO terverifikasi.
     const effectiveName = name;
 
-    const slug = String(draft.slug || slugifyOrganizer(effectiveName)).trim().toLowerCase();
-    const slugError = validateOrganizerSlug(slug, { taken: takenOrganizerSlugs(ownerId) });
+    const slug = String(draft.slug || slugifyOrganizer(effectiveName))
+      .trim()
+      .toLowerCase();
+    const slugError = validateOrganizerSlug(slug, {
+      taken: takenOrganizerSlugs(ownerId),
+    });
     if (slugError) ok = failField("slug", slugError);
 
     const descError = validateDescription(draft.description || "");
     if (descError) ok = failField("description", descError);
 
-    if (!draft.kota?.trim()) ok = failField("kota", "Kota/domisili wajib diisi.");
+    if (!draft.kota?.trim())
+      ok = failField("kota", "Kota/domisili wajib diisi.");
 
     const contactErrors = validatePublicContact({
       publicEmail: draft.publicEmail,
@@ -501,41 +429,19 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       if (!confirmed) return;
     }
 
-    const nextProfile = {
-      ...draft,
-      name: effectiveName,
-      slug,
-      description: String(draft.description || "").trim(),
-      kota: draft.kota.trim(),
-      publicEmail: String(draft.publicEmail || "").trim(),
-      whatsapp: normalizeWhatsapp(draft.whatsapp),
-      socials: normalizeSocials(draft.socials || {}),
-    };
-
-    const numericId = Number(effectiveOwnerId);
-    if (Number.isInteger(numericId) && numericId > 0) {
-      setSavingProfil(true);
-      try {
-        await updatePenyelenggaraProfile(numericId, {
-          nama: nextProfile.name,
-          deskripsi: nextProfile.description,
-          emailKontak: nextProfile.publicEmail,
-          teleponKontak: nextProfile.whatsapp,
-          logo: nextProfile.logoData || nextProfile.logo,
-        });
-        await syncCurrentUserProfileMeta({
-          noHp: nextProfile.whatsapp,
-          kota: nextProfile.kota,
-        }).catch(() => null);
-      } catch (err) {
-        notify.error(err?.message || "Gagal menyimpan profil penyelenggara ke server.");
-        return;
-      } finally {
-        setSavingProfil(false);
-      }
-    }
-
-    commit(nextProfile, "Profil publik berhasil disimpan.");
+    commit(
+      {
+        ...draft,
+        name: effectiveName,
+        slug,
+        description: String(draft.description || "").trim(),
+        kota: draft.kota.trim(),
+        publicEmail: String(draft.publicEmail || "").trim(),
+        whatsapp: normalizeWhatsapp(draft.whatsapp),
+        socials: normalizeSocials(draft.socials || {}),
+      },
+      "Profil publik disimpan.",
+    );
   };
 
   /* --------------------- Nama terverifikasi -> pengajuan ------------------- */
@@ -544,13 +450,18 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     const requested = nameRequest.trim();
     const error = validateOrganizerName(requested);
     if (error) return failField("nameRequest", error);
-    if (requested === saved.name) return failField("nameRequest", "Nama baru sama dengan nama saat ini.");
+    if (requested === saved.name)
+      return failField("nameRequest", "Nama baru sama dengan nama saat ini.");
     commit(
       {
         ...saved,
-        nameChange: { pengajuan: requested, diajukanPada: today(), status: "MENUNGGU_PERSETUJUAN" },
+        nameChange: {
+          pengajuan: requested,
+          diajukanPada: today(),
+          status: "MENUNGGU_PERSETUJUAN",
+        },
       },
-      "Pengajuan perubahan nama dikirim. Nama lama tetap tampil sampai disetujui admin."
+      "Pengajuan perubahan nama dikirim. Nama lama tetap tampil sampai disetujui admin.",
     );
     setNameRequest("");
   };
@@ -559,7 +470,9 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   const handleLogoFile = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    const error = validateImageFile(file, { maxBytes: ORGANIZER_LIMITS.logoMaxBytes });
+    const error = validateImageFile(file, {
+      maxBytes: ORGANIZER_LIMITS.logoMaxBytes,
+    });
     if (error) return failField("logo", error);
     clearFieldError("logo");
 
@@ -574,7 +487,17 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
         canvas.height = size;
         canvas
           .getContext("2d")
-          .drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+          .drawImage(
+            image,
+            (image.width - side) / 2,
+            (image.height - side) / 2,
+            side,
+            side,
+            0,
+            0,
+            size,
+            size,
+          );
         setField("logoData", canvas.toDataURL("image/jpeg", 0.85));
       };
       image.src = String(reader.result);
@@ -586,7 +509,9 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   const handleBannerFile = async (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    const error = validateImageFile(file, { maxBytes: ORGANIZER_LIMITS.bannerMaxBytes });
+    const error = validateImageFile(file, {
+      maxBytes: ORGANIZER_LIMITS.bannerMaxBytes,
+    });
     if (error) return failField("banner", error);
     clearFieldError("banner");
 
@@ -596,14 +521,20 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       image.onload = () => {
         // Rasio lebar disarankan 3:1. Peringatan non-blokir.
         const ratio = image.width / image.height;
-        if (image.width <= image.height) notify.warning("Banner dengan rasio lebar (disarankan 3:1) tampil lebih baik.");
-        else if (Math.abs(ratio - 3) > 1.5) notify.info("Rasio banner disarankan 3:1.");
+        if (image.width <= image.height)
+          notify.warning(
+            "Banner dengan rasio lebar (disarankan 3:1) tampil lebih baik.",
+          );
+        else if (Math.abs(ratio - 3) > 1.5)
+          notify.info("Rasio banner disarankan 3:1.");
         const maxWidth = 1200;
         const scale = Math.min(1, maxWidth / image.width);
         const canvas = document.createElement("canvas");
         canvas.width = Math.round(image.width * scale);
         canvas.height = Math.round(image.height * scale);
-        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+        canvas
+          .getContext("2d")
+          .drawImage(image, 0, 0, canvas.width, canvas.height);
         setField("bannerData", canvas.toDataURL("image/jpeg", 0.85));
       };
       image.src = String(reader.result);
@@ -615,7 +546,10 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   /* ------------------------- Tahap C: Verifikasi --------------------------- */
   const saveVerifikasiTab = async () => {
     setFieldErrors({});
-    commit({ ...draft }, "Verifikasi & dokumen dikirim ke antrean Super Admin.");
+    commit(
+      { ...draft },
+      "Verifikasi & dokumen dikirim ke antrean Super Admin.",
+    );
 
     const docsWithPreview = (draft.documents || []).map((doc) => {
       const stored = getPrivateDocument({
@@ -626,7 +560,8 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       });
       return {
         ...doc,
-        file: stored?.fileName || doc.file || (doc.hasFile ? `${doc.id}.pdf` : "-"),
+        file:
+          stored?.fileName || doc.file || (doc.hasFile ? `${doc.id}.pdf` : "-"),
         mimeType: stored?.mimeType || "",
         fileUrl: stored?.dataUrl || "",
       };
@@ -656,7 +591,14 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
     const dataUrl = await readAsDataURL(file);
     // Berkas disimpan di penyimpanan privat; profil hanya menyimpan metadata.
-    savePrivateDocument({ ownerId, documentId: docId, file, dataUrl, actor: actorName, uploadedAt: today() });
+    savePrivateDocument({
+      ownerId,
+      documentId: docId,
+      file,
+      dataUrl,
+      actor: actorName,
+      uploadedAt: today(),
+    });
 
     setDraft((prev) => {
       const documents = prev.documents || [];
@@ -672,49 +614,35 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
         hasFile: true,
       };
       const next = existing
-        ? documents.map((doc) => (doc.id === docId ? { ...doc, ...nextDoc } : doc))
+        ? documents.map((doc) =>
+            doc.id === docId ? { ...doc, ...nextDoc } : doc,
+          )
         : [...documents, nextDoc];
       return { ...prev, documents: next };
     });
     event.target.value = "";
   };
 
-  const viewDocument = async (doc) => {
+  const viewDocument = (doc) => {
     const stored = getPrivateDocument({
-      ownerId: effectiveOwnerId,
+      ownerId,
       documentId: doc.id,
-      requesterId: effectiveOwnerId,
+      requesterId: ownerId,
       isAdmin: false, // hanya pemilik EO (atau admin) — tidak pernah alamat publik
     });
-    if (stored?.dataUrl) {
-      const objectUrl = URL.createObjectURL(dataUrlToBlob(stored.dataUrl));
-      window.open(objectUrl, "_blank", "noopener,noreferrer");
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
+    if (!stored?.dataUrl) {
+      notify.info(`Dokumen "${doc.label}" belum diunggah.`);
       return;
     }
-
-    if (doc.verifikasiId && doc.remoteJenis) {
-      try {
-        const preview = await getDocumentPreview(
-          `/api/verifikasi-penyelenggara/${encodeURIComponent(doc.verifikasiId)}/dokumen?jenis=${encodeURIComponent(doc.remoteJenis)}`
-        );
-        window.open(preview.blobUrl, "_blank", "noopener,noreferrer");
-        setTimeout(() => preview.revoke(), 60000);
-        return;
-      } catch {
-        notify.info(
-          `Berkas "${doc.label}" sudah tercatat dari pendaftaran, namun pratinjau langsung untuk akun EO sedang menunggu akses dari backend.`
-        );
-        return;
-      }
-    }
-
-    notify.info(`Dokumen "${doc.label}" belum diunggah.`);
+    const objectUrl = URL.createObjectURL(dataUrlToBlob(stored.dataUrl));
+    window.open(objectUrl, "_blank", "noopener,noreferrer");
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60000);
   };
 
   /* ---------------------------- Tahap D: Rekening -------------------------- */
   const requestUnlock = () => {
-    if (!accountEmail) return failField("otp", "Email akun tidak ditemukan untuk verifikasi.");
+    if (!accountEmail)
+      return failField("otp", "Email akun tidak ditemukan untuk verifikasi.");
     setOtp("");
     clearFieldError("otp");
     setOtpOpen(true);
@@ -741,7 +669,11 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
   const saveBankTab = async () => {
     setFieldErrors({});
-    if (!bankUnlocked) return failField("bank.unlock", "Verifikasi ulang diperlukan sebelum mengubah rekening.");
+    if (!bankUnlocked)
+      return failField(
+        "bank.unlock",
+        "Verifikasi ulang diperlukan sebelum mengubah rekening.",
+      );
 
     const { errors, name, number, holder } = validateBank(draft.bank || {});
     if (Object.keys(errors).length) {
@@ -754,14 +686,21 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       return;
     }
     // Panjang nomor sesuai bank terpilih.
-    const bank = BANK_OPTIONS.find((option) => option.id === name || option.label === name);
+    const bank = BANK_OPTIONS.find(
+      (option) => option.id === name || option.label === name,
+    );
     if (bank && number.length !== bank.length) {
-      return failField("bank.number", `Nomor rekening ${bank.label} harus ${bank.length} digit.`);
+      return failField(
+        "bank.number",
+        `Nomor rekening ${bank.label} harus ${bank.length} digit.`,
+      );
     }
     // Peringatan beda nama non-blokir sudah ditampilkan di UI.
 
     const changed =
-      name !== saved.bank?.name || number !== saved.bank?.number || holder !== saved.bank?.holder;
+      name !== saved.bank?.name ||
+      number !== saved.bank?.number ||
+      holder !== saved.bank?.holder;
 
     if (changed) {
       const agreed = await notify.confirm({
@@ -791,12 +730,21 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     const next = {
       ...draft,
       bank: { ...draft.bank, name, number, holder },
-      bankVerification: changed ? BANK_VERIFICATION.MENUNGGU : draft.bankVerification,
+      bankVerification: changed
+        ? BANK_VERIFICATION.MENUNGGU
+        : draft.bankVerification,
       payoutLocked: changed ? true : draft.payoutLocked,
-      bankHistory: entry ? [entry, ...(draft.bankHistory || [])] : draft.bankHistory || [],
+      bankHistory: entry
+        ? [entry, ...(draft.bankHistory || [])]
+        : draft.bankHistory || [],
     };
 
-    commit(next, changed ? "Rekening bank disimpan. Penarikan dana terkunci sampai verifikasi ulang." : "Rekening bank disimpan.");
+    commit(
+      next,
+      changed
+        ? "Rekening bank disimpan. Penarikan dana terkunci sampai verifikasi ulang."
+        : "Rekening bank disimpan.",
+    );
     setBankUnlocked(false);
 
     if (changed) {
@@ -845,7 +793,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     setSavingPassword(true);
     try {
       const targetEmail = accountEmail || saved.email || "";
-      const result = await updateManagedAccountPassword(targetEmail, {
+      const result = updateManagedAccountPassword(targetEmail, {
         currentPassword,
         newPassword,
       });
@@ -862,7 +810,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
           Boolean(window.localStorage.getItem("lmi_session"));
         saveSession(
           { ...currentSession, mustChangePassword: false },
-          { remember }
+          { remember },
         );
       }
 
@@ -885,50 +833,47 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     Boolean(draft.logoData || draft.logo),
     Boolean(draft.bannerData || draft.banner),
     Boolean(draft.publicEmail?.trim() || draft.whatsapp?.trim()),
-    Boolean(draft.socials?.instagram || draft.socials?.tiktok || draft.socials?.website),
+    Boolean(
+      draft.socials?.instagram ||
+      draft.socials?.tiktok ||
+      draft.socials?.website,
+    ),
     verified,
   ];
-  const completeness = Math.round((completenessItems.filter(Boolean).length / completenessItems.length) * 100);
+  const completeness = Math.round(
+    (completenessItems.filter(Boolean).length / completenessItems.length) * 100,
+  );
 
   const documentList = useMemo(() => buildDocumentList(draft), [draft]);
-  const slugPreview = String(draft.slug || slugifyOrganizer(draft.name) || "").toLowerCase();
+  const slugPreview = String(
+    draft.slug || slugifyOrganizer(draft.name) || "",
+  ).toLowerCase();
   const publicPrefix =
-    typeof window !== "undefined" ? `${window.location.origin}/penyelenggara` : PUBLIC_BASE_URL;
-  const slugChanged = slugPreview !== (saved.slug || slugifyOrganizer(saved.name));
+    typeof window !== "undefined"
+      ? `${window.location.origin}/penyelenggara`
+      : PUBLIC_BASE_URL;
+  const slugChanged =
+    slugPreview !== (saved.slug || slugifyOrganizer(saved.name));
   const maskedNumber = (number = "") => maskBankNumber(number);
 
   /* -------------------------------- Render --------------------------------- */
   return (
     <div className="space-y-6">
-      {remoteSyncState.error && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800"
-        >
-          <span>{remoteSyncState.error}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            rounded="lg"
-            onClick={() => {
-              setRemoteSyncState((prev) => ({ ...prev, loading: true, error: "" }));
-              setReloadNonce((n) => n + 1);
-            }}
-          >
-            Muat ulang
-          </Button>
-        </div>
-      )}
-
       {/* Kelengkapan + tombol halaman publik */}
       <section className="rounded-3xl border border-brand-200 bg-brand-50/60 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <p className="text-xs font-bold text-brand-700">Kelengkapan profil</p>
-            <p className="mt-1 text-xs text-slate-600">{completeness}% data organisasi sudah terisi.</p>
+            <p className="text-xs font-bold text-brand-700">
+              Kelengkapan profil
+            </p>
+            <p className="mt-1 text-xs text-slate-600">
+              {completeness}% data organisasi sudah terisi.
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-2xl font-black text-brand-700">{completeness}%</span>
+            <span className="text-2xl font-black text-brand-700">
+              {completeness}%
+            </span>
             <Button
               variant="outline"
               size="sm"
@@ -943,12 +888,19 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
           </div>
         </div>
         <div className="mt-3 h-2 overflow-hidden rounded-full bg-white">
-          <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${completeness}%` }} />
+          <div
+            className="h-full rounded-full bg-brand-600 transition-all"
+            style={{ width: `${completeness}%` }}
+          />
         </div>
       </section>
 
       {/* --------------------------- Tab bar --------------------------- */}
-      <div role="tablist" aria-label="Pengaturan profil penyelenggara" className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
+      <div
+        role="tablist"
+        aria-label="Pengaturan profil penyelenggara"
+        className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm"
+      >
         {PROFILE_TABS.map((item) => {
           const active = tab === item.id;
           return (
@@ -959,12 +911,17 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
               aria-selected={active}
               onClick={() => goToTab(item.id)}
               className={`flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${
-                active ? "bg-brand-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"
+                active
+                  ? "bg-brand-600 text-white shadow-sm"
+                  : "text-slate-600 hover:bg-slate-100"
               }`}
             >
               {item.label}
               {dirtyByTab[item.id] && (
-                <span className={`h-1.5 w-1.5 rounded-full ${active ? "bg-white" : "bg-amber-500"}`} title="Perubahan belum disimpan" />
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${active ? "bg-white" : "bg-amber-500"}`}
+                  title="Perubahan belum disimpan"
+                />
               )}
             </button>
           );
@@ -974,49 +931,79 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       {/* ------------------------- Tahap B: Profil Publik ------------------------- */}
       {tab === "profil" && (
         <div className="space-y-6">
-          <SectionCard title="Identitas Publik" subtitle="Yang tampil di halaman publik dan kartu 'Diselenggarakan oleh'. Data penanggung jawab (PIC) tidak pernah tampil ke publik.">
+          <SectionCard
+            title="Identitas Publik"
+            subtitle="Yang tampil di halaman publik dan kartu 'Diselenggarakan oleh'. Data penanggung jawab (PIC) tidak pernah tampil ke publik."
+          >
             <div className="space-y-4">
               {/* Nama penyelenggara */}
               <label className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Nama penyelenggara</span>
+                <span className="text-xs font-bold text-slate-700">
+                  Nama penyelenggara
+                </span>
                 <Input
-                  value={verified ? saved.name : draft.name ?? ""}
+                  value={verified ? saved.name : (draft.name ?? "")}
                   onChange={(event) => setField("name", event.target.value)}
                   readOnly={verified}
                   className={`h-10 rounded-xl text-xs ${verified ? "bg-slate-50 text-slate-500" : ""}`}
                   maxLength={ORGANIZER_LIMITS.nameMax}
                 />
-                <p className="text-[11px] text-slate-400">Wajib, {ORGANIZER_LIMITS.nameMin}–{ORGANIZER_LIMITS.nameMax} karakter.</p>
+                <p className="text-[11px] text-slate-400">
+                  Wajib, {ORGANIZER_LIMITS.nameMin}–{ORGANIZER_LIMITS.nameMax}{" "}
+                  karakter.
+                </p>
                 <InlineError message={fieldErrors.name} />
               </label>
 
               {/* PIC — akun milik orang ini; tidak pernah tampil ke publik. */}
               <label className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Nama penanggung jawab (PIC)</span>
-                <Input value={draft.picName ?? ""} onChange={(event) => setField("picName", event.target.value)} className="h-10 rounded-xl text-xs" />
-                <p className="text-[11px] text-slate-400">Akun adalah milik PIC; organisasi hanyalah profil. Data PIC tidak tampil ke publik.</p>
+                <span className="text-xs font-bold text-slate-700">
+                  Nama penanggung jawab (PIC)
+                </span>
+                <Input
+                  value={draft.picName ?? ""}
+                  onChange={(event) => setField("picName", event.target.value)}
+                  className="h-10 rounded-xl text-xs"
+                />
+                <p className="text-[11px] text-slate-400">
+                  Akun adalah milik PIC; organisasi hanyalah profil. Data PIC
+                  tidak tampil ke publik.
+                </p>
               </label>
 
               {verified && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
                   <p className="text-[11px] font-semibold text-amber-800">
-                    Penyelenggara ini <strong>EO Terverifikasi</strong>. Perubahan nama perlu persetujuan admin;
-                    nama lama tetap tampil sampai disetujui.
+                    Penyelenggara ini <strong>EO Terverifikasi</strong>.
+                    Perubahan nama perlu persetujuan admin; nama lama tetap
+                    tampil sampai disetujui.
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <Input
                       value={nameRequest}
-                      onChange={(event) => { clearFieldError("nameRequest"); setNameRequest(event.target.value); }}
+                      onChange={(event) => {
+                        clearFieldError("nameRequest");
+                        setNameRequest(event.target.value);
+                      }}
                       placeholder="Nama penyelenggara baru"
                       className="h-9 max-w-xs rounded-xl text-xs"
                       maxLength={ORGANIZER_LIMITS.nameMax}
                     />
-                    <Button variant="outline" size="sm" rounded="lg" onClick={requestNameChange}>Ajukan perubahan nama</Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      rounded="lg"
+                      onClick={requestNameChange}
+                    >
+                      Ajukan perubahan nama
+                    </Button>
                   </div>
                   <InlineError message={fieldErrors.nameRequest} />
                   {saved.nameChange && (
                     <p className="mt-2 text-[11px] text-amber-700">
-                      Pengajuan menunggu persetujuan: <strong>{saved.nameChange.pengajuan}</strong> ({saved.nameChange.diajukanPada}).
+                      Pengajuan menunggu persetujuan:{" "}
+                      <strong>{saved.nameChange.pengajuan}</strong> (
+                      {saved.nameChange.diajukanPada}).
                     </p>
                   )}
                 </div>
@@ -1024,40 +1011,64 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
               {/* Slug */}
               <div className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Alamat halaman (slug)</span>
+                <span className="text-xs font-bold text-slate-700">
+                  Alamat halaman (slug)
+                </span>
                 <div className="flex flex-wrap items-center gap-2">
                   <Input
                     value={slugPreview}
-                    onChange={(event) => { setSlugManual(true); setField("slug", event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")); }}
+                    onChange={(event) => {
+                      setSlugManual(true);
+                      setField(
+                        "slug",
+                        event.target.value
+                          .toLowerCase()
+                          .replace(/[^a-z0-9-]/g, ""),
+                      );
+                    }}
                     className="h-10 max-w-xs rounded-xl text-xs"
                     maxLength={ORGANIZER_LIMITS.slugMax}
-                    placeholder={slugifyOrganizer(draft.name || "nama-organisasi")}
+                    placeholder={slugifyOrganizer(
+                      draft.name || "nama-organisasi",
+                    )}
                   />
                   <Button
                     variant="ghost"
                     size="sm"
                     rounded="lg"
-                    onClick={() => { setSlugManual(false); setField("slug", slugifyOrganizer(draft.name)); }}
+                    onClick={() => {
+                      setSlugManual(false);
+                      setField("slug", slugifyOrganizer(draft.name));
+                    }}
                   >
                     Buat otomatis
                   </Button>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Dibuat otomatis dari nama; huruf kecil, angka, tanda hubung; {ORGANIZER_LIMITS.slugMin}–{ORGANIZER_LIMITS.slugMax} karakter; unik.
+                  Dibuat otomatis dari nama; huruf kecil, angka, tanda hubung;{" "}
+                  {ORGANIZER_LIMITS.slugMin}–{ORGANIZER_LIMITS.slugMax}{" "}
+                  karakter; unik.
                 </p>
                 <p className="text-[11px] text-slate-500">
                   Pratinjau alamat lengkap:{" "}
-                  <span className="font-semibold text-brand-700">{publicPrefix}/{slugPreview || "nama-organisasi"}</span>
+                  <span className="font-semibold text-brand-700">
+                    {publicPrefix}/{slugPreview || "nama-organisasi"}
+                  </span>
                 </p>
                 <InlineError message={fieldErrors.slug} />
                 {slugChanged && hasPublishedEvents(ownerId) && (
                   <p className="mt-1 flex items-start gap-1.5 text-[11px] font-semibold text-amber-700">
-                    <Icon name="alert" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    Ada acara terbit. Mengubah slug membuat tautan lama berhenti bekerja.
+                    <Icon
+                      name="alert"
+                      className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                    />
+                    Ada acara terbit. Mengubah slug membuat tautan lama berhenti
+                    bekerja.
                   </p>
                 )}
                 <p className="text-[10px] text-slate-400">
-                  Kata yang dicadangkan sistem (mis. admin, api, dashboard-eo, dashboard-admin, event, authentication, checkout) ditolak.
+                  Kata yang dicadangkan sistem (mis. admin, api, dashboard-eo,
+                  dashboard-admin, event, authentication, checkout) ditolak.
                 </p>
               </div>
 
@@ -1068,46 +1079,101 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
                   <div className="flex items-center gap-3">
                     <label className="relative flex h-28 w-28 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 transition hover:border-brand-400">
                       {draft.logoData || draft.logo ? (
-                        <img src={draft.logoData || draft.logo} alt="Pratinjau logo" className="h-full w-full object-cover" />
+                        <img
+                          src={draft.logoData || draft.logo}
+                          alt="Pratinjau logo"
+                          className="h-full w-full object-cover"
+                        />
                       ) : (
-                        <Icon name="camera" className="h-7 w-7 text-slate-400" />
+                        <Icon
+                          name="camera"
+                          className="h-7 w-7 text-slate-400"
+                        />
                       )}
-                      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleLogoFile} className="hidden" aria-label="Unggah logo penyelenggara" />
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleLogoFile}
+                        className="hidden"
+                        aria-label="Unggah logo penyelenggara"
+                      />
                     </label>
                     {(draft.logoData || draft.logo) && (
-                      <Button variant="ghost" size="sm" rounded="lg" onClick={() => { setField("logoData", ""); setField("logo", ""); }} leftIcon={<Icon name="trash" className="h-4 w-4" />}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        rounded="lg"
+                        onClick={() => {
+                          setField("logoData", "");
+                          setField("logo", "");
+                        }}
+                        leftIcon={<Icon name="trash" className="h-4 w-4" />}
+                      >
                         Hapus logo
                       </Button>
                     )}
                   </div>
-                  <span className="block text-[11px] text-slate-400">JPG/PNG/WebP, maksimal 2 MB, rasio persegi.</span>
+                  <span className="block text-[11px] text-slate-400">
+                    JPG/PNG/WebP, maksimal 2 MB, rasio persegi.
+                  </span>
                   <InlineError message={fieldErrors.logo} />
                 </div>
 
                 {/* Banner */}
                 <div className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700">Banner (opsional)</span>
+                  <span className="text-xs font-bold text-slate-700">
+                    Banner (opsional)
+                  </span>
                   <div className="relative h-28 w-full overflow-hidden rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50">
                     {draft.bannerData || draft.banner ? (
-                      <img src={draft.bannerData || draft.banner} alt="Pratinjau banner" className="h-full w-full object-cover" />
+                      <img
+                        src={draft.bannerData || draft.banner}
+                        alt="Pratinjau banner"
+                        className="h-full w-full object-cover"
+                      />
                     ) : (
                       <label className="flex h-full w-full cursor-pointer items-center justify-center">
-                        <Icon name="camera" className="h-7 w-7 text-slate-400" />
-                        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleBannerFile} className="hidden" aria-label="Unggah banner penyelenggara" />
+                        <Icon
+                          name="camera"
+                          className="h-7 w-7 text-slate-400"
+                        />
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleBannerFile}
+                          className="hidden"
+                          aria-label="Unggah banner penyelenggara"
+                        />
                       </label>
                     )}
                     {(draft.bannerData || draft.banner) && (
                       <label className="absolute inset-0 flex cursor-pointer items-center justify-center bg-black/30 text-[11px] font-bold text-white opacity-0 transition hover:opacity-100">
                         Ganti banner
-                        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleBannerFile} className="hidden" />
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={handleBannerFile}
+                          className="hidden"
+                        />
                       </label>
                     )}
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="block text-[11px] text-slate-400">JPG/PNG/WebP, maksimal 3 MB, rasio lebar (disarankan 3:1).</span>
+                    <span className="block text-[11px] text-slate-400">
+                      JPG/PNG/WebP, maksimal 3 MB, rasio lebar (disarankan 3:1).
+                    </span>
                     <InlineError message={fieldErrors.banner} />
                     {(draft.bannerData || draft.banner) && (
-                      <Button variant="ghost" size="sm" rounded="lg" onClick={() => { setField("bannerData", ""); setField("banner", ""); }} leftIcon={<Icon name="trash" className="h-4 w-4" />}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        rounded="lg"
+                        onClick={() => {
+                          setField("bannerData", "");
+                          setField("banner", "");
+                        }}
+                        leftIcon={<Icon name="trash" className="h-4 w-4" />}
+                      >
                         Hapus banner
                       </Button>
                     )}
@@ -1117,31 +1183,53 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
               {/* Deskripsi */}
               <label className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Deskripsi</span>
+                <span className="text-xs font-bold text-slate-700">
+                  Deskripsi
+                </span>
                 <textarea
                   value={draft.description ?? ""}
-                  onChange={(event) => setField("description", event.target.value.slice(0, ORGANIZER_LIMITS.descriptionMax))}
+                  onChange={(event) =>
+                    setField(
+                      "description",
+                      event.target.value.slice(
+                        0,
+                        ORGANIZER_LIMITS.descriptionMax,
+                      ),
+                    )
+                  }
                   rows={3}
                   maxLength={ORGANIZER_LIMITS.descriptionMax}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                 />
                 <span className="block text-right text-[11px] text-slate-400">
-                  {(draft.description || "").length}/{ORGANIZER_LIMITS.descriptionMax} karakter
+                  {(draft.description || "").length}/
+                  {ORGANIZER_LIMITS.descriptionMax} karakter
                 </span>
                 <InlineError message={fieldErrors.description} />
-                <p className="text-[11px] text-slate-400">Teks biasa, tanpa HTML.</p>
+                <p className="text-[11px] text-slate-400">
+                  Teks biasa, tanpa HTML.
+                </p>
               </label>
 
               {/* Kota/domisili */}
               <label className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Kota / domisili</span>
-                <Input value={draft.kota ?? ""} onChange={(event) => setField("kota", event.target.value)} className="h-10 rounded-xl text-xs" placeholder="mis. Jakarta Selatan" />
+                <span className="text-xs font-bold text-slate-700">
+                  Kota / domisili
+                </span>
+                <Input
+                  value={draft.kota ?? ""}
+                  onChange={(event) => setField("kota", event.target.value)}
+                  className="h-10 rounded-xl text-xs"
+                  placeholder="mis. Jakarta Selatan"
+                />
                 <InlineError message={fieldErrors.kota} />
               </label>
 
               {/* Kategori acara yang biasa dibuat */}
               <div className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Kategori acara yang biasa dibuat (opsional)</span>
+                <span className="text-xs font-bold text-slate-700">
+                  Kategori acara yang biasa dibuat (opsional)
+                </span>
                 <div className="flex flex-wrap gap-2">
                   {CATEGORIES.map((category) => {
                     const active = (draft.kategori || []).includes(category.id);
@@ -1151,10 +1239,17 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
                         type="button"
                         onClick={() => {
                           const current = draft.kategori || [];
-                          setField("kategori", active ? current.filter((id) => id !== category.id) : [...current, category.id]);
+                          setField(
+                            "kategori",
+                            active
+                              ? current.filter((id) => id !== category.id)
+                              : [...current, category.id],
+                          );
                         }}
                         className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${
-                          active ? "border-brand-300 bg-brand-50 text-brand-700" : "border-slate-200 bg-white text-slate-600 hover:border-brand-300"
+                          active
+                            ? "border-brand-300 bg-brand-50 text-brand-700"
+                            : "border-slate-200 bg-white text-slate-600 hover:border-brand-300"
                         }`}
                       >
                         {category.label}
@@ -1167,32 +1262,57 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
           </SectionCard>
 
           {/* Kontak publik */}
-          <SectionCard title="Kontak publik" subtitle="Terpisah dari email akun. Minimal email publik atau WhatsApp wajib. Kontak panitia di tingkat acara, jika diisi, menimpa kontak profil.">
+          <SectionCard
+            title="Kontak publik"
+            subtitle="Terpisah dari email akun. Minimal email publik atau WhatsApp wajib. Kontak panitia di tingkat acara, jika diisi, menimpa kontak profil."
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <label className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Email publik</span>
-                <Input value={draft.publicEmail ?? ""} onChange={(event) => setField("publicEmail", event.target.value)} className="h-10 rounded-xl text-xs" placeholder="halo@organisasi.id" />
-                <Button variant="ghost" size="sm" rounded="lg" onClick={() => setField("publicEmail", accountEmail)} disabled={!accountEmail}>
+                <span className="text-xs font-bold text-slate-700">
+                  Email publik
+                </span>
+                <Input
+                  value={draft.publicEmail ?? ""}
+                  onChange={(event) =>
+                    setField("publicEmail", event.target.value)
+                  }
+                  className="h-10 rounded-xl text-xs"
+                  placeholder="halo@organisasi.id"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  rounded="lg"
+                  onClick={() => setField("publicEmail", accountEmail)}
+                  disabled={!accountEmail}
+                >
                   Pakai email akun
                 </Button>
                 <InlineError message={fieldErrors.publicEmail} />
               </label>
               <label className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Nomor WhatsApp</span>
+                <span className="text-xs font-bold text-slate-700">
+                  Nomor WhatsApp
+                </span>
                 <Input
                   value={draft.whatsapp ?? ""}
                   onChange={(event) => setField("whatsapp", event.target.value)}
                   className="h-10 rounded-xl text-xs"
                   placeholder="0812... / +62812..."
                 />
-                <p className="text-[11px] text-slate-400">Dinormalisasi ke format internasional (+62812...).</p>
+                <p className="text-[11px] text-slate-400">
+                  Dinormalisasi ke format internasional (+62812...).
+                </p>
                 <InlineError message={fieldErrors.whatsapp} />
               </label>
             </div>
           </SectionCard>
 
           {/* Media sosial */}
-          <SectionCard title="Media sosial" subtitle="Instagram & TikTok nama akun dengan awalan @; website URL http(s).">
+          <SectionCard
+            title="Media sosial"
+            subtitle="Instagram & TikTok nama akun dengan awalan @; website URL http(s)."
+          >
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               {[
                 ["instagram", "Instagram", "@"],
@@ -1200,18 +1320,30 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
                 ["website", "Website", "https://"],
               ].map(([key, label, prefix]) => (
                 <label key={key} className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700">{label}</span>
+                  <span className="text-xs font-bold text-slate-700">
+                    {label}
+                  </span>
                   <div className="flex h-10 items-center gap-1 rounded-xl border border-slate-300 px-3 focus-within:border-brand-500 focus-within:ring-2 focus-within:ring-brand-100">
-                    <span className="text-xs font-bold text-slate-400">{key === "website" ? "" : prefix}</span>
+                    <span className="text-xs font-bold text-slate-400">
+                      {key === "website" ? "" : prefix}
+                    </span>
                     <input
                       value={
                         key === "website"
-                          ? String(draft.socials?.website ?? "").replace(/^https?:\/\//, "")
-                          : String(draft.socials?.[key] ?? "").replace(/^@+|^https?:\/\//, "")
+                          ? String(draft.socials?.website ?? "").replace(
+                              /^https?:\/\//,
+                              "",
+                            )
+                          : String(draft.socials?.[key] ?? "").replace(
+                              /^@+|^https?:\/\//,
+                              "",
+                            )
                       }
                       onChange={(event) => setSocial(key, event.target.value)}
                       className="w-full text-xs outline-none"
-                      placeholder={key === "website" ? "namadomain.id" : "username"}
+                      placeholder={
+                        key === "website" ? "namadomain.id" : "username"
+                      }
                     />
                   </div>
                   <InlineError message={fieldErrors[key]} />
@@ -1222,10 +1354,15 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
           <TabSaveBar
             dirty={profilDirty}
-            label={savingProfil ? "Menyimpan..." : "Simpan Profil Publik"}
-            saveDisabled={savingProfil}
+            label="Simpan Profil Publik"
             onSave={saveProfilTab}
-            onPublic={() => window.open(`/penyelenggara/${saved.slug || organizerSlug(saved.name || "organisasi")}`, "_blank", "noopener,noreferrer")}
+            onPublic={() =>
+              window.open(
+                `/penyelenggara/${saved.slug || organizerSlug(saved.name || "organisasi")}`,
+                "_blank",
+                "noopener,noreferrer",
+              )
+            }
           />
         </div>
       )}
@@ -1233,69 +1370,122 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       {/* --------------------- Tahap C: Verifikasi & Dokumen --------------------- */}
       {tab === "verifikasi" && (
         <div className="space-y-6">
-          <SectionCard title="Status verifikasi" subtitle="Lencana dikendalikan sistem; EO tidak bisa mengubahnya.">
+          <SectionCard
+            title="Status verifikasi"
+            subtitle="Lencana dikendalikan sistem; EO tidak bisa mengubahnya."
+          >
             <div className="flex flex-wrap items-center justify-between gap-4">
-              <Badge variant={verificationVariant(verificationBadge)}>{verificationBadge}</Badge>
+              <Badge variant={verificationVariant(verificationBadge)}>
+                {verificationBadge}
+              </Badge>
               {saved.verificationStatus === "DITANGGUHKAN" && (
-                <p className="text-[11px] text-rose-600">Akun penyelenggara sedang ditangguhkan oleh admin.</p>
+                <p className="text-[11px] text-rose-600">
+                  Akun penyelenggara sedang ditangguhkan oleh admin.
+                </p>
               )}
             </div>
 
             {/* Data PIC read-only */}
             <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Penanggung jawab (PIC)</p>
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Penanggung jawab (PIC)
+              </p>
               <div className="mt-2 space-y-1 text-xs text-slate-600">
-                <p><strong className="text-slate-800">Nama:</strong> {saved.picName || "-"}</p>
-                <p><strong className="text-slate-800">Email akun:</strong> {accountEmail || saved.email || "-"}</p>
-                <p className="text-[11px] text-slate-400">Akun adalah milik orang ini; organisasi hanyalah profilnya. Data PIC tidak tampil ke publik.</p>
+                <p>
+                  <strong className="text-slate-800">Nama:</strong>{" "}
+                  {saved.picName || "-"}
+                </p>
+                <p>
+                  <strong className="text-slate-800">Email akun:</strong>{" "}
+                  {accountEmail || saved.email || "-"}
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Akun adalah milik orang ini; organisasi hanyalah profilnya.
+                  Data PIC tidak tampil ke publik.
+                </p>
               </div>
             </div>
           </SectionCard>
 
-          <SectionCard title="Dokumen verifikasi" subtitle="Unggah PDF, JPG, atau PNG, maksimal 5 MB. Dokumen disimpan di penyimpanan privat, hanya bisa diakses EO pemilik dan admin.">
+          <SectionCard
+            title="Dokumen verifikasi"
+            subtitle="Unggah PDF, JPG, atau PNG, maksimal 5 MB. Dokumen disimpan di penyimpanan privat, hanya bisa diakses EO pemilik dan admin."
+          >
             {/* Jenis EO -> satu sumber konfigurasi dokumen wajib */}
             <div className="mb-5 max-w-xs space-y-1.5">
-              <span className="text-xs font-bold text-slate-700">Jenis penyelenggara</span>
+              <span className="text-xs font-bold text-slate-700">
+                Jenis penyelenggara
+              </span>
               <FormSelect
                 name="eoType"
                 value={draft.eoType ?? "komunitas"}
                 onChange={(event) => setField("eoType", event.target.value)}
-                options={EO_TYPES.map((type) => ({ value: type.id, label: type.label }))}
+                options={EO_TYPES.map((type) => ({
+                  value: type.id,
+                  label: type.label,
+                }))}
               />
-              <p className="text-[11px] text-slate-400">Menentukan daftar dokumen wajib.</p>
+              <p className="text-[11px] text-slate-400">
+                Menentukan daftar dokumen wajib.
+              </p>
             </div>
-
-            {!remoteSyncState.loading &&
-              !remoteSyncState.hasVerifikasi &&
-              verified &&
-              documentList.every((doc) => !doc.hasFile) && (
-                <div className="mb-4 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 text-xs leading-relaxed text-brand-900">
-                  Akun penyelenggara Anda sudah <strong>aktif dan terverifikasi</strong> dari proses pendaftaran. Rincian berkas yang dikirim saat mendaftar akan tampil otomatis setelah server menyertakan data verifikasi pada profil EO.
-                </div>
-              )}
 
             <div className="space-y-3">
               {documentList.map((doc) => (
-                <div key={doc.id} className="rounded-2xl border border-slate-200 p-4">
+                <div
+                  key={doc.id}
+                  className="rounded-2xl border border-slate-200 p-4"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-sm font-bold text-slate-900">{doc.label}</p>
-                        {doc.required && <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">Wajib</span>}
-                        <Badge variant={docVariant(doc.status)}>{doc.status}</Badge>
+                        <p className="text-sm font-bold text-slate-900">
+                          {doc.label}
+                        </p>
+                        {doc.required && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">
+                            Wajib
+                          </span>
+                        )}
+                        <Badge variant={docVariant(doc.status)}>
+                          {doc.status}
+                        </Badge>
                       </div>
-                      {doc.hint && <p className="mt-1 text-[11px] text-slate-400">{doc.hint}</p>}
-                      {doc.uploadedAt && <p className="mt-1 text-[11px] text-slate-400">Diunggah {doc.uploadedAt}</p>}
-                      {doc.reason && <p className="mt-1 text-[11px] text-rose-600">Alasan penolakan: {doc.reason}</p>}
+                      {doc.hint && (
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          {doc.hint}
+                        </p>
+                      )}
+                      {doc.uploadedAt && (
+                        <p className="mt-1 text-[11px] text-slate-400">
+                          Diunggah {doc.uploadedAt}
+                        </p>
+                      )}
+                      {doc.reason && (
+                        <p className="mt-1 text-[11px] text-rose-600">
+                          Alasan penolakan: {doc.reason}
+                        </p>
+                      )}
                       <InlineError message={fieldErrors[`doc.${doc.id}`]} />
                     </div>
                     <div className="flex items-center gap-2">
-                      <Button variant="ghost" size="sm" rounded="lg" onClick={() => viewDocument(doc)} disabled={!doc.hasFile}>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        rounded="lg"
+                        onClick={() => viewDocument(doc)}
+                        disabled={!doc.hasFile}
+                      >
                         Lihat
                       </Button>
                       <label className="cursor-pointer rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-slate-200">
                         Ganti
-                        <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={handleDocumentFile(doc.id)} className="hidden" />
+                        <input
+                          type="file"
+                          accept="application/pdf,image/jpeg,image/png"
+                          onChange={handleDocumentFile(doc.id)}
+                          className="hidden"
+                        />
                       </label>
                     </div>
                   </div>
@@ -1303,103 +1493,167 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
               ))}
             </div>
             <p className="mt-3 text-[11px] text-slate-400">
-              Format {DOCUMENT_TYPES.map((t) => t.split("/").pop().toUpperCase()).join(", ")}; maksimal 5 MB. Alamat publik dokumen tidak pernah dibuat.
+              Format{" "}
+              {DOCUMENT_TYPES.map((t) => t.split("/").pop().toUpperCase()).join(
+                ", ",
+              )}
+              ; maksimal 5 MB. Alamat publik dokumen tidak pernah dibuat.
             </p>
           </SectionCard>
 
-          <TabSaveBar dirty={verifikasiDirty} label="Simpan Verifikasi & Dokumen" onSave={saveVerifikasiTab} />
+          <TabSaveBar
+            dirty={verifikasiDirty}
+            label="Simpan Verifikasi & Dokumen"
+            onSave={saveVerifikasiTab}
+          />
         </div>
       )}
 
       {/* ------------------------- Tahap D: Rekening Bank ------------------------- */}
       {tab === "rekening" && (
         <div className="space-y-6">
-          <SectionCard title="Rekening Bank" subtitle="Data sensitif. Perubahan memerlukan konfirmasi + verifikasi ulang; penarikan dana terkunci sampai diverifikasi ulang.">
+          <SectionCard
+            title="Rekening Bank"
+            subtitle="Data sensitif. Perubahan memerlukan konfirmasi + verifikasi ulang; penarikan dana terkunci sampai diverifikasi ulang."
+          >
             {/* Status rekening read-only */}
             <div className="mb-4 flex flex-wrap items-center gap-2">
-              <Badge variant={draft.bankVerification === BANK_VERIFICATION.TERVERIFIKASI ? "success" : "warning"}>
-                {draft.bankVerification === BANK_VERIFICATION.TERVERIFIKASI ? "Rekening Terverifikasi" : draft.bankVerification || "Menunggu verifikasi"}
+              <Badge
+                variant={
+                  draft.bankVerification === BANK_VERIFICATION.TERVERIFIKASI
+                    ? "success"
+                    : "warning"
+                }
+              >
+                {draft.bankVerification === BANK_VERIFICATION.TERVERIFIKASI
+                  ? "Rekening Terverifikasi"
+                  : draft.bankVerification || "Menunggu verifikasi"}
               </Badge>
               {draft.payoutLocked && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
-                  <Icon name="alert" className="h-3.5 w-3.5" /> Penarikan dana terkunci
+                  <Icon name="alert" className="h-3.5 w-3.5" /> Penarikan dana
+                  terkunci
                 </span>
               )}
             </div>
 
-            {!remoteSyncState.loading &&
-              !remoteSyncState.hasVerifikasi &&
-              verified &&
-              !draft.bank?.number && (
-                <div className="mb-4 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 text-xs leading-relaxed text-brand-900">
-                  Akun penyelenggara Anda sudah <strong>aktif</strong>. Data rekening dari formulir pendaftaran akan tampil otomatis di sini setelah disinkronkan dari server.
-                </div>
-              )}
-
             {!bankUnlocked ? (
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
                 <div>
-                  <p className="text-xs text-slate-500">Nomor rekening tersimpan</p>
-                  <p className="mt-1 font-mono text-lg font-bold text-slate-900">{maskedNumber(draft.bank?.number)}</p>
-                  <p className="text-[11px] text-slate-400">{draft.bank?.name} • a.n. {draft.bank?.holder}</p>
+                  <p className="text-xs text-slate-500">
+                    Nomor rekening tersimpan
+                  </p>
+                  <p className="mt-1 font-mono text-lg font-bold text-slate-900">
+                    {maskedNumber(draft.bank?.number)}
+                  </p>
+                  <p className="text-[11px] text-slate-400">
+                    {draft.bank?.name} • a.n. {draft.bank?.holder}
+                  </p>
                 </div>
                 <div>
-                  <Button variant="outline" size="sm" rounded="lg" onClick={requestUnlock}>Ubah</Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    rounded="lg"
+                    onClick={requestUnlock}
+                  >
+                    Ubah
+                  </Button>
                   <InlineError message={fieldErrors["bank.unlock"]} />
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <label className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700">Nama bank</span>
+                  <span className="text-xs font-bold text-slate-700">
+                    Nama bank
+                  </span>
                   <FormSelect
                     name="bank.name"
                     value={draft.bank?.name ?? ""}
                     onChange={(event) => setBank("name", event.target.value)}
                     placeholder="Pilih bank"
                     error={fieldErrors["bank.name"]}
-                    options={BANK_OPTIONS.map((bank) => ({ value: bank.label, label: bank.label }))}
+                    options={BANK_OPTIONS.map((bank) => ({
+                      value: bank.label,
+                      label: bank.label,
+                    }))}
                   />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700">Nomor rekening</span>
-                  <Input inputMode="numeric" value={draft.bank?.number ?? ""} onChange={(event) => setBank("number", event.target.value.replace(/\D/g, ""))} className="h-10 rounded-xl text-xs" />
+                  <span className="text-xs font-bold text-slate-700">
+                    Nomor rekening
+                  </span>
+                  <Input
+                    inputMode="numeric"
+                    value={draft.bank?.number ?? ""}
+                    onChange={(event) =>
+                      setBank("number", event.target.value.replace(/\D/g, ""))
+                    }
+                    className="h-10 rounded-xl text-xs"
+                  />
                   <InlineError message={fieldErrors["bank.number"]} />
                 </label>
                 <label className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700">Nama pemilik rekening</span>
-                  <Input value={draft.bank?.holder ?? ""} onChange={(event) => setBank("holder", event.target.value)} className="h-10 rounded-xl text-xs" />
+                  <span className="text-xs font-bold text-slate-700">
+                    Nama pemilik rekening
+                  </span>
+                  <Input
+                    value={draft.bank?.holder ?? ""}
+                    onChange={(event) => setBank("holder", event.target.value)}
+                    className="h-10 rounded-xl text-xs"
+                  />
                   <InlineError message={fieldErrors["bank.holder"]} />
                 </label>
                 {holderMismatch && (
                   <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800 sm:col-span-3">
                     <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
-                    Nama pemilik rekening berbeda dari nama organisasi atau nama penanggung jawab. Peringatan ini tidak memblokir, tapi pastikan rekening memang milik penyelenggara.
+                    Nama pemilik rekening berbeda dari nama organisasi atau nama
+                    penanggung jawab. Peringatan ini tidak memblokir, tapi
+                    pastikan rekening memang milik penyelenggara.
                   </div>
                 )}
               </div>
             )}
 
             <div className="mt-5">
-              <p className="text-xs font-bold text-slate-700">Riwayat perubahan rekening</p>
-              <p className="text-[11px] text-slate-400">Siapa & kapan; tanpa nomor lengkap.</p>
+              <p className="text-xs font-bold text-slate-700">
+                Riwayat perubahan rekening
+              </p>
+              <p className="text-[11px] text-slate-400">
+                Siapa & kapan; tanpa nomor lengkap.
+              </p>
               <div className="mt-2 divide-y divide-slate-100">
                 {(draft.bankHistory || []).map((entry) => (
-                  <div key={entry.id} className="flex flex-wrap justify-between gap-3 py-2 text-[11px]">
+                  <div
+                    key={entry.id}
+                    className="flex flex-wrap justify-between gap-3 py-2 text-[11px]"
+                  >
                     <span className="text-slate-600">
                       {entry.note}
                       {entry.bank ? ` • ${entry.bank}` : ""}
                       {entry.maskedNumber ? ` ${entry.maskedNumber}` : ""}
                     </span>
-                    <span className="text-slate-400">{entry.actor} • {entry.date}</span>
+                    <span className="text-slate-400">
+                      {entry.actor} • {entry.date}
+                    </span>
                   </div>
                 ))}
-                {(draft.bankHistory || []).length === 0 && <p className="py-2 text-[11px] text-slate-400">Belum ada perubahan.</p>}
+                {(draft.bankHistory || []).length === 0 && (
+                  <p className="py-2 text-[11px] text-slate-400">
+                    Belum ada perubahan.
+                  </p>
+                )}
               </div>
             </div>
           </SectionCard>
 
-          <TabSaveBar dirty={bankDirty && bankUnlocked} label="Simpan Rekening" onSave={saveBankTab} saveDisabled={!bankUnlocked} />
+          <TabSaveBar
+            dirty={bankDirty && bankUnlocked}
+            label="Simpan Rekening"
+            onSave={saveBankTab}
+            saveDisabled={!bankUnlocked}
+          />
         </div>
       )}
 
@@ -1451,9 +1705,9 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
                     Anda masih menggunakan kata sandi sementara
                   </p>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-amber-800">
-                    Masukkan kata sandi sementara yang dikirim melalui email pada
-                    kolom &ldquo;Kata sandi saat ini&rdquo;, lalu buat kata sandi
-                    baru minimal 8 karakter.
+                    Masukkan kata sandi sementara yang dikirim melalui email
+                    pada kolom &ldquo;Kata sandi saat ini&rdquo;, lalu buat kata
+                    sandi baru minimal 8 karakter.
                   </p>
                 </div>
               </div>
@@ -1615,31 +1869,56 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
           <div className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-lg font-black text-slate-900">Verifikasi Ulang</h3>
+                <h3 className="text-lg font-black text-slate-900">
+                  Verifikasi Ulang
+                </h3>
                 <p className="mt-1 text-xs text-slate-500">
-                  Langkah verifikasi tambahan. Kode dikirim ke email akun {accountEmail || saved.email}. Masukkan 6 digit kode.
+                  Langkah verifikasi tambahan. Kode dikirim ke email akun{" "}
+                  {accountEmail || saved.email}. Masukkan 6 digit kode.
                 </p>
               </div>
-              <button type="button" onClick={() => setOtpOpen(false)} aria-label="Tutup verifikasi" className="rounded-xl p-2 text-slate-400 hover:bg-slate-100">
+              <button
+                type="button"
+                onClick={() => setOtpOpen(false)}
+                aria-label="Tutup verifikasi"
+                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100"
+              >
                 <Icon name="close" className="h-5 w-5" />
               </button>
             </div>
             <div className="mt-5 rounded-xl border border-dashed border-brand-200 bg-brand-50/60 p-3 text-center text-xs text-brand-800">
               {/* OTP tiruan sementara. TODO(backend): kirim kode ke email akun; jangan tampilkan di UI. */}
-              Kode demo (sementara, belum dikirim email): <strong className="tracking-widest">{otpCode}</strong>
+              Kode demo (sementara, belum dikirim email):{" "}
+              <strong className="tracking-widest">{otpCode}</strong>
             </div>
             <Input
               inputMode="numeric"
               value={otp}
-              onChange={(event) => { clearFieldError("otp"); setOtp(event.target.value.replace(/\D/g, "").slice(0, 6)); }}
+              onChange={(event) => {
+                clearFieldError("otp");
+                setOtp(event.target.value.replace(/\D/g, "").slice(0, 6));
+              }}
               placeholder="000000"
               className="mt-4 h-12 text-center text-lg tracking-[0.5em]"
               aria-label="Kode verifikasi"
             />
             <InlineError message={fieldErrors.otp} />
             <div className="mt-4 flex justify-end gap-2">
-              <Button variant="ghost" rounded="xl" onClick={() => setOtpOpen(false)}>Batal</Button>
-              <Button variant="primary" rounded="xl" onClick={verifyOtp} disabled={otp.length !== 6}>Verifikasi</Button>
+              <Button
+                variant="ghost"
+                rounded="xl"
+                onClick={() => setOtpOpen(false)}
+              >
+                Batal
+              </Button>
+              <Button
+                variant="primary"
+                rounded="xl"
+                onClick={verifyOtp}
+                disabled={otp.length !== 6}
+              >
+                Verifikasi
+              </Button>
             </div>
           </div>
         </div>
@@ -1658,7 +1937,9 @@ function TabSaveBar({ dirty, label, onSave, saveDisabled = false, onPublic }) {
       >
         <span
           className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
-            dirty ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"
+            dirty
+              ? "bg-amber-100 text-amber-700"
+              : "bg-emerald-100 text-emerald-700"
           }`}
         >
           <Icon name={dirty ? "alert" : "check"} className="h-3.5 w-3.5" />
