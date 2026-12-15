@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 
 const STATUS = ["AKTIF", "NONAKTIF"];
+const JENIS_PENYELENGGARA = ["PT", "PERORANGAN", "KOMUNITAS"];
 
 const PUBLIC_SELECT = {
   id: true,
@@ -11,6 +12,10 @@ const PUBLIC_SELECT = {
   deskripsi: true,
   emailKontak: true,
   teleponKontak: true,
+  website: true,
+  jenisPenyelenggara: true,
+  kategoriAcaraUtama: true,
+  kota: true,
   status: true,
   dibuatPada: true,
   diperbaruiPada: true,
@@ -18,6 +23,9 @@ const PUBLIC_SELECT = {
 
 const ADMIN_SELECT = {
   ...PUBLIC_SELECT,
+  namaBank: true,
+  nomorRekening: true,
+  namaPemilikRekening: true,
   pengguna: {
     select: {
       id: true,
@@ -57,8 +65,21 @@ export async function POST(request) {
 
   try {
     const body = await request.json();
-    const { nama, logo, deskripsi, emailKontak, teleponKontak, status } =
-      body ?? {};
+    const {
+      nama,
+      logo,
+      deskripsi,
+      emailKontak,
+      teleponKontak,
+      website,
+      status,
+      jenisPenyelenggara,
+      kategoriAcaraUtama,
+      kota,
+      namaBank,
+      nomorRekening,
+      namaPemilikRekening,
+    } = body ?? {};
 
     if (!nama || typeof nama !== "string" || nama.trim().length < 3) {
       return badRequest("nama wajib diisi minimal 3 karakter");
@@ -76,6 +97,13 @@ export async function POST(request) {
       return badRequest("status harus AKTIF atau NONAKTIF");
     }
 
+    if (
+      jenisPenyelenggara != null &&
+      !JENIS_PENYELENGGARA.includes(jenisPenyelenggara)
+    ) {
+      return badRequest("jenisPenyelenggara tidak valid");
+    }
+
     const penyelenggara = await prisma.penyelenggara.create({
       data: {
         nama: nama.trim(),
@@ -83,6 +111,13 @@ export async function POST(request) {
         deskripsi: deskripsi ?? null,
         emailKontak: emailKontak ?? null,
         teleponKontak: teleponKontak ?? null,
+        website: website ?? null,
+        jenisPenyelenggara: jenisPenyelenggara ?? null,
+        kategoriAcaraUtama: kategoriAcaraUtama ?? null,
+        kota: kota ?? null,
+        namaBank: namaBank ?? null,
+        nomorRekening: nomorRekening ?? null,
+        namaPemilikRekening: namaPemilikRekening ?? null,
         status: status ?? "AKTIF",
       },
     });
