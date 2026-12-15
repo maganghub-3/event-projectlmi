@@ -61,7 +61,11 @@ import {
   updateManagedAccountPassword,
   updatePenyelenggaraProfile,
 } from "@/features/organizers/api";
-import { mapRemotePenyelenggaraToProfile } from "@/features/organizers/profile-mapper";
+import {
+  mapCategoryIdsToBackendLabel,
+  mapEoTypeToBackendJenis,
+  mapRemotePenyelenggaraToProfile,
+} from "@/features/organizers/profile-mapper";
 import { authFetch } from "@/lib/authClient";
 import {
   buildDocumentList,
@@ -182,8 +186,11 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   const [otpOpen, setOtpOpen] = useState(false);
   const [otp, setOtp] = useState("");
   const [bankUnlocked, setBankUnlocked] = useState(false);
+  const [bankRevealed, setBankRevealed] = useState(false);
+  const [bankRevealSecondsLeft, setBankRevealSecondsLeft] = useState(0);
   const [fieldErrors, setFieldErrors] = useState({});
   const [nameRequest, setNameRequest] = useState("");
+  const [picNameRequest, setPicNameRequest] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -228,15 +235,19 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     () => JSON.stringify(draft.bank || {}) !== JSON.stringify(saved.bank || {}),
     [draft, saved]
   );
+  const perubahanDirty = Boolean(
+    nameRequest.trim() || picNameRequest.trim() || (bankUnlocked && bankDirty)
+  );
   const keamananDirty = Boolean(currentPassword || newPassword || confirmPassword);
 
   const dirtyByTab = {
     profil: profilDirty,
     verifikasi: verifikasiDirty,
-    rekening: bankDirty,
+    rekening: false,
+    perubahan: perubahanDirty,
     keamanan: keamananDirty,
   };
-  const hasDirty = profilDirty || verifikasiDirty || bankDirty || keamananDirty;
+  const hasDirty = profilDirty || verifikasiDirty || perubahanDirty || keamananDirty;
   const hasDirtyRef = useRef(hasDirty);
   useEffect(() => {
     hasDirtyRef.current = hasDirty;
@@ -251,7 +262,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
       if (!targetId) {
         try {
-          const meRes = await authFetch("https://event.lmizakat.id/api/me", { cache: "no-store" });
+          const meRes = await authFetch("/api/me", { cache: "no-store" });
           if (meRes.ok) {
             const me = await meRes.json().catch(() => null);
             if (me?.penyelenggaraId) {
@@ -420,6 +431,10 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       });
       if (!confirmed) return;
     }
+    if (safeTab !== "rekening") {
+      setBankRevealed(false);
+      setBankRevealSecondsLeft(0);
+    }
     setTab(safeTab);
     if (typeof window !== "undefined") {
       window.history.pushState(window.history.state, "", currentUrlForTab(safeTab));
@@ -504,6 +519,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
     const nextProfile = {
       ...draft,
       name: effectiveName,
+      picName: verified ? saved.picName : String(draft.picName || "").trim(),
       slug,
       description: String(draft.description || "").trim(),
       kota: draft.kota.trim(),
@@ -521,6 +537,9 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
           deskripsi: nextProfile.description,
           emailKontak: nextProfile.publicEmail,
           teleponKontak: nextProfile.whatsapp,
+          website: nextProfile.socials?.website || null,
+          kota: nextProfile.kota,
+          kategoriAcaraUtama: mapCategoryIdsToBackendLabel(nextProfile.kategori),
           logo: nextProfile.logoData || nextProfile.logo,
         });
         await syncCurrentUserProfileMeta({
@@ -550,9 +569,27 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
         ...saved,
         nameChange: { pengajuan: requested, diajukanPada: today(), status: "MENUNGGU_PERSETUJUAN" },
       },
-      "Pengajuan perubahan nama dikirim. Nama lama tetap tampil sampai disetujui admin."
+      "Pengajuan perubahan nama penyelenggara dikirim ke Super Admin. Nama lama tetap tampil sampai disetujui."
     );
     setNameRequest("");
+  };
+
+  const requestPicNameChange = () => {
+    clearFieldError("picNameRequest");
+    const requested = picNameRequest.trim();
+    const error = validateOrganizerName(requested);
+    if (error) return failField("picNameRequest", error);
+    if (requested === saved.picName) {
+      return failField("picNameRequest", "Nama PIC baru sama dengan nama PIC saat ini.");
+    }
+    commit(
+      {
+        ...saved,
+        picNameChange: { pengajuan: requested, diajukanPada: today(), status: "MENUNGGU_PERSETUJUAN" },
+      },
+      "Pengajuan perubahan nama PIC dikirim ke Super Admin. Nama PIC lama tetap berlaku sampai disetujui."
+    );
+    setPicNameRequest("");
   };
 
   /* ------------------------------ Logo/Banner ------------------------------ */
@@ -615,6 +652,13 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
   /* ------------------------- Tahap C: Verifikasi --------------------------- */
   const saveVerifikasiTab = async () => {
     setFieldErrors({});
+    const numericId = Number(effectiveOwnerId);
+    const backendJenis = mapEoTypeToBackendJenis(draft.eoType);
+    if (Number.isInteger(numericId) && numericId > 0 && backendJenis) {
+      await updatePenyelenggaraProfile(numericId, {
+        jenisPenyelenggara: backendJenis,
+      }).catch(() => null);
+    }
     commit({ ...draft }, "Verifikasi & dokumen dikirim ke antrean Super Admin.");
 
     const docsWithPreview = (draft.documents || []).map((doc) => {
@@ -709,12 +753,52 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       }
     }
 
+    if (doc.fromRegistration) {
+      notify.info(
+        `Dokumen "${doc.label}" sudah terverifikasi oleh Super Admin saat pendaftaran EO. Pratinjau file akan aktif setelah server menyertakan akses berkas pendaftaran pada profil EO.`
+      );
+      return;
+    }
+
     notify.info(`Dokumen "${doc.label}" belum diunggah.`);
   };
 
   /* ---------------------------- Tahap D: Rekening -------------------------- */
+  useEffect(() => {
+    if (!bankRevealed) return undefined;
+    const timer = setInterval(() => {
+      setBankRevealSecondsLeft((prev) => {
+        if (prev <= 1) {
+          setBankRevealed(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [bankRevealed]);
+
+  const handleToggleRevealBank = () => {
+    if (bankRevealed) {
+      setBankRevealed(false);
+      setBankRevealSecondsLeft(0);
+      return;
+    }
+    const digits = String(draft.bank?.number || "").replace(/\D/g, "");
+    if (!digits) {
+      notify.info(
+        "Nomor rekening pendaftaran tersimpan aman di server dan akan tampil setelah disinkronkan dari backend."
+      );
+      return;
+    }
+    setBankRevealed(true);
+    setBankRevealSecondsLeft(30);
+  };
+
   const requestUnlock = () => {
     if (!accountEmail) return failField("otp", "Email akun tidak ditemukan untuk verifikasi.");
+    setBankRevealed(false);
+    setBankRevealSecondsLeft(0);
     setOtp("");
     clearFieldError("otp");
     setOtpOpen(true);
@@ -765,12 +849,12 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
 
     if (changed) {
       const agreed = await notify.confirm({
-        title: "Ubah rekening pencairan?",
+        title: "Ajukan perubahan rekening pencairan?",
         text:
           `Rekening akan diubah menjadi ${name} ${maskBankNumber(number)} atas nama ${holder}. ` +
-          "Perubahan dicatat di riwayat, status rekening menjadi Menunggu verifikasi, " +
+          "Perubahan dicatat di riwayat, memerlukan persetujuan Super Admin, " +
           "dan penarikan dana terkunci sampai diverifikasi ulang.",
-        confirmText: "Ya, ubah rekening",
+        confirmText: "Ya, ajukan perubahan",
         cancelText: "Batal",
         danger: true,
       });
@@ -782,7 +866,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
           id: `BH-${++historyIdRef.current}-${Date.now()}`,
           date: today(),
           actor: actorName || saved.picName || saved.name,
-          note: "Rekening diperbarui setelah verifikasi ulang",
+          note: "Pengajuan perubahan rekening dikirim ke Super Admin",
           bank: name,
           maskedNumber: maskBankNumber(number), // tanpa nomor lengkap
         }
@@ -796,12 +880,19 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       bankHistory: entry ? [entry, ...(draft.bankHistory || [])] : draft.bankHistory || [],
     };
 
-    commit(next, changed ? "Rekening bank disimpan. Penarikan dana terkunci sampai verifikasi ulang." : "Rekening bank disimpan.");
+    commit(
+      next,
+      changed
+        ? "Perubahan rekening diajukan ke Super Admin. Penarikan dana terkunci sampai disetujui."
+        : "Rekening bank disimpan."
+    );
     setBankUnlocked(false);
+    setBankRevealed(false);
+    setBankRevealSecondsLeft(0);
 
     if (changed) {
       await syncEoBankToAdmin({
-        organizerId: ownerId,
+        organizerId: effectiveOwnerId,
         organizationName: draft.name,
         slug: draft.slug,
         picName: draft.picName || actorName,
@@ -990,37 +1081,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
                 <InlineError message={fieldErrors.name} />
               </label>
 
-              {/* PIC — akun milik orang ini; tidak pernah tampil ke publik. */}
-              <label className="space-y-1.5">
-                <span className="text-xs font-bold text-slate-700">Nama penanggung jawab (PIC)</span>
-                <Input value={draft.picName ?? ""} onChange={(event) => setField("picName", event.target.value)} className="h-10 rounded-xl text-xs" />
-                <p className="text-[11px] text-slate-400">Akun adalah milik PIC; organisasi hanyalah profil. Data PIC tidak tampil ke publik.</p>
-              </label>
-
-              {verified && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
-                  <p className="text-[11px] font-semibold text-amber-800">
-                    Penyelenggara ini <strong>EO Terverifikasi</strong>. Perubahan nama perlu persetujuan admin;
-                    nama lama tetap tampil sampai disetujui.
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <Input
-                      value={nameRequest}
-                      onChange={(event) => { clearFieldError("nameRequest"); setNameRequest(event.target.value); }}
-                      placeholder="Nama penyelenggara baru"
-                      className="h-9 max-w-xs rounded-xl text-xs"
-                      maxLength={ORGANIZER_LIMITS.nameMax}
-                    />
-                    <Button variant="outline" size="sm" rounded="lg" onClick={requestNameChange}>Ajukan perubahan nama</Button>
-                  </div>
-                  <InlineError message={fieldErrors.nameRequest} />
-                  {saved.nameChange && (
-                    <p className="mt-2 text-[11px] text-amber-700">
-                      Pengajuan menunggu persetujuan: <strong>{saved.nameChange.pengajuan}</strong> ({saved.nameChange.diajukanPada}).
-                    </p>
-                  )}
-                </div>
-              )}
+              
 
               {/* Slug */}
               <div className="space-y-1.5">
@@ -1265,15 +1326,6 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
               <p className="text-[11px] text-slate-400">Menentukan daftar dokumen wajib.</p>
             </div>
 
-            {!remoteSyncState.loading &&
-              !remoteSyncState.hasVerifikasi &&
-              verified &&
-              documentList.every((doc) => !doc.hasFile) && (
-                <div className="mb-4 rounded-2xl border border-brand-200 bg-brand-50/70 p-4 text-xs leading-relaxed text-brand-900">
-                  Akun penyelenggara Anda sudah <strong>aktif dan terverifikasi</strong> dari proses pendaftaran. Rincian berkas yang dikirim saat mendaftar akan tampil otomatis setelah server menyertakan data verifikasi pada profil EO.
-                </div>
-              )}
-
             <div className="space-y-3">
               {documentList.map((doc) => (
                 <div key={doc.id} className="rounded-2xl border border-slate-200 p-4">
@@ -1285,7 +1337,13 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
                         <Badge variant={docVariant(doc.status)}>{doc.status}</Badge>
                       </div>
                       {doc.hint && <p className="mt-1 text-[11px] text-slate-400">{doc.hint}</p>}
-                      {doc.uploadedAt && <p className="mt-1 text-[11px] text-slate-400">Diunggah {doc.uploadedAt}</p>}
+                      {doc.fromRegistration && doc.status === "Terverifikasi" ? (
+                        <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                          Terverifikasi dari pendaftaran EO{doc.uploadedAt ? ` • ${doc.uploadedAt}` : ""}
+                        </p>
+                      ) : (
+                        doc.uploadedAt && <p className="mt-1 text-[11px] text-slate-400">Diunggah {doc.uploadedAt}</p>
+                      )}
                       {doc.reason && <p className="mt-1 text-[11px] text-rose-600">Alasan penolakan: {doc.reason}</p>}
                       <InlineError message={fieldErrors[`doc.${doc.id}`]} />
                     </div>
@@ -1314,7 +1372,7 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
       {/* ------------------------- Tahap D: Rekening Bank ------------------------- */}
       {tab === "rekening" && (
         <div className="space-y-6">
-          <SectionCard title="Rekening Bank" subtitle="Data sensitif. Perubahan memerlukan konfirmasi + verifikasi ulang; penarikan dana terkunci sampai diverifikasi ulang.">
+          <SectionCard title="Rekening Bank" subtitle="Data sensitif pencairan dana. Perubahan rekening diajukan melalui tab Pengajuan Perubahan dan memerlukan persetujuan Super Admin.">
             {/* Status rekening read-only */}
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <Badge variant={draft.bankVerification === BANK_VERIFICATION.TERVERIFIKASI ? "success" : "warning"}>
@@ -1328,6 +1386,17 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
             </div>
 
             {!remoteSyncState.loading &&
+              verified &&
+              draft.bank?.number &&
+              (!draft.bank?.name || !draft.bank?.holder) && (
+                <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-900">
+                  Nomor rekening pendaftaran sudah tersinkron, namun <strong>Nama Bank</strong> atau{" "}
+                  <strong>Nama Pemilik Rekening</strong> belum lengkap. Lengkapi lewat tombol{" "}
+                  <strong>Ubah</strong> agar penarikan dana dapat diproses.
+                </div>
+              )}
+
+            {!remoteSyncState.loading &&
               !remoteSyncState.hasVerifikasi &&
               verified &&
               !draft.bank?.number && (
@@ -1336,49 +1405,49 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
                 </div>
               )}
 
-            {!bankUnlocked ? (
-              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
-                <div>
-                  <p className="text-xs text-slate-500">Nomor rekening tersimpan</p>
-                  <p className="mt-1 font-mono text-lg font-bold text-slate-900">{maskedNumber(draft.bank?.number)}</p>
-                  <p className="text-[11px] text-slate-400">{draft.bank?.name} • a.n. {draft.bank?.holder}</p>
-                </div>
-                <div>
-                  <Button variant="outline" size="sm" rounded="lg" onClick={requestUnlock}>Ubah</Button>
-                  <InlineError message={fieldErrors["bank.unlock"]} />
-                </div>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <label className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700">Nama bank</span>
-                  <FormSelect
-                    name="bank.name"
-                    value={draft.bank?.name ?? ""}
-                    onChange={(event) => setBank("name", event.target.value)}
-                    placeholder="Pilih bank"
-                    error={fieldErrors["bank.name"]}
-                    options={BANK_OPTIONS.map((bank) => ({ value: bank.label, label: bank.label }))}
-                  />
-                </label>
-                <label className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700">Nomor rekening</span>
-                  <Input inputMode="numeric" value={draft.bank?.number ?? ""} onChange={(event) => setBank("number", event.target.value.replace(/\D/g, ""))} className="h-10 rounded-xl text-xs" />
-                  <InlineError message={fieldErrors["bank.number"]} />
-                </label>
-                <label className="space-y-1.5">
-                  <span className="text-xs font-bold text-slate-700">Nama pemilik rekening</span>
-                  <Input value={draft.bank?.holder ?? ""} onChange={(event) => setBank("holder", event.target.value)} className="h-10 rounded-xl text-xs" />
-                  <InlineError message={fieldErrors["bank.holder"]} />
-                </label>
-                {holderMismatch && (
-                  <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800 sm:col-span-3">
-                    <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
-                    Nama pemilik rekening berbeda dari nama organisasi atau nama penanggung jawab. Peringatan ini tidak memblokir, tapi pastikan rekening memang milik penyelenggara.
-                  </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+              <div>
+                <p className="text-xs text-slate-500">Nomor rekening tersimpan</p>
+                <p className="mt-1 font-mono text-lg font-bold tracking-wider text-slate-900 tabular-nums">
+                  {bankRevealed && draft.bank?.number
+                    ? draft.bank.number
+                    : maskedNumber(draft.bank?.number)}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {draft.bank?.name || "Bank terdaftar"} • a.n. {draft.bank?.holder || saved.name || "-"}
+                </p>
+                {bankRevealed && bankRevealSecondsLeft > 0 && (
+                  <p className="mt-1 text-[11px] font-medium text-brand-700">
+                    Nomor penuh otomatis disembunyikan dalam {bankRevealSecondsLeft} detik.
+                  </p>
                 )}
               </div>
-            )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  rounded="lg"
+                  onClick={handleToggleRevealBank}
+                  leftIcon={
+                    bankRevealed ? (
+                      <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    )
+                  }
+                >
+                  {bankRevealed ? `Sembunyikan (${bankRevealSecondsLeft}s)` : "Lihat"}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  rounded="lg"
+                  onClick={() => goToTab("perubahan")}
+                >
+                  Ubah
+                </Button>
+              </div>
+            </div>
 
             <div className="mt-5">
               <p className="text-xs font-bold text-slate-700">Riwayat perubahan rekening</p>
@@ -1398,8 +1467,218 @@ export default function ProfileView({ ownerId, actorName, accountEmail = "", ini
               </div>
             </div>
           </SectionCard>
+        </div>
+      )}
 
-          <TabSaveBar dirty={bankDirty && bankUnlocked} label="Simpan Rekening" onSave={saveBankTab} saveDisabled={!bankUnlocked} />
+      {/* -------------------- Tab Pengajuan Perubahan Data Sensitif -------------------- */}
+      {tab === "perubahan" && (
+        <div className="space-y-6">
+          <div className="rounded-3xl border border-amber-200 bg-amber-50/80 p-5 text-xs leading-relaxed text-amber-900">
+            <p className="font-bold text-amber-950">
+              Pusat Pengajuan Perubahan ke Super Admin
+            </p>
+            <p className="mt-1">
+              Perubahan <strong>Nama Penyelenggara (EO)</strong>, <strong>Nama Penanggung Jawab (PIC)</strong>, dan{" "}
+              <strong>Rekening Bank Pencairan</strong> bersifat sensitif dan harus ditinjau serta disetujui Super Admin terlebih dahulu.
+              Data lama tetap digunakan sampai pengajuan disetujui.
+            </p>
+          </div>
+
+          {/* 1. Pengajuan Perubahan Nama EO */}
+          <SectionCard
+            id="pengajuan-nama-eo"
+            title="Perubahan Nama Penyelenggara (EO)"
+            subtitle="Nama publik penyelenggara yang tampil di halaman acara dan tiket."
+          >
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
+                <p className="text-[11px] font-semibold text-slate-500">Nama penyelenggara saat ini</p>
+                <p className="mt-1 text-sm font-bold text-slate-900">{saved.name || "-"}</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-bold text-slate-700">Nama penyelenggara (EO) baru</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      value={nameRequest}
+                      onChange={(event) => {
+                        clearFieldError("nameRequest");
+                        setNameRequest(event.target.value);
+                      }}
+                      placeholder="Masukkan nama penyelenggara baru"
+                      className="h-10 max-w-md rounded-xl text-xs"
+                      maxLength={ORGANIZER_LIMITS.nameMax}
+                    />
+                    <Button variant="primary" size="sm" rounded="xl" onClick={requestNameChange} className="min-h-10">
+                      Ajukan perubahan nama EO
+                    </Button>
+                  </div>
+                </label>
+                <p className="text-[11px] text-slate-400">
+                  Wajib {ORGANIZER_LIMITS.nameMin}–{ORGANIZER_LIMITS.nameMax} karakter.
+                </p>
+                <InlineError message={fieldErrors.nameRequest} />
+              </div>
+
+              {saved.nameChange && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                  <div>
+                    <span className="font-semibold">Pengajuan terbaru:</span>{" "}
+                    <strong>{saved.nameChange.pengajuan}</strong>
+                    <span className="ml-2 text-[11px] text-amber-700">({saved.nameChange.diajukanPada})</span>
+                  </div>
+                  <Badge variant="warning">Menunggu persetujuan Super Admin</Badge>
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
+          {/* 2. Pengajuan Perubahan Nama PIC */}
+          <SectionCard
+            id="pengajuan-nama-pic"
+            title="Perubahan Nama Penanggung Jawab (PIC)"
+            subtitle="Identitas penanggung jawab resmi pemilik akun penyelenggara."
+          >
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
+                <p className="text-[11px] font-semibold text-slate-500">Nama PIC saat ini</p>
+                <p className="mt-1 text-sm font-bold text-slate-900">{saved.picName || "-"}</p>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block space-y-1.5">
+                  <span className="text-xs font-bold text-slate-700">Nama penanggung jawab (PIC) baru</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      value={picNameRequest}
+                      onChange={(event) => {
+                        clearFieldError("picNameRequest");
+                        setPicNameRequest(event.target.value);
+                      }}
+                      placeholder="Masukkan nama PIC baru sesuai identitas"
+                      className="h-10 max-w-md rounded-xl text-xs"
+                      maxLength={ORGANIZER_LIMITS.nameMax}
+                    />
+                    <Button variant="primary" size="sm" rounded="xl" onClick={requestPicNameChange} className="min-h-10">
+                      Ajukan perubahan nama PIC
+                    </Button>
+                  </div>
+                </label>
+                <p className="text-[11px] text-slate-400">
+                  Pastikan sesuai identitas resmi PIC. Nama lama tetap berlaku sampai disetujui Super Admin.
+                </p>
+                <InlineError message={fieldErrors.picNameRequest} />
+              </div>
+
+              {saved.picNameChange && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+                  <div>
+                    <span className="font-semibold">Pengajuan terbaru:</span>{" "}
+                    <strong>{saved.picNameChange.pengajuan}</strong>
+                    <span className="ml-2 text-[11px] text-amber-700">({saved.picNameChange.diajukanPada})</span>
+                  </div>
+                  <Badge variant="warning">Menunggu persetujuan Super Admin</Badge>
+                </div>
+              )}
+            </div>
+          </SectionCard>
+
+          {/* 3. Pengajuan Perubahan Rekening Bank */}
+          <SectionCard
+            id="pengajuan-rekening"
+            title="Perubahan Rekening Bank Pencairan"
+            subtitle="Memerlukan verifikasi ulang akun dan persetujuan Super Admin. Penarikan dana terkunci sementara sampai rekening baru disetujui."
+          >
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <Badge variant={draft.bankVerification === BANK_VERIFICATION.TERVERIFIKASI ? "success" : "warning"}>
+                {draft.bankVerification === BANK_VERIFICATION.TERVERIFIKASI ? "Rekening Terverifikasi" : draft.bankVerification || "Menunggu verifikasi"}
+              </Badge>
+              {draft.payoutLocked && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700">
+                  <Icon name="alert" className="h-3.5 w-3.5" /> Penarikan dana terkunci
+                </span>
+              )}
+            </div>
+
+            {!bankUnlocked ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+                <div>
+                  <p className="text-xs text-slate-500">Rekening pencairan saat ini</p>
+                  <p className="mt-1 font-mono text-base font-bold tracking-wider text-slate-900 tabular-nums">
+                    {maskedNumber(draft.bank?.number)}
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {draft.bank?.name || "Bank terdaftar"} • a.n. {draft.bank?.holder || saved.name || "-"}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-1.5">
+                  <Button variant="primary" size="sm" rounded="xl" onClick={requestUnlock} className="min-h-10">
+                    Verifikasi &amp; Ubah Rekening
+                  </Button>
+                  <InlineError message={fieldErrors["bank.unlock"]} />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-bold text-slate-700">Nama bank</span>
+                    <FormSelect
+                      name="bank.name"
+                      value={draft.bank?.name ?? ""}
+                      onChange={(event) => setBank("name", event.target.value)}
+                      placeholder="Pilih bank"
+                      error={fieldErrors["bank.name"]}
+                      options={BANK_OPTIONS.map((bank) => ({ value: bank.label, label: bank.label }))}
+                    />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-bold text-slate-700">Nomor rekening baru</span>
+                    <Input
+                      inputMode="numeric"
+                      value={draft.bank?.number ?? ""}
+                      onChange={(event) => setBank("number", event.target.value.replace(/\D/g, ""))}
+                      className="h-10 rounded-xl text-xs"
+                    />
+                    <InlineError message={fieldErrors["bank.number"]} />
+                  </label>
+                  <label className="space-y-1.5">
+                    <span className="text-xs font-bold text-slate-700">Nama pemilik rekening</span>
+                    <Input
+                      value={draft.bank?.holder ?? ""}
+                      onChange={(event) => setBank("holder", event.target.value)}
+                      className="h-10 rounded-xl text-xs"
+                    />
+                    <InlineError message={fieldErrors["bank.holder"]} />
+                  </label>
+                  {holderMismatch && (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] text-amber-800 sm:col-span-3">
+                      <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
+                      Nama pemilik rekening berbeda dari nama organisasi atau nama penanggung jawab. Peringatan ini tidak memblokir, tapi pastikan rekening memang milik penyelenggara.
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    rounded="xl"
+                    onClick={() => {
+                      setDraft((prev) => ({ ...prev, bank: saved.bank }));
+                      setBankUnlocked(false);
+                    }}
+                  >
+                    Batal
+                  </Button>
+                  <Button variant="primary" size="sm" rounded="xl" onClick={saveBankTab} className="min-h-10">
+                    Ajukan Perubahan Rekening
+                  </Button>
+                </div>
+              </div>
+            )}
+          </SectionCard>
         </div>
       )}
 

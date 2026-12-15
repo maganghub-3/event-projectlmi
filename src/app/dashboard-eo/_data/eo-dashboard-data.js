@@ -466,7 +466,7 @@ function baseProfile() {
     slug: "",
     picName: "",
     description: "",
-    logo: "/images/lmi-logo.png",
+    logo: "",
     logoData: "",
     banner: "",
     bannerData: "",
@@ -503,9 +503,13 @@ function buildOrganization(penyelenggaraId, saved) {
   const base = DEFAULT_PROFILE[penyelenggaraId] ?? baseProfile();
   if (!saved) return { ...base, documents: cleanDocuments(base.documents) };
 
+  const isLegacyDefaultLogo =
+    !DEFAULT_PROFILE[penyelenggaraId] && saved.logo === "/images/lmi-logo.png";
+
   return {
     ...base,
     ...saved,
+    logo: isLegacyDefaultLogo ? "" : (saved.logo ?? base.logo),
     slug: saved.slug ?? (base.slug || slugifyOrganizer(saved.name || base.name)),
     socials: { ...base.socials, ...(saved.socials || {}) },
     bank: { ...base.bank, ...(saved.bank || {}) },
@@ -611,6 +615,8 @@ export function isVerifiedOrganizer(profile) {
 export function buildDocumentList(profile) {
   const required = requiredDocumentsFor(profile?.eoType);
   const stored = profile?.documents || [];
+  const isApprovedAccount =
+    profile?.verificationStatus === VERIFICATION_STATUS.TERVERIFIKASI;
   const list = required.map((req) => {
     const found = stored.find((doc) => doc.id === req.id);
     return {
@@ -618,11 +624,11 @@ export function buildDocumentList(profile) {
       label: found?.label || req.label,
       hint: req.hint,
       required: true,
-      status: found?.status || "Belum diunggah",
+      status: found?.status || (isApprovedAccount ? "Terverifikasi" : "Belum diunggah"),
       uploadedAt: found?.uploadedAt || "",
       reason: found?.reason || "",
-      hasFile: Boolean(found?.hasFile),
-      fromRegistration: Boolean(found?.fromRegistration),
+      hasFile: Boolean(found?.hasFile || isApprovedAccount),
+      fromRegistration: Boolean(found?.fromRegistration || (!found && isApprovedAccount)),
       verifikasiId: found?.verifikasiId ?? null,
       remoteJenis: found?.remoteJenis ?? null,
     };
@@ -661,22 +667,38 @@ export function toPublicProfile(profile) {
 
 export const PROFILE_OWNER_IDS = Object.keys(DEFAULT_PROFILE);
 
+function getAllProfileOwnerIds(storedMap = null) {
+  const stored = storedMap ?? readProfiles();
+  const ids = new Set([
+    ...Object.keys(stored || {}),
+    ...PROFILE_OWNER_IDS,
+  ]);
+  return Array.from(ids);
+}
+
 // Cache stabil supaya useSyncExternalStore tidak loop (snapshot harus referensial stabil).
 const bySlugCache = new Map();
 
 export function getOrganizationBySlug(slug, excludeOwnerId = null) {
   if (!slug) return null;
-  const wanted = String(slug).toLowerCase();
+  const wanted = decodeURIComponent(String(slug)).trim().toLowerCase();
   const raw = readProfilesRaw();
   const cacheKey = `${wanted}||${raw ?? "default"}||${excludeOwnerId || ""}`;
   if (bySlugCache.has(cacheKey)) return bySlugCache.get(cacheKey);
 
+  const stored = raw ? readProfiles() : {};
+  const excludeKey = excludeOwnerId != null ? String(excludeOwnerId) : null;
   let result = null;
-  for (const ownerId of PROFILE_OWNER_IDS) {
-    if (ownerId === excludeOwnerId) continue;
+  for (const ownerId of getAllProfileOwnerIds(stored)) {
+    if (excludeKey !== null && String(ownerId) === excludeKey) continue;
     const profile = getOrganizationSnapshot(ownerId);
     const profileSlug = (profile.slug || slugifyOrganizer(profile.name || "")).toLowerCase();
-    if (ownerId.toLowerCase() === wanted || profileSlug === wanted) {
+    const derivedFromName = slugifyOrganizer(profile.name || "").toLowerCase();
+    if (
+      String(ownerId).toLowerCase() === wanted ||
+      profileSlug === wanted ||
+      (derivedFromName && derivedFromName === wanted)
+    ) {
       result = { ownerId, profile };
       break;
     }
@@ -691,7 +713,9 @@ export function getOrganizationServerSnapshotBySlug() {
 
 // Slug yang sudah dipakai penyelenggara lain (untuk validasi unik).
 export function takenOrganizerSlugs(excludeOwnerId = null) {
-  return PROFILE_OWNER_IDS.filter((id) => id !== excludeOwnerId)
+  const excludeKey = excludeOwnerId != null ? String(excludeOwnerId) : null;
+  return getAllProfileOwnerIds()
+    .filter((id) => excludeKey === null || String(id) !== excludeKey)
     .map((id) => {
       const profile = getOrganizationSnapshot(id);
       return (profile.slug || slugifyOrganizer(profile.name || "")).toLowerCase();

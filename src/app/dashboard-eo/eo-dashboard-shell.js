@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -17,12 +17,13 @@ import {
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
-import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
+import { getPenyelenggaraById } from "@/features/organizers/api";
+import { mapRemotePenyelenggaraToProfile } from "@/features/organizers/profile-mapper";
 import {
   getEventById,
   getOrganizationServerSnapshot,
   getOrganizationSnapshot,
-  getVerificationBadge,
+  saveOrganization,
   subscribeProfiles,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
@@ -58,6 +59,27 @@ export default function EODashboardLayout({ children }) {
     () => getOrganizationServerSnapshot(user?.penyelenggaraId)
   );
 
+  // Sinkronkan identitas EO dari GET /api/penyelenggara/[id] agar nama & status
+  // profil langsung terisi sejak EO masuk dashboard.
+  useEffect(() => {
+    const numericId = Number(user?.penyelenggaraId);
+    if (!Number.isInteger(numericId) || numericId <= 0) return undefined;
+
+    let active = true;
+    getPenyelenggaraById(numericId)
+      .then((remote) => {
+        if (!active || !remote) return;
+        const localSnapshot = getOrganizationSnapshot(user.penyelenggaraId);
+        const merged = mapRemotePenyelenggaraToProfile(remote, localSnapshot);
+        saveOrganization(user.penyelenggaraId, merged);
+      })
+      .catch(() => null);
+
+    return () => {
+      active = false;
+    };
+  }, [user?.penyelenggaraId]);
+
   const eventMatch = pathname.match(/^\/dashboard-eo\/event\/([^/]+)/);
   const inEvent = Boolean(eventMatch);
   const eventId = eventMatch?.[1];
@@ -77,21 +99,9 @@ export default function EODashboardLayout({ children }) {
   const orgName = orgProfile.name || displayName;
   const avatar = userInitials(orgName, "EO");
   const avatarUrl = user?.avatarUrl || orgProfile.logoData || orgProfile.logo || null;
-  const verificationStatus = getVerificationBadge(orgProfile);
   const pageTitle = inEvent
     ? getEventById(eventId)?.title ?? "Detail Acara"
     : SECTION_TITLES[sectionActiveItem] ?? "Dashboard";
-
-  const isVerifiedBadge = verificationStatus === VERIFICATION_BADGES.TERVERIFIKASI;
-  const isSuspendedBadge = verificationStatus === VERIFICATION_BADGES.DITANGGUHKAN;
-  const statusStyle =
-    isVerifiedBadge
-      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
-      : isSuspendedBadge
-        ? "bg-rose-50 border-rose-200 text-rose-700"
-        : "bg-amber-50 border-amber-200 text-amber-700";
-  const statusDot =
-    isVerifiedBadge ? "bg-emerald-500" : isSuspendedBadge ? "bg-rose-500" : "bg-amber-500";
 
   return (
     <div className="min-h-screen bg-[#F4F6F9] text-slate-800 flex font-sans selection:bg-brand-200 selection:text-brand-900">
@@ -177,16 +187,6 @@ export default function EODashboardLayout({ children }) {
 
           {/* Topbar Actions */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {/* Status Akun Pill - klik menuju dokumen verifikasi */}
-            <Link
-              href="/dashboard-eo/profil?tab=verifikasi"
-              className={`hidden md:flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-bold transition ${statusStyle}`}
-              title="Lihat dokumen verifikasi"
-            >
-              <span className={`h-2 w-2 rounded-full ${statusDot}`} />
-              {verificationStatus}
-            </Link>
-
             {/* Notification Dropdown */}
             <div className="relative">
               <button

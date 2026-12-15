@@ -859,6 +859,71 @@ export async function getPenyelenggaraList({
 }
 
 /**
+ * Cari profil publik Penyelenggara (status AKTIF) berdasarkan slug atau ID
+ * melalui endpoint publik GET /api/penyelenggara (tanpa perlu login).
+ */
+export async function getPublicPenyelenggaraBySlug(slug) {
+  const raw = decodeURIComponent(String(slug || "")).trim().toLowerCase();
+  if (!raw) return null;
+
+  const toSlug = (text) =>
+    String(text || "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^\w\s-]/g, "")
+      .trim()
+      .replace(/[\s_]+/g, "-")
+      .replace(/-+/g, "-");
+
+  // Bila parameter berupa ID numerik, coba ambil langsung dari GET /api/penyelenggara/[id].
+  if (/^\d+$/.test(raw)) {
+    try {
+      const directRes = await fetch(`/api/penyelenggara/${encodeURIComponent(raw)}`, {
+        credentials: "omit",
+        cache: "no-store",
+      });
+      if (directRes.ok) {
+        const directJson = await directRes.json().catch(() => null);
+        if (directJson?.id) return directJson;
+      }
+    } catch {
+      // Lanjut fallback pencarian daftar publik.
+    }
+  }
+
+  const MAX_PAGES = 5;
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    try {
+      const res = await fetch(`/api/penyelenggara?page=${page}&limit=100`, {
+        credentials: "omit",
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const json = await res.json().catch(() => ({}));
+      const items = Array.isArray(json.data) ? json.data : [];
+
+      const match = items.find((item) => {
+        const nameSlug = toSlug(item.nama);
+        const explicitSlug = String(item.slug || "").trim().toLowerCase();
+        return (
+          String(item.id) === raw ||
+          nameSlug === raw ||
+          (explicitSlug && explicitSlug === raw)
+        );
+      });
+      if (match) return match;
+
+      const totalPages = Number(json.meta?.totalPages || 1);
+      if (page >= totalPages || items.length === 0) break;
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Ambil detail Penyelenggara dari GET /api/penyelenggara/[id].
  */
 export async function getPenyelenggaraById(id) {
@@ -878,15 +943,43 @@ export async function getPenyelenggaraById(id) {
  */
 export async function updatePenyelenggaraProfile(
   id,
-  { nama, logo, deskripsi, emailKontak, teleponKontak } = {}
+  {
+    nama,
+    logo,
+    deskripsi,
+    emailKontak,
+    teleponKontak,
+    website,
+    jenisPenyelenggara,
+    kategoriAcaraUtama,
+    kota,
+    namaBank,
+    nomorRekening,
+    namaPemilikRekening,
+  } = {}
 ) {
   const payload = {};
   if (nama !== undefined) payload.nama = nama;
   if (deskripsi !== undefined) payload.deskripsi = deskripsi;
   if (emailKontak !== undefined) payload.emailKontak = emailKontak || null;
   if (teleponKontak !== undefined) payload.teleponKontak = teleponKontak || null;
+  if (website !== undefined) payload.website = website || null;
+  if (jenisPenyelenggara !== undefined) {
+    payload.jenisPenyelenggara = jenisPenyelenggara || null;
+  }
+  if (kategoriAcaraUtama !== undefined) {
+    payload.kategoriAcaraUtama = kategoriAcaraUtama || null;
+  }
+  if (kota !== undefined) payload.kota = kota || null;
+  if (namaBank !== undefined) payload.namaBank = namaBank || null;
+  if (nomorRekening !== undefined) payload.nomorRekening = nomorRekening || null;
+  if (namaPemilikRekening !== undefined) {
+    payload.namaPemilikRekening = namaPemilikRekening || null;
+  }
   // Kolom `logo` di database bertipe VarChar(255), jadi hanya kirim URL/path pendek (bukan data URI).
-  if (
+  if (logo === "" || logo === null) {
+    payload.logo = null;
+  } else if (
     typeof logo === "string" &&
     logo.trim() &&
     !logo.startsWith("data:") &&
