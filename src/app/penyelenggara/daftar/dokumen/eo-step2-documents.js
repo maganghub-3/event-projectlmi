@@ -17,14 +17,12 @@ import Button from "@/components/ui/button";
 import { FormSelect } from "@/components/ui/form-select";
 import notify from "@/lib/sweetalert";
 import {
+  getRegisteredRawUploadFile,
   prepareDocumentUpload,
   submitEoRegistration,
 } from "@/features/organizers/registration-service";
 import { maskBankNumber } from "@/lib/organizer-profile-config";
-import {
-  validateBank,
-  validateDocumentFile,
-} from "@/lib/organizer-profile-validation";
+import { validateBank } from "@/lib/organizer-profile-validation";
 import {
   EO_BANK_OPTIONS,
   clearEoDraft,
@@ -68,6 +66,41 @@ function escapeHtml(value = "") {
     .replaceAll("'", "&#39;");
 }
 
+function validateSlotFile(file, slot) {
+  if (!file) return "File belum dipilih.";
+  const allowedTypes = slot?.allowedTypes || [
+    "application/pdf",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+  ];
+  const maxBytes = slot?.maxBytes || 5 * 1024 * 1024;
+  const maxMb = Math.round(maxBytes / (1024 * 1024));
+  const mime = String(file.type || "").toLowerCase();
+  const ext = String(file.name || "").toLowerCase();
+
+  const matchesPdf =
+    allowedTypes.includes("application/pdf") &&
+    (mime === "application/pdf" || ext.endsWith(".pdf"));
+  const matchesImage =
+    (allowedTypes.includes("image/jpeg") &&
+      (mime === "image/jpeg" || ext.endsWith(".jpg") || ext.endsWith(".jpeg"))) ||
+    (allowedTypes.includes("image/png") &&
+      (mime === "image/png" || ext.endsWith(".png"))) ||
+    (allowedTypes.includes("image/webp") &&
+      (mime === "image/webp" || ext.endsWith(".webp")));
+
+  if (!matchesPdf && !matchesImage) {
+    return slot?.apiField === "dokumenLegal"
+      ? "Dokumen legalitas harus berupa file PDF."
+      : "Format file harus JPG, PNG, WEBP, atau PDF.";
+  }
+  if (file.size > maxBytes) {
+    return `Ukuran berkas maksimal ${maxMb} MB.`;
+  }
+  return null;
+}
+
 export default function EoStep2Documents() {
   const router = useRouter();
   const hydrated = useSyncExternalStore(
@@ -104,7 +137,7 @@ export default function EoStep2Documents() {
     event.target.value = "";
     if (!file) return;
 
-    const validationErr = validateDocumentFile(file);
+    const validationErr = validateSlotFile(file, slot);
     if (validationErr) {
       setErrors((prev) => ({ ...prev, [`doc_${slot.id}`]: validationErr }));
       notify.error(`${slot.label}: ${validationErr}`);
@@ -135,6 +168,12 @@ export default function EoStep2Documents() {
       const uploaded = draft.documents?.[slot.id];
       if (slot.required && !uploaded?.file) {
         next[`doc_${slot.id}`] = `Berkas ${slot.label} wajib diunggah.`;
+      } else if (
+        uploaded?.file &&
+        !getRegisteredRawUploadFile(uploaded.rawFileKey)
+      ) {
+        next[`doc_${slot.id}`] =
+          "Halaman dimuat ulang — silakan pilih ulang file ini sebelum mengirim.";
       }
     }
 
@@ -422,8 +461,9 @@ export default function EoStep2Documents() {
                 1. Unggah Dokumen Legalitas ({draft.jenis})
               </h2>
               <p className="text-xs text-slate-500">
-                Format yang didukung: <strong>PDF, JPG, atau PNG</strong> dengan
-                ukuran maksimal <strong>5 MB</strong> per dokumen.
+                Unggah 3 dokumen wajib: <strong>KTP</strong> &amp;{" "}
+                <strong>NPWP</strong> (JPG/PNG/WEBP/PDF maks. 5 MB) serta{" "}
+                <strong>Dokumen Legalitas</strong> (PDF maks. 10 MB).
               </p>
             </div>
 
@@ -460,6 +500,11 @@ export default function EoStep2Documents() {
                           )}
                         </div>
                         <p className="text-xs text-slate-500">{slot.hint}</p>
+                        {slot.formatLabel && (
+                          <p className="text-[11px] font-semibold text-slate-400">
+                            Format: {slot.formatLabel}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex shrink-0 items-center gap-2">
@@ -470,7 +515,10 @@ export default function EoStep2Documents() {
                           </span>
                           <input
                             type="file"
-                            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                            accept={
+                              slot.accept ||
+                              ".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                            }
                             onChange={(e) => handleFileChange(slot, e)}
                             className="sr-only"
                           />

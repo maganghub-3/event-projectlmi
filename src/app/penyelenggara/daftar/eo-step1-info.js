@@ -411,7 +411,9 @@ export default function EoStep1Info() {
               </h3>
             </div>
             <p className="text-xs leading-relaxed text-brand-900/80">
-              Siapkan file berformat <strong>PDF, JPG, atau PNG</strong> (maks. 5 MB per berkas) untuk diunggah pada halaman berikutnya:
+              Siapkan 3 berkas wajib pada halaman berikutnya:{" "}
+              <strong>KTP &amp; NPWP</strong> (JPG/PNG/WEBP/PDF, maks. 5 MB) serta{" "}
+              <strong>Dokumen Legalitas</strong> (PDF, maks. 10 MB):
             </p>
             <ul className="space-y-2 text-xs text-slate-800">
               {docSlots.map((slot) => (

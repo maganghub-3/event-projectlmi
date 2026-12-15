@@ -12,7 +12,7 @@ import { getSidebarCounts } from "@/features/admin/api";
 import { SIDEBAR_COUNT_POLL_INTERVAL_MS } from "@/mocks/admin-sidebar-counts";
 
 const REFRESH_EVENT = "lmi:admin-sidebar-counts-refresh";
-const FOCUS_THROTTLE_MS = 2_000;
+const FOCUS_THROTTLE_MS = 30_000;
 
 const SidebarCountsContext = createContext({
   queues: {},

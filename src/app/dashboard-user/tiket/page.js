@@ -2,11 +2,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRequireRole } from "@/lib/useRequireRole";
-import { authFetch, getToken } from "@/lib/authClient";
+import { getToken } from "@/lib/authClient";
 import { saveTicketHolder } from "@/lib/booking-store";
 import Button from "@/components/ui/button";
 import notify from "@/lib/sweetalert";
-import { loadBuyerOrders, formatEventDate, getEventStartDate } from "../_data/orders";
+import {
+  formatEventDate,
+  getEventStartDate,
+  loadBuyerOrders,
+  updateBuyerTicketHolders,
+} from "../_data/orders";
 
 const TABS = ["Akan datang", "Sudah dipakai", "Lewat"];
 
@@ -18,7 +23,7 @@ export default function BuyerTicketsPage() {
 
   useEffect(() => {
     let active = true;
-    const refresh = () => loadBuyerOrders(user?.email)
+    const refresh = () => loadBuyerOrders(user?.email, { includeDetails: true })
       .then((items) => { if (active) setOrders(items.filter((order) => ["paid", "DIBAYAR"].includes(order.status))); })
       .catch(() => {});
     refresh();
@@ -49,25 +54,42 @@ export default function BuyerTicketsPage() {
   const updateHolder = async (ticket) => {
     const name = (holderNames[ticket.code] ?? ticket.attendee?.name ?? "").trim();
     if (!name) return notify.error("Isi nama pemegang tiket terlebih dahulu.");
-    const isServerTicket = Boolean(ticket.ticketId && getToken() && /^\d+$/.test(String(ticket.ticketId)));
+    const itemPesananId = ticket.attendee?.itemPesananId;
+    const isServerTicket = Boolean(
+      itemPesananId && getToken() && /^\d+$/.test(String(itemPesananId))
+    );
     if (isServerTicket) {
       try {
-        const response = await authFetch(`/api/dashboard-user/tiket/${ticket.ticketId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ holder: name }),
+        const sameItemTickets = (ticket.order.ticketItems || []).filter(
+          (item) => item.itemPesananId === itemPesananId
+        );
+        const pemegang = sameItemTickets.map((item) => ({
+          nama:
+            item.code === ticket.code
+              ? name
+              : (holderNames[item.code] ?? item.holder ?? "").trim(),
+        }));
+        await updateBuyerTicketHolders(itemPesananId, pemegang);
+        const refreshed = await loadBuyerOrders(user?.email, {
+          includeDetails: true,
+          force: true,
         });
-        const result = await response.json();
-        if (!response.ok) return notify.error(result.error || "Nama belum dapat disimpan.");
-        setOrders(await loadBuyerOrders(user?.email));
+        setOrders(
+          refreshed.filter((order) => ["paid", "DIBAYAR"].includes(order.status))
+        );
         return notify.success("Nama pemegang tiket diperbarui.");
-      } catch {
-        return notify.error("Nama belum dapat disimpan. Coba lagi.");
+      } catch (err) {
+        return notify.error(
+          err?.message || "Nama belum dapat disimpan. Coba lagi."
+        );
       }
     }
     const saved = saveTicketHolder(ticket.order.id, ticket.index, name);
     if (saved) {
-      setOrders(await loadBuyerOrders(user?.email));
+      const refreshed = await loadBuyerOrders(user?.email);
+      setOrders(
+        refreshed.filter((order) => ["paid", "DIBAYAR"].includes(order.status))
+      );
     } else {
       setOrders((current) =>
         current.map((order) => {

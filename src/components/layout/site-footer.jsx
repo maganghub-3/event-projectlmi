@@ -24,21 +24,21 @@ const ABOUT_LINKS = [
 ];
 
 const HELP_LINKS = [
-  { label: "FAQ & Bantuan", href: "/#bantuan" },
-  { label: "Pesanan & Tiket Saya", href: "/pesanan" },
-  { label: "Validasi E-Ticket", href: "/#bantuan" },
-  { label: "Hubungi Kami", href: "/hubungi-kami" },
+  { label: "Syarat & Ketentuan", href: "/syarat-dan-ketentuan" },
+  { label: "Kebijakan Privasi", href: "/kebijakan-privasi" },
+  { label: "FAQ", href: "/faq" },
+  { label: "Validasi Tiket", href: "/validasi-tiket" },
 ];
 
 const LINK_COLUMNS = [
   { title: "Jelajahi", links: EXPLORE_LINKS },
   { title: "Tentang Kami", links: ABOUT_LINKS },
-  { title: "Bantuan", links: HELP_LINKS },
+  { title: "Informasi", links: HELP_LINKS },
 ];
 
 const LEGAL_LINKS = [
-  { label: "Kebijakan Privasi", href: "/#bantuan" },
-  { label: "Syarat & Ketentuan", href: "/#bantuan" },
+  { label: "Kebijakan Privasi", href: "/kebijakan-privasi" },
+  { label: "Syarat & Ketentuan", href: "/syarat-dan-ketentuan" },
   { label: "Kebijakan Cookie", href: "/#bantuan" },
 ];
 
@@ -78,7 +78,7 @@ const SOCIAL_LINKS = [
 const FOCUS =
   "rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold";
 
-const LINK_STYLE = `inline-block text-sm text-white/80 transition-colors hover:text-white hover:underline hover:decoration-gold hover:decoration-2 hover:underline-offset-4 ${FOCUS}`;
+const LINK_STYLE = `inline-flex min-h-6 items-center py-0.5 text-sm text-white/85 transition-colors hover:text-white hover:underline hover:decoration-gold hover:decoration-2 hover:underline-offset-4 ${FOCUS}`;
 
 /**
  * Footer LMI Event — struktur 5 kolom (Brand & Kontak, Jelajahi, Tentang Kami, Bantuan, Newsletter)
@@ -101,10 +101,10 @@ export default function SiteFooter() {
   return (
     <footer className="mt-auto border-t border-white/10 bg-brand-800 text-white/80">
       <div className="mx-auto max-w-7xl px-6 sm:px-8 lg:px-12">
-        {/* Bagian Utama: 5 Kolom Informasi dengan jarak lega */}
-        <div className="grid grid-cols-1 gap-y-12 py-16 sm:grid-cols-2 sm:gap-x-10 sm:py-20 lg:grid-cols-[1.5fr_0.9fr_0.95fr_0.95fr_1.3fr] lg:gap-x-12 xl:gap-x-14">
+        {/* Bagian Utama: 5 Kolom Informasi (mobile berdampingan agar ringkas) */}
+        <div className="grid grid-cols-2 gap-x-6 gap-y-9 py-12 sm:grid-cols-3 sm:gap-x-8 sm:gap-y-10 sm:py-16 lg:grid-cols-[1.5fr_0.9fr_0.95fr_0.95fr_1.3fr] lg:gap-x-12 lg:gap-y-12 lg:py-20 xl:gap-x-14">
           {/* Kolom 1: Brand, Deskripsi Singkat, Kontak, & Sosial Media */}
-          <div className="space-y-6 sm:col-span-2 lg:col-span-1">
+          <div className="col-span-2 space-y-5 sm:col-span-3 sm:space-y-6 lg:col-span-1">
             <Link
               href="/#beranda"
               className={`inline-flex w-fit ${FOCUS}`}
@@ -113,8 +113,8 @@ export default function SiteFooter() {
               <Image
                 src="/images/lmi-logo.png"
                 alt="LMI Event - Lembaga Manajemen Infaq"
-                width={116}
-                height={56}
+                width={256}
+                height={124}
                 className="h-auto w-28"
               />
             </Link>
@@ -128,7 +128,7 @@ export default function SiteFooter() {
               <li>
                 <a
                   href="mailto:info@lmizakat.id"
-                  className={`inline-flex items-center gap-3 transition-colors hover:text-white ${FOCUS}`}
+                  className={`inline-flex min-h-6 items-center gap-3 transition-colors hover:text-white ${FOCUS}`}
                 >
                   <Mail className="h-4 w-4 shrink-0 text-white/90" aria-hidden="true" />
                   <span>info@lmizakat.id</span>
@@ -136,21 +136,21 @@ export default function SiteFooter() {
               </li>
               <li className="flex items-start gap-3">
                 <Phone className="mt-1 h-4 w-4 shrink-0 text-white/90" aria-hidden="true" />
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <a
                     href="https://wa.me/6282230000909"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`transition-colors hover:text-white ${FOCUS}`}
+                    className={`inline-flex min-h-6 items-center transition-colors hover:text-white ${FOCUS}`}
                   >
                     +62 822-3000-0909
                   </a>
-                  <span aria-hidden="true" className="text-white/35">|</span>
+                  <span aria-hidden="true" className="text-white/40">|</span>
                   <a
                     href="https://wa.me/6282313750171"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`transition-colors hover:text-white ${FOCUS}`}
+                    className={`inline-flex min-h-6 items-center transition-colors hover:text-white ${FOCUS}`}
                   >
                     +62 823-1375-0171
                   </a>
@@ -172,7 +172,7 @@ export default function SiteFooter() {
             </ul>
 
             {/* Ikon Media Sosial Minimalis */}
-            <ul className="flex items-center gap-5 pt-2" aria-label="Media sosial LMI Event">
+            <ul className="flex items-center gap-2 pt-2 -ml-1.5" aria-label="Media sosial LMI Event">
               {SOCIAL_LINKS.map((soc) => (
                 <li key={soc.name}>
                   <a
@@ -181,7 +181,7 @@ export default function SiteFooter() {
                     rel="noopener noreferrer"
                     aria-label={soc.name}
                     title={soc.name}
-                    className={`inline-flex items-center justify-center text-white/80 transition hover:text-gold ${FOCUS}`}
+                    className={`inline-flex h-9 w-9 items-center justify-center rounded-lg text-white/85 transition hover:bg-white/10 hover:text-gold ${FOCUS}`}
                   >
                     {soc.icon}
                   </a>
@@ -190,31 +190,44 @@ export default function SiteFooter() {
             </ul>
           </div>
 
-          {/* Kolom 2–4: Jelajahi, Tentang Kami, Bantuan */}
-          {LINK_COLUMNS.map((group) => (
-            <nav key={group.title} aria-label={group.title}>
-              <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-white">
-                {group.title}
-              </h3>
-              <div className="mt-3 mb-6 h-px w-6 bg-gold/80" aria-hidden="true" />
-              <ul className="space-y-3">
-                {group.links.map((item) => (
-                  <li key={item.label}>
-                    <Link href={item.href} className={LINK_STYLE}>
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ))}
+          {/* Kolom 2–4: Jelajahi, Tentang Kami, Informasi */}
+          {LINK_COLUMNS.map((group, colIdx) => {
+            const isThirdColumn = colIdx === 2;
+            return (
+              <nav
+                key={group.title}
+                aria-label={group.title}
+                className={isThirdColumn ? "col-span-2 sm:col-span-1" : "col-span-1"}
+              >
+                <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-white">
+                  {group.title}
+                </h3>
+                <div className="mt-2.5 mb-4 sm:mt-3 sm:mb-6 h-px w-6 bg-gold/80" aria-hidden="true" />
+                <ul
+                  className={
+                    isThirdColumn
+                      ? "grid grid-cols-2 gap-x-6 gap-y-1.5 sm:block sm:space-y-1.5"
+                      : "space-y-1.5"
+                  }
+                >
+                  {group.links.map((item) => (
+                    <li key={item.label}>
+                      <Link href={item.href} className={LINK_STYLE}>
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            );
+          })}
 
           {/* Kolom 5: Newsletter */}
-          <div className="sm:col-span-2 lg:col-span-1">
+          <div className="col-span-2 sm:col-span-3 lg:col-span-1">
             <h3 className="text-xs font-bold uppercase tracking-[0.16em] text-white">
               Newsletter
             </h3>
-            <div className="mt-3 mb-6 h-px w-6 bg-gold/80" aria-hidden="true" />
+            <div className="mt-2.5 mb-4 sm:mt-3 sm:mb-6 h-px w-6 bg-gold/80" aria-hidden="true" />
             <p className="text-sm leading-relaxed text-white/75">
               Berlangganan untuk info kajian, event terbaru, dan penawaran eksklusif LMI Event.
             </p>
@@ -232,7 +245,7 @@ export default function SiteFooter() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="Masukkan email Anda"
-                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder:text-white/55 outline-none"
+                className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder:text-white/75 outline-none"
               />
               <button
                 type="submit"
@@ -246,31 +259,12 @@ export default function SiteFooter() {
         </div>
 
         {/* Baris Bawah: Hak Cipta & Tautan Legal */}
-        <div className="flex flex-col items-center justify-between gap-3 border-t border-white/10 py-7 text-center text-xs text-white/65 sm:flex-row sm:text-left">
+        <div className="flex flex-col items-center justify-between gap-3 border-t border-white/10 py-7 text-center text-xs text-white/80 sm:flex-row sm:text-left">
           <p className="leading-relaxed">
             &copy; 2026 {BRAND.name} &middot; Lembaga Manajemen Infaq
           </p>
 
-          <nav
-            aria-label="Tautan legal"
-            className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 sm:justify-end"
-          >
-            {LEGAL_LINKS.map((item, idx) => (
-              <span key={item.label} className="inline-flex items-center gap-2.5">
-                {idx > 0 && (
-                  <span aria-hidden="true" className="text-white/30">
-                    |
-                  </span>
-                )}
-                <Link
-                  href={item.href}
-                  className={`transition-colors hover:text-white hover:underline hover:decoration-gold hover:decoration-2 hover:underline-offset-4 ${FOCUS}`}
-                >
-                  {item.label}
-                </Link>
-              </span>
-            ))}
-          </nav>
+          
         </div>
       </div>
     </footer>

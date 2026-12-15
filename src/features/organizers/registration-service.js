@@ -9,18 +9,16 @@
 import { authFetch } from "@/lib/authClient";
 import { maskBankNumber } from "@/lib/organizer-profile-config";
 import { formatFileSize } from "@/lib/eo-registration-draft";
-import {
-  appendAuditLog,
-  submitEoApplication,
-  updateAdminStore,
-} from "@/data/admin-dashboard-store";
+import { appendAuditLog, updateAdminStore } from "@/data/admin-dashboard-store";
 import { refreshSidebarCounts } from "@/features/admin/sidebar-counts-context";
 
-export const USE_REMOTE_EO_API = false;
+export const USE_REMOTE_EO_API = true;
 
 export const EO_API_ENDPOINTS = {
   createApplication: "/api/verifikasi-penyelenggara",
-  uploadApplicationDocument: (id) => `/api/verifikasi-penyelenggara/${id}/dokumen`,
+  getApplication: (id) => `/api/verifikasi-penyelenggara/${id}`,
+  getApplicationDocument: (id, jenis) =>
+    `/api/verifikasi-penyelenggara/${id}/dokumen?jenis=${encodeURIComponent(jenis)}`,
   updateOrganizerBank: (id) => `/api/penyelenggara/${id}`,
 };
 
@@ -104,6 +102,7 @@ export async function prepareDocumentUpload(file, slot) {
 
   return {
     slotId: slot.id,
+    apiField: slot.apiField || slot.id,
     label: slot.label,
     file: file.name,
     sizeBytes: file.size,
@@ -115,78 +114,140 @@ export async function prepareDocumentUpload(file, slot) {
 }
 
 /**
- * Jalur 1: Kirim pendaftaran EO baru + berkas legalitas + rekening awal
- * dari halaman publik `/penyelenggara/daftar/dokumen` ke Dashboard Super Admin.
+ * Jalur 1: Kirim pendaftaran EO baru + berkas legalitas (ktp, npwp, dokumenLegal) + rekening
+ * langsung ke POST /api/verifikasi-penyelenggara (multipart/form-data).
  */
 export async function submitEoRegistration(payload) {
   const docs = Array.isArray(payload.documents) ? payload.documents : [];
+  const rekeningDigits = String(payload.rekening?.nomorRekening || "").replace(
+    /\D/g,
+    ""
+  );
 
-  if (USE_REMOTE_EO_API) {
-    const createRes = await authFetch(EO_API_ENDPOINTS.createApplication, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        namaOrganisasi: payload.name,
-        jenis: payload.jenis,
-        kategori: payload.category,
-        kota: payload.city,
-        portofolio: payload.portfolio,
-        deskripsi: payload.description,
-        namaPic: payload.picName,
-        email: payload.email,
-        telepon: payload.phone,
-        rekening: payload.rekening,
-      }),
-    });
-    const createdJson = await createRes.json().catch(() => ({}));
-    if (!createRes.ok) {
-      throw new Error(createdJson.error || "Gagal mengirim pengajuan EO ke server.");
-    }
+  const findRawFile = (field) => {
+    const matched = docs.find(
+      (doc) => doc.apiField === field || doc.slotId === field
+    );
+    return matched ? getRegisteredRawUploadFile(matched.rawFileKey) : null;
+  };
 
-    const remoteId = createdJson.id || createdJson.data?.id;
-    for (const doc of docs) {
-      const rawFile = getRegisteredRawUploadFile(doc.rawFileKey);
-      if (!remoteId || !rawFile) continue;
-      const formData = new FormData();
-      formData.append("slotId", doc.slotId || "");
-      formData.append("label", doc.label || "Dokumen Legalitas");
-      formData.append("file", rawFile);
-      const docRes = await authFetch(
-        EO_API_ENDPOINTS.uploadApplicationDocument(remoteId),
-        { method: "POST", body: formData }
-      );
-      if (!docRes.ok) {
-        const docErr = await docRes.json().catch(() => ({}));
-        throw new Error(docErr.error || `Gagal mengunggah berkas ${doc.label}.`);
-      }
-    }
+  const ktpFile = findRawFile("ktp");
+  const npwpFile = findRawFile("npwp");
+  const legalFile = findRawFile("dokumenLegal");
 
-    clearRegisteredRawUploadFiles();
-    refreshSidebarCounts();
-    return createdJson.data || createdJson;
+  if (!ktpFile || !npwpFile || !legalFile) {
+    throw new Error(
+      "File KTP, NPWP, dan Dokumen Legalitas wajib dipilih ulang sebelum dikirim."
+    );
   }
 
-  // Mode frontend (localStorage) — langsung masuk antrean Pengajuan EO Super Admin.
-  const created = submitEoApplication({
-    ...payload,
-    documents: docs.map((doc) => ({
-      id: doc.id,
+  const jenisNormalized =
+    String(payload.jenis || "KOMUNITAS").trim().toUpperCase() === "PERUSAHAAN"
+      ? "PT"
+      : String(payload.jenis || "KOMUNITAS").trim().toUpperCase();
+  const cleanEmail = String(payload.email || "").trim().toLowerCase();
+  const cleanPhone = String(payload.phone || "").replace(/\D/g, "");
+  const cleanWebsite = String(payload.portfolio || "").trim();
+  const cleanDesc = String(payload.description || "").trim();
+
+  const formData = new FormData();
+  formData.append("namaPenyelenggara", String(payload.name || "").trim());
+  formData.append("jenisPenyelenggara", jenisNormalized);
+  formData.append(
+    "kategoriAcaraUtama",
+    String(payload.category || "Lainnya").trim()
+  );
+  formData.append("kota", String(payload.city || "").trim());
+  if (cleanWebsite) formData.append("website", cleanWebsite);
+  if (cleanDesc) formData.append("deskripsi", cleanDesc);
+  formData.append("namaPic", String(payload.picName || "").trim());
+  formData.append("emailPic", cleanEmail);
+  formData.append("noWaPic", cleanPhone);
+  formData.append("rekeningBank", rekeningDigits);
+  formData.append("ktp", ktpFile);
+  formData.append("npwp", npwpFile);
+  formData.append("dokumenLegal", legalFile);
+
+  let response;
+  try {
+    response = await authFetch(EO_API_ENDPOINTS.createApplication, {
+      method: "POST",
+      body: formData,
+    });
+  } catch {
+    throw new Error(
+      "Tidak dapat terhubung ke server pengajuan EO. Periksa koneksi internet atau pastikan server tujuan aktif."
+    );
+  }
+
+  const rawText = await response.text().catch(() => "");
+  let result = {};
+  try {
+    result = rawText ? JSON.parse(rawText) : {};
+  } catch {
+    result = {};
+  }
+
+  if (!response.ok) {
+    if (response.status === 413) {
+      throw new Error(
+        "Ukuran total file terlalu besar (HTTP 413). Kompres berkas KTP/NPWP/PDF agar total ukuran lebih kecil, atau naikkan client_max_body_size di server."
+      );
+    }
+    throw new Error(
+      result.error
+        ? `${result.error} (HTTP ${response.status})`
+        : `Gagal mengirim pengajuan EO ke server (HTTP ${response.status}). Silakan coba lagi.`
+    );
+  }
+
+  const record = result.data || result;
+  const submittedAt = record.dibuatPada
+    ? new Date(record.dibuatPada).toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : new Date().toLocaleString("id-ID", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+
+  clearRegisteredRawUploadFiles();
+  refreshSidebarCounts();
+
+  return {
+    id: record.id,
+    name: record.namaPenyelenggara || payload.name,
+    jenis: record.jenisPenyelenggara || jenisNormalized,
+    category: record.kategoriAcaraUtama || payload.category || "Lainnya",
+    city: record.kota || payload.city || "",
+    picName: record.namaPic || payload.picName || record.namaPenyelenggara || "",
+    email: record.emailPic || record.email || cleanEmail,
+    phone: record.noWaPic || payload.phone || "",
+    status: record.status || "MENUNGGU",
+    submittedAt,
+    documents: docs.map((doc, idx) => ({
+      id: doc.id || `${record.id}-doc-${idx + 1}`,
       slotId: doc.slotId,
       label: doc.label,
       file: doc.file,
-      sizeBytes: doc.sizeBytes,
       sizeLabel: doc.sizeLabel,
-      mimeType: doc.mimeType,
-      fileUrl: doc.fileUrl || "",
     })),
-  });
-
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("lmi:eo-apps-updated"));
-  }
-  clearRegisteredRawUploadFiles();
-  refreshSidebarCounts();
-  return created;
+    rekening: {
+      namaBank: payload.rekening?.namaBank || "Rekening Bank",
+      nomorRekening: record.rekeningBank || rekeningDigits,
+      nomorRekeningMasked: maskBankNumber(
+        record.rekeningBank || rekeningDigits
+      ),
+      namaPemilik: payload.rekening?.namaPemilik || payload.picName || "",
+    },
+  };
 }
 
 function mapEoTypeToAdminJenis(eoType = "") {

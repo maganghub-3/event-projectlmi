@@ -8,7 +8,6 @@ import EventSearch from "./event-search";
 import KategoriSection from "./kategori";
 import EventSection from "./event";
 import BlogSection from "./blog";
-import BantuanSection from "./bantuan";
 import SiteFooter from "@/components/layout/site-footer";
 import { INITIAL_EVENTS } from "./data";
 import {
@@ -76,8 +75,9 @@ export default function LandingPage() {
       {/* 1. NAVBAR & HEADER (File: Navbar.js) */}
       <Navbar />
 
-      {/* 2. FULL-HERO AUTO-SLIDER + FLOATING CAPSULE SEARCH BAR */}
-      <section id="beranda" className="relative pb-8 md:pb-12 scroll-mt-20">
+      <main id="main-content" className="flex-1">
+        {/* 2. FULL-HERO AUTO-SLIDER + FLOATING CAPSULE SEARCH BAR */}
+        <section id="beranda" className="relative pb-8 md:pb-12 scroll-mt-20">
         <h1 className="sr-only">
           Cari &amp; Beli Tiket Resmi Paling Nyaman di Indonesia
         </h1>
@@ -122,13 +122,11 @@ export default function LandingPage() {
 
       
 
-      {/* 6. BLOG & KILAS EVENT KERJASAMA (File: blog.js) */}
-      <BlogSection />
+        {/* 6. BLOG & KILAS EVENT KERJASAMA (File: blog.js) */}
+        <BlogSection />
+      </main>
 
-      {/* 7. BANTUAN SECTION (File: bantuan.js) */}
-      <BantuanSection />
-
-      {/* 8. FOOTER (Terpusat: site-footer.jsx) */}
+      {/* 7. FOOTER (Terpusat: site-footer.jsx) */}
       <SiteFooter />
 
     </div>

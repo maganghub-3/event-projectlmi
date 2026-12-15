@@ -277,10 +277,10 @@ export default function InfaqView() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans selection:bg-brand-200 selection:text-brand-900">
+    <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans overflow-x-clip selection:bg-brand-200 selection:text-brand-900">
       <Navbar />
 
-      <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-5 sm:py-8 pb-36 lg:pb-16">
+      <main className="max-w-5xl mx-auto w-full min-w-0 px-4 sm:px-6 py-5 sm:py-8 pb-36 lg:pb-16">
         {loading ? (
           <CheckoutSkeleton />
         ) : invalid ? (
@@ -363,9 +363,9 @@ export default function InfaqView() {
               </div>
             </div>
 
-            <div className="mt-5 grid gap-6 lg:grid-cols-12 lg:items-start">
+            <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
               {/* KOLOM KIRI: Pilihan Program + Preset Nominal */}
-              <div className="space-y-5 lg:col-span-8">
+              <div className="min-w-0 space-y-5 lg:col-span-8">
                 {/* 1. PILIH PROGRAM KEBAIKAN */}
                 <section
                   aria-labelledby="heading-pilih-program"
@@ -415,13 +415,13 @@ export default function InfaqView() {
                           role="radio"
                           aria-checked={isSelected}
                           onClick={() => handleSelectProgram(program.id)}
-                          className={`group relative flex flex-col justify-between rounded-2xl border p-4 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1 ${
+                          className={`group relative flex w-full min-w-0 flex-col justify-between rounded-2xl border p-4 text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1 ${
                             isSelected
                               ? "border-brand-600 bg-brand-50/45 ring-2 ring-brand-200/80 shadow-xs"
                               : "border-slate-200/90 bg-white hover:border-brand-300 hover:bg-slate-50/60"
                           }`}
                         >
-                          <div>
+                          <div className="min-w-0">
                             <div className="flex items-start justify-between gap-2.5">
                               <span
                                 className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ring-1 ${program.accentBg} ${program.accentText} ${program.accentRing}`}
@@ -432,7 +432,7 @@ export default function InfaqView() {
                                 />
                               </span>
 
-                              <div className="flex items-center gap-1.5">
+                              <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5">
                                 {program.badge && (
                                   <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200/80">
                                     {program.badge}
@@ -592,12 +592,12 @@ export default function InfaqView() {
               </div>
 
               {/* KOLOM KANAN (DESKTOP): Ringkasan Pesanan + CTA Lanjut / Lewati */}
-              <aside className="lg:col-span-4">
-                <div className="lg:sticky lg:top-24 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-xs">
+              <aside className="min-w-0 lg:col-span-4">
+                <div className="lg:sticky lg:top-24 rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
                   <h2 className="text-sm font-extrabold text-slate-900">
                     Ringkasan Pesanan
                   </h2>
-                  <p className="mt-0.5 font-mono text-[11px] text-slate-400">
+                  <p className="mt-0.5 break-all font-mono text-[11px] text-slate-400">
                     {order.id}
                   </p>
 
@@ -611,14 +611,14 @@ export default function InfaqView() {
                         className="object-cover"
                       />
                     </div>
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-extrabold text-slate-900">
                         {event.title}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         {formatDate(event)}
                       </p>
-                      <p className="mt-1 inline-flex rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
+                      <p className="mt-1 inline-flex max-w-full truncate rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
                         {totalTickets > 0
                           ? `${order.ticketTypeName} • ${totalTickets} tiket`
                           : "Merchandise Saja"}
@@ -629,10 +629,10 @@ export default function InfaqView() {
                   <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4 text-xs">
                     {Number(order.qty || 0) > 0 && (
                       <div className="flex justify-between gap-2 text-slate-600">
-                        <span>
+                        <span className="min-w-0 break-words">
                           {order.ticketTypeName} × {order.qty} paket
                         </span>
-                        <span className="font-semibold text-slate-800 tabular-nums">
+                        <span className="shrink-0 font-semibold text-slate-800 tabular-nums">
                           {formatRupiah(ticketSubtotal)}
                         </span>
                       </div>
@@ -641,14 +641,14 @@ export default function InfaqView() {
                     {Array.isArray(order.addons) && order.addons.length > 0 && (
                       <div className={`space-y-1 ${Number(order.qty || 0) > 0 ? "border-t border-slate-100 pt-2" : ""}`}>
                         <div className="flex justify-between gap-2 text-slate-600">
-                          <span>Merchandise Add-On</span>
-                          <span className="font-semibold text-slate-800 tabular-nums">
+                          <span className="min-w-0">Merchandise Add-On</span>
+                          <span className="shrink-0 font-semibold text-slate-800 tabular-nums">
                             {formatRupiah(addonsSubtotal)}
                           </span>
                         </div>
                         <ul className="space-y-0.5 text-[11px] text-slate-400">
                           {order.addons.map((item, idx) => (
-                            <li key={`${item.addonId || idx}-${item.variant || ""}`}>
+                            <li key={`${item.addonId || idx}-${item.variant || ""}`} className="break-words">
                               • {item.name}
                               {item.variant ? ` (${item.variant})` : ""} ×{item.qty}
                             </li>
@@ -661,12 +661,12 @@ export default function InfaqView() {
                       <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-2.5">
                         <div className="flex items-start justify-between gap-2 text-emerald-800">
                           <span className="font-bold">Infaq Kebaikan</span>
-                          <span className="font-extrabold tabular-nums">
+                          <span className="shrink-0 font-extrabold tabular-nums">
                             +{formatRupiah(infaqAmount)}
                           </span>
                         </div>
                         {activeProgram && (
-                          <p className="mt-0.5 text-[11px] text-emerald-700">
+                          <p className="mt-0.5 break-words text-[11px] text-emerald-700">
                             {activeProgram.title}
                           </p>
                         )}
@@ -674,21 +674,21 @@ export default function InfaqView() {
                     ) : (
                       <div className="flex justify-between gap-2 text-slate-400">
                         <span>Infaq kebaikan</span>
-                        <span className="italic">Belum dipilih</span>
+                        <span className="shrink-0 italic">Belum dipilih</span>
                       </div>
                     )}
 
                     <div className="flex justify-between gap-2 text-slate-600">
                       <span>Biaya layanan</span>
-                      <span className="font-bold text-emerald-600">Gratis</span>
+                      <span className="shrink-0 font-bold text-emerald-600">Gratis</span>
                     </div>
                   </div>
 
-                  <div className="mt-4 flex items-end justify-between border-t border-slate-100 pt-4">
+                  <div className="mt-4 flex items-end justify-between gap-2 border-t border-slate-100 pt-4">
                     <span className="text-xs font-bold text-slate-500">
                       Total Pembayaran
                     </span>
-                    <span className="text-xl font-black text-brand-700 tabular-nums">
+                    <span className="shrink-0 text-lg sm:text-xl font-black text-brand-700 tabular-nums">
                       {formatRupiah(liveTotal)}
                     </span>
                   </div>

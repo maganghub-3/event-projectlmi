@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
 import { FormSelect } from "@/components/ui/form-select";
 import notify from "@/lib/sweetalert";
+import { authFetch } from "@/lib/authClient";
 import {
   downloadCsv,
   formatRupiah,
@@ -47,6 +48,23 @@ export default function SuperAdminDashboardPage() {
   const { data } = useAdminStore();
   const [period, setPeriod] = useState("30d");
   const [searchTx, setSearchTx] = useState("");
+  const [pendingEoApiCount, setPendingEoApiCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    authFetch("/api/verifikasi-penyelenggara?status=MENUNGGU&limit=1", {
+      cache: "no-store",
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json) return;
+        setPendingEoApiCount(Number(json.meta?.total ?? 0));
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const counts = getAdminCounts(data);
   const events = data.events || [];
@@ -64,8 +82,8 @@ export default function SuperAdminDashboardPage() {
     {
       id: "eo",
       label: "Verifikasi EO",
-      count: counts.pendingEos,
-      href: "/dashboard-admin/eo",
+      count: pendingEoApiCount,
+      href: "/dashboard-admin/eo/pendaftaran",
       icon: "building",
       dotClass: "bg-amber-500",
       badgeClass: "bg-amber-100 text-amber-800",

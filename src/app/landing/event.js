@@ -112,7 +112,7 @@ export default function EventSection({
 
           {/* Quick Filter Status Indicator */}
           <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-3.5 py-1.5 rounded-full border border-slate-200">
+            <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-3.5 py-1.5 rounded-full border border-slate-200">
               Ditemukan <strong>{filteredEvents.length}</strong> event
             </span>
           </div>
@@ -164,7 +164,7 @@ export default function EventSection({
             <button
               type="button"
               onClick={onResetFilters}
-              className="ml-1 text-xs font-semibold text-slate-500 hover:text-brand-700 underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
+              className="ml-1 inline-flex min-h-6 items-center px-1 text-xs font-semibold text-slate-600 hover:text-brand-700 underline underline-offset-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded"
             >
               Reset semua
             </button>

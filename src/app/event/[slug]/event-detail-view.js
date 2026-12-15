@@ -4,6 +4,7 @@ import { useState, useEffect, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import Icon from "@/app/landing/Icon";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
 import { availableTickets } from "@/lib/booking-store";
 import { INITIAL_EVENTS } from "@/app/landing/data";
 import { BRAND } from "@/constants/brand";
@@ -213,8 +214,9 @@ export default function EventDetailView({ event }) {
           src={event.image}
           alt={event.alt}
           fill
-          priority
+          preload
           sizes="(max-width: 1024px) 100vw, 1152px"
+          unoptimized={!isOptimizableImageSrc(event.image)}
           className="object-cover"
         />
         <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-slate-950/75 via-slate-950/10 to-transparent" />

@@ -376,7 +376,7 @@ export default function InfaqProgramsView() {
             {
               id: "presets",
               label: "Preset Nominal & Pratinjau",
-              mobileLabel: "Preset & Pratinjau",
+              mobileLabel: "Preset",
               count: presets.length,
             },
           ].map((tab) => {
@@ -388,16 +388,16 @@ export default function InfaqProgramsView() {
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                className={`inline-flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold whitespace-nowrap transition cursor-pointer sm:px-3 ${
                   selected
                     ? "bg-brand-700 text-white shadow-2xs"
                     : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
                 }`}
               >
-                <span className="sm:hidden">{tab.mobileLabel}</span>
+                <span className="truncate sm:hidden">{tab.mobileLabel}</span>
                 <span className="hidden sm:inline">{tab.label}</span>
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
+                  className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums ${
                     selected
                       ? "bg-white/20 text-white"
                       : "bg-slate-100 text-slate-700"
@@ -418,7 +418,7 @@ export default function InfaqProgramsView() {
             rounded="xl"
             onClick={handleResetAll}
             leftIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-            className="h-10 w-full justify-center whitespace-nowrap sm:h-9 sm:w-auto"
+            className="h-10 w-full min-w-0 justify-center px-2.5 whitespace-nowrap sm:h-9 sm:w-auto sm:px-3.5"
           >
             Reset Data
           </Button>
@@ -429,7 +429,7 @@ export default function InfaqProgramsView() {
             rounded="xl"
             onClick={openCreateModal}
             leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-            className="h-10 w-full justify-center whitespace-nowrap sm:h-9 sm:w-auto"
+            className="h-10 w-full min-w-0 justify-center px-2.5 whitespace-nowrap sm:h-9 sm:w-auto sm:px-3.5"
           >
             Tambah Program
           </Button>
@@ -438,7 +438,7 @@ export default function InfaqProgramsView() {
 
       {/* 3. KONTEN TAB 1: DAFTAR PROGRAM */}
       {activeTab === "programs" ? (
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {/* Panel Pencarian & Filter */}
           <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
@@ -511,11 +511,187 @@ export default function InfaqProgramsView() {
             </div>
           </div>
 
-          {/* Tabel Daftar Program Infaq */}
-          <DataTable
-            caption="Daftar program Infaq Kebaikan yang dikelola Super Admin"
-            tableClassName="min-w-175 lg:min-w-220"
-          >
+          {/* Daftar Kartu Khusus Mobile (< md) agar tidak kepotong oleh tabel lebar */}
+          <div className="space-y-3 md:hidden">
+            {filteredPrograms.length === 0 ? (
+              <div className="rounded-2xl border border-slate-200/90 bg-white px-5 py-10 text-center shadow-2xs">
+                <p className="text-sm font-bold text-slate-900">
+                  Tidak ada program infaq yang cocok.
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Coba ubah filter pencarian atau tambahkan program baru.
+                </p>
+              </div>
+            ) : (
+              filteredPrograms.map((program) => {
+                const IconComp =
+                  ICON_COMPONENTS[program.iconKey] || HeartHandshake;
+                const globalIdx = programs.findIndex(
+                  (item) => item.id === program.id
+                );
+                const pct =
+                  program.targetAmount > 0
+                    ? Math.min(
+                        100,
+                        Math.round(
+                          (program.collectedAmount / program.targetAmount) * 100
+                        )
+                      )
+                    : null;
+
+                return (
+                  <article
+                    key={program.id}
+                    className="min-w-0 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <span
+                          className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ${program.accentBg} ${program.accentText} ${program.accentRing}`}
+                        >
+                          <IconComp className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-sm font-bold leading-snug text-slate-900 break-words">
+                            {program.title}
+                          </h3>
+                          <p className="mt-0.5 text-[11px] text-slate-500">
+                            {program.category}
+                          </p>
+                          {(program.isDefault || program.badge) && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                              {program.isDefault && (
+                                <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 ring-1 ring-brand-200">
+                                  <Star
+                                    className="h-2.5 w-2.5 fill-current"
+                                    aria-hidden="true"
+                                  />
+                                  Utama
+                                </span>
+                              )}
+                              {program.badge && (
+                                <span className="whitespace-nowrap rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 ring-1 ring-amber-200/80">
+                                  {program.badge}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <StatusBadge
+                        label={program.active ? "Aktif" : "Nonaktif"}
+                        tone={program.active ? "success" : "neutral"}
+                      />
+                    </div>
+
+                    <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs">
+                      <div className="flex items-baseline justify-between gap-2 tabular-nums">
+                        <span className="font-extrabold text-slate-900">
+                          {formatRupiah(program.collectedAmount)}
+                        </span>
+                        {pct !== null && (
+                          <span className="text-[11px] font-bold text-emerald-700">
+                            {pct}%
+                          </span>
+                        )}
+                      </div>
+                      {pct !== null && (
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-200/80">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      )}
+                      <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums">
+                        {program.donorCount.toLocaleString("id-ID")} donatur
+                        {program.targetAmount > 0
+                          ? ` • Target ${formatRupiah(program.targetAmount)}`
+                          : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={globalIdx <= 0 || hasActiveFilters}
+                          onClick={() => moveInfaqProgram(program.id, "up")}
+                          aria-label={`Geser ${program.title} ke atas`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-brand-300 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            globalIdx < 0 ||
+                            globalIdx >= programs.length - 1 ||
+                            hasActiveFilters
+                          }
+                          onClick={() => moveInfaqProgram(program.id, "down")}
+                          aria-label={`Geser ${program.title} ke bawah`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:border-brand-300 hover:text-brand-700 disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(program)}
+                          className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-700 transition hover:border-brand-300 hover:text-brand-700 cursor-pointer"
+                        >
+                          <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Ubah</span>
+                        </button>
+
+                        {!program.isDefault && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetDefault(program)}
+                            className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 cursor-pointer"
+                          >
+                            <Star className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Utama</span>
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => handleToggleActive(program)}
+                          className={`inline-flex h-8 items-center rounded-lg border px-2.5 text-xs font-semibold transition cursor-pointer ${
+                            program.active
+                              ? "border-amber-200 bg-amber-50/70 text-amber-900 hover:bg-amber-100"
+                              : "border-emerald-200 bg-emerald-50/70 text-emerald-800 hover:bg-emerald-100"
+                          }`}
+                        >
+                          {program.active ? "Nonaktifkan" : "Aktifkan"}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteProgram(program)}
+                          aria-label={`Hapus ${program.title}`}
+                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+
+          {/* Tabel Daftar Program Infaq (Tablet & Desktop >= md) */}
+          <div className="hidden md:block">
+            <DataTable
+              caption="Daftar program Infaq Kebaikan yang dikelola Super Admin"
+              tableClassName="min-w-175 lg:min-w-220"
+            >
             <DataTableHead>
               <tr>
                 <DataTableTh stickyLeft className="px-4">
@@ -729,22 +905,23 @@ export default function InfaqProgramsView() {
                 })
               )}
             </DataTableBody>
-          </DataTable>
+            </DataTable>
+          </div>
         </div>
       ) : (
         /* 4. KONTEN TAB 2: PRESET NOMINAL & PRATINJAU CHECKOUT */
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           {/* Pengaturan Preset & Visibilitas */}
-          <div className="space-y-5 lg:col-span-7">
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+          <div className="min-w-0 space-y-5 lg:col-span-7">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <h2 className="text-base font-extrabold text-slate-900">
                     Langkah Infaq Sebelum Pembayaran
                   </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
+                  <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                     Jika aktif, pembeli diarahkan ke halaman opsional{" "}
-                    <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px]">
+                    <code className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] break-all">
                       /checkout/infaq
                     </code>{" "}
                     sebelum memilih metode pembayaran.
@@ -768,9 +945,9 @@ export default function InfaqProgramsView() {
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 flex-1">
                   <h2 className="text-base font-extrabold text-slate-900">
                     Preset Nominal Cepat
                   </h2>
@@ -782,7 +959,7 @@ export default function InfaqProgramsView() {
                 <button
                   type="button"
                   onClick={handleResetPresets}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Bawaan</span>
@@ -812,7 +989,7 @@ export default function InfaqProgramsView() {
                 onSubmit={handleAddPreset}
                 className="flex flex-col gap-2.5 border-t border-slate-100 pt-4 sm:flex-row"
               >
-                <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-300 bg-white px-3.5 focus-within:border-brand-600 focus-within:ring-2 focus-within:ring-brand-600/20">
                   <span className="text-xs font-bold text-slate-500">Rp</span>
                   <input
                     type="text"
@@ -829,7 +1006,7 @@ export default function InfaqProgramsView() {
                     }
                     placeholder="Tambah nominal baru, mis. 20.000"
                     aria-label="Nominal preset baru"
-                    className="h-10 w-full bg-transparent text-base sm:text-xs font-bold text-slate-900 outline-none tabular-nums"
+                    className="h-10 w-full min-w-0 bg-transparent text-base sm:text-xs font-bold text-slate-900 outline-none tabular-nums"
                   />
                 </div>
                 <Button
@@ -838,7 +1015,7 @@ export default function InfaqProgramsView() {
                   size="sm"
                   rounded="xl"
                   leftIcon={<Plus className="h-3.5 w-3.5" aria-hidden="true" />}
-                  className="h-10 px-4"
+                  className="h-10 w-full justify-center px-4 sm:w-auto"
                 >
                   Tambah Preset
                 </Button>
@@ -847,8 +1024,8 @@ export default function InfaqProgramsView() {
           </div>
 
           {/* Pratinjau Langsung Tampilan Pembeli */}
-          <div className="lg:col-span-5">
-            <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs space-y-4">
+          <div className="min-w-0 lg:col-span-5">
+            <div className="rounded-2xl border border-slate-200/90 bg-white p-4 sm:p-5 shadow-2xs space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
                   <Sparkles className="h-4 w-4 text-emerald-600" aria-hidden="true" />

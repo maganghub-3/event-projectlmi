@@ -31,7 +31,7 @@ export const ORGANIZER_LIMITS = {
 export const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 export const DOCUMENT_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 
-export const PUBLIC_BASE_URL = "https://lmi.id/penyelenggara";
+export const PUBLIC_BASE_URL = "https://event.lmizakat.id/penyelenggara";
 
 // Kata yang dicadangkan sistem: tidak boleh dipakai sebagai slug publik EO.
 export const RESERVED_ORGANIZER_SLUGS = [

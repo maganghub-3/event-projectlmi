@@ -68,8 +68,8 @@ function LeftBrandShowcase({ slides = [] }) {
             <Image
               src="/images/lmi-logo.png"
               alt={BRAND.name}
-              width={180}
-              height={87}
+              width={256}
+              height={124}
               loading="eager"
               className="relative z-10 h-auto w-full object-contain drop-shadow-[0_8px_20px_rgba(15,23,42,0.45)] transition-transform duration-500 group-hover:scale-105"
             />
@@ -285,9 +285,9 @@ export default function AuthShell({
                 <Image
                   src="/images/LMIbiru.png"
                   alt={BRAND.name}
-                  width={112}
-                  height={54}
-                  priority
+                  width={256}
+                  height={124}
+                  loading="eager"
                   className="h-auto w-28"
                 />
               </div>

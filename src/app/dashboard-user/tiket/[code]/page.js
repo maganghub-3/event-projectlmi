@@ -7,14 +7,14 @@ import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import { QRCodeSVG } from "qrcode.react";
 import { useRequireRole } from "@/lib/useRequireRole";
-import { authFetch, getToken } from "@/lib/authClient";
-import { loadBuyerOrders, formatEventDate, formatEventTime } from "../../_data/orders";
+import { getToken } from "@/lib/authClient";
+import {
+  formatEventDate,
+  loadBuyerOrders,
+  loadBuyerTicketDetail,
+} from "../../_data/orders";
 import { findPublicRecord } from "@/lib/public-event-store";
 import { getOrganizationSnapshot } from "@/app/dashboard-eo/_data/eo-dashboard-data";
-
-function eventFromApi(event) {
-  return event ? { ...event, title: event.nama, venue: event.lokasi, startAt: event.mulaiPada, timezone: event.timezone || "Asia/Jakarta", time: formatEventTime(event.mulaiPada, event.timezone || "Asia/Jakarta") } : null;
-}
 
 export default function BuyerTicketDetailPage() {
   const { code } = useParams();
@@ -25,22 +25,44 @@ export default function BuyerTicketDetailPage() {
     let active = true;
     async function load() {
       try {
+        const rawParam = String(code || "");
+        if (getToken() && /^\d+$/.test(rawParam)) {
+          const detail = await loadBuyerTicketDetail(rawParam);
+          if (detail) {
+            if (active) setTicket({ ...detail, index: 0 });
+            return;
+          }
+        }
+
         const orders = await loadBuyerOrders(user?.email);
         let found = null;
         for (const order of orders) {
-          const index = (order.tickets || []).indexOf(String(code || ""));
-          const idIndex = (order.ticketIds || []).findIndex((ticketId) => String(ticketId) === String(code || ""));
+          const index = (order.tickets || []).indexOf(rawParam);
+          const idIndex = (order.ticketIds || []).findIndex(
+            (ticketId) => String(ticketId) === rawParam
+          );
           if (index >= 0 || idIndex >= 0) {
             const ticketIndex = index >= 0 ? index : idIndex;
-            found = { order, index: ticketIndex, attendee: order.attendees?.[ticketIndex] || order.buyer, code: order.tickets[ticketIndex], id: order.ticketIds?.[ticketIndex], status: order.ticketStatuses?.[ticketIndex] };
+            found = {
+              order,
+              index: ticketIndex,
+              attendee: order.attendees?.[ticketIndex] || order.buyer,
+              code: order.tickets[ticketIndex],
+              id: order.ticketIds?.[ticketIndex],
+              status: order.ticketStatuses?.[ticketIndex],
+            };
             break;
           }
         }
         if (found?.id && getToken() && /^\d+$/.test(String(found.id))) {
-          const response = await authFetch(`/api/dashboard-user/tiket/${found.id}`, { cache: "no-store" });
-          const result = await response.json();
-          if (!response.ok) throw new Error(result.error || "Tiket tidak ditemukan.");
-          found = { ...found, code: result.ticket.code, status: result.ticket.status, holder: result.ticket.holder, event: eventFromApi(result.ticket.event), type: result.ticket.type };
+          const detail = await loadBuyerTicketDetail(found.id);
+          if (detail) {
+            found = {
+              ...found,
+              ...detail,
+              index: found.index,
+            };
+          }
         }
         if (active) setTicket(found);
       } catch {
@@ -50,7 +72,9 @@ export default function BuyerTicketDetailPage() {
       }
     }
     load();
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [user, code]);
 
   const addCalendar = () => {

@@ -41,14 +41,15 @@ export default function BuyerProfilePage() {
     name: "",
     email: "",
     whatsapp: "",
+    kota: "",
     emailNotifications: true,
   });
   const [activeTab, setActiveTab] = useState("profil");
-  const [sessions, setSessions] = useState([]);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [cropSource, setCropSource] = useState(null);
 
@@ -63,6 +64,7 @@ export default function BuyerProfilePage() {
             name: user?.name || "",
             email: user?.email || "",
             whatsapp: user?.whatsapp || "",
+            kota: user?.kota || "",
             emailNotifications: true,
           }),
         0
@@ -70,18 +72,20 @@ export default function BuyerProfilePage() {
       return () => clearTimeout(timer);
     }
     let active = true;
-    Promise.all([
-      authFetch("/api/dashboard-user/profil", { cache: "no-store" }).then(
-        (response) => response.json()
-      ),
-      authFetch("/api/dashboard-user/sesi", { cache: "no-store" }).then(
-        (response) => response.json()
-      ),
-    ])
-      .then(([profileData, sessionData]) => {
-        if (!active) return;
-        if (profileData.profile) setProfile(profileData.profile);
-        setSessions(sessionData.sessions || []);
+    authFetch("/api/profile", { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return response.json();
+      })
+      .then((data) => {
+        if (!active || !data) return;
+        setProfile((prev) => ({
+          ...prev,
+          name: data.nama || user?.name || "",
+          email: data.email || user?.email || "",
+          whatsapp: data.noHp || "",
+          kota: data.kota || "",
+        }));
       })
       .catch(() => {});
     return () => {
@@ -136,8 +140,8 @@ export default function BuyerProfilePage() {
   const saveProfile = async (event) => {
     event.preventDefault();
     setFieldErrors({});
-    if (!profile.name.trim() || profile.name.trim().length < 2) {
-      return setFieldErrors({ name: "Nama minimal 2 karakter." });
+    if (!profile.name.trim() || profile.name.trim().length < 3) {
+      return setFieldErrors({ name: "Nama minimal 3 karakter." });
     }
     if (
       profile.whatsapp &&
@@ -151,30 +155,41 @@ export default function BuyerProfilePage() {
         ...user,
         name: profile.name.trim(),
         whatsapp: profile.whatsapp,
+        kota: profile.kota.trim(),
       });
       notify.success("Profil lokal berhasil diperbarui.");
       return;
     }
     setLoading(true);
     try {
-      const response = await authFetch("/api/dashboard-user/profil", {
+      const response = await authFetch("/api/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(profile),
+        body: JSON.stringify({
+          nama: profile.name.trim(),
+          noHp: profile.whatsapp.trim() || null,
+          kota: profile.kota.trim() || null,
+        }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         return setFieldErrors({
           form: result.error || "Profil belum dapat disimpan.",
         });
       }
-      setProfile(result.profile);
+      setProfile((prev) => ({
+        ...prev,
+        name: result.nama || prev.name,
+        email: result.email || prev.email,
+        whatsapp: result.noHp || "",
+        kota: result.kota || "",
+      }));
       saveSession({
         ...user,
-        name: result.profile.name,
-        email: result.profile.email,
+        name: result.nama || profile.name.trim(),
+        email: result.email || profile.email,
       });
-      notify.success("Profil diperbarui.");
+      notify.success("Profil berhasil diperbarui.");
     } catch {
       setFieldErrors({ form: "Profil belum dapat disimpan. Coba lagi." });
     } finally {
@@ -185,9 +200,14 @@ export default function BuyerProfilePage() {
   const changePassword = async (event) => {
     event.preventDefault();
     setFieldErrors({});
-    if (newPassword.length < 8) {
+    if (!currentPassword) {
       return setFieldErrors({
-        newPassword: "Kata sandi baru minimal 8 karakter.",
+        password: "Masukkan kata sandi saat ini terlebih dahulu.",
+      });
+    }
+    if (newPassword.length < 6) {
+      return setFieldErrors({
+        newPassword: "Kata sandi baru minimal 6 karakter.",
       });
     }
     if (!getToken()) {
@@ -195,19 +215,26 @@ export default function BuyerProfilePage() {
         "Perubahan kata sandi tersedia setelah masuk dengan akun server."
       );
     }
+    setSavingPassword(true);
     try {
-      const response = await authFetch("/api/dashboard-user/profil/password", {
-        method: "POST",
+      const response = await authFetch("/api/profile", {
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify({
+          kataSandiLama: currentPassword,
+          kataSandiBaru: newPassword,
+        }),
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) {
         return setFieldErrors({
           password: result.error || "Kata sandi belum dapat diperbarui.",
         });
       }
-      await notify.success(result.message);
+      await notify.success(
+        "Kata sandi berhasil diperbarui. Silakan masuk kembali dengan kata sandi baru."
+      );
+      await authFetch("/api/logout", { method: "POST" }).catch(() => null);
       clearSession();
       clearToken();
       router.replace("/authentication/login");
@@ -215,29 +242,22 @@ export default function BuyerProfilePage() {
       setFieldErrors({
         password: "Kata sandi belum dapat diperbarui. Coba lagi.",
       });
+    } finally {
+      setSavingPassword(false);
     }
   };
 
-  const logoutEverywhere = async () => {
+  const logoutCurrentSession = async () => {
     const confirmed = await notify.confirm({
-      title: "Keluar dari semua perangkat?",
-      text: "Semua sesi akun akan dihentikan, termasuk perangkat ini. Kamu perlu masuk kembali.",
-      confirmText: "Keluar dari semua perangkat",
+      title: "Keluar dari Akun?",
+      text: "Sesi aktif pada perangkat ini akan dihentikan dan Anda akan diarahkan ke halaman login.",
+      confirmText: "Ya, Keluar",
       cancelText: "Batal",
       danger: true,
     });
     if (!confirmed) return;
-    if (!getToken()) {
-      clearSession();
-      clearToken();
-      router.replace("/authentication/login");
-      return;
-    }
-    const response = await authFetch("/api/dashboard-user/sesi", {
-      method: "DELETE",
-    });
-    if (!response.ok) {
-      return notify.error("Sesi perangkat belum dapat dihentikan.");
+    if (getToken()) {
+      await authFetch("/api/logout", { method: "POST" }).catch(() => null);
     }
     clearSession();
     clearToken();
@@ -446,6 +466,22 @@ export default function BuyerProfilePage() {
               )}
             </label>
 
+            <label className="block text-sm font-bold text-slate-800">
+              Kota Domisili
+              <input
+                value={profile.kota}
+                onChange={(event) =>
+                  setProfile((current) => ({
+                    ...current,
+                    kota: event.target.value,
+                  }))
+                }
+                placeholder="Contoh: Surabaya"
+                maxLength={100}
+                className={inputClass}
+              />
+            </label>
+
             <label className="flex items-start gap-3 text-sm">
               <input
                 type="checkbox"
@@ -520,7 +556,9 @@ export default function BuyerProfilePage() {
                 </p>
               )}
               <div className="pt-1">
-                <Button type="submit">Perbarui kata sandi</Button>
+                <Button type="submit" isLoading={savingPassword}>
+                  Perbarui kata sandi
+                </Button>
               </div>
             </form>
 
@@ -528,50 +566,20 @@ export default function BuyerProfilePage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="font-extrabold text-slate-900">
-                    Perangkat yang masuk
+                    Sesi Perangkat Aktif
                   </h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    Daftar sesi aktif akunmu.
+                    Anda sedang masuk pada perangkat ini sebagai{" "}
+                    <strong className="text-slate-700">
+                      {profile.email || user?.email}
+                    </strong>
+                    .
                   </p>
                 </div>
-                <Button variant="danger" size="sm" onClick={logoutEverywhere}>
-                  Keluar dari semua perangkat
+                <Button variant="danger" size="sm" onClick={logoutCurrentSession}>
+                  Keluar dari perangkat ini
                 </Button>
               </div>
-              {sessions.length ? (
-                <ul className="mt-4 divide-y divide-slate-100">
-                  {sessions.map((session) => (
-                    <li
-                      key={session.tokenId}
-                      className="flex flex-wrap justify-between gap-2 py-3 text-sm"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate font-semibold">
-                          {session.namaPerangkat}
-                        </span>
-                        <span className="text-xs text-slate-500">
-                          Masuk{" "}
-                          {new Intl.DateTimeFormat("id-ID", {
-                            dateStyle: "medium",
-                            timeStyle: "short",
-                            timeZone: "Asia/Jakarta",
-                          }).format(new Date(session.dibuatPada))}{" "}
-                          WIB
-                        </span>
-                      </span>
-                      {session.isCurrent && (
-                        <span className="h-fit rounded-full bg-brand-50 px-2.5 py-1 text-xs font-bold text-brand-700">
-                          Perangkat ini
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-4 text-sm text-slate-500">
-                  Tidak ada sesi perangkat aktif yang tercatat.
-                </p>
-              )}
             </section>
           </div>
         )}

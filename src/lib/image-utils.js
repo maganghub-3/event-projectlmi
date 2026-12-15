@@ -1,0 +1,33 @@
+const OPTIMIZABLE_REMOTE_HOSTS = new Set([
+  "images.unsplash.com",
+  "event.lmizakat.id",
+]);
+
+/**
+ * Menentukan apakah URL gambar aman dioptimalkan melalui `/_next/image`.
+ * - Path lokal raster (`/images/...` selain `.svg`) → true
+ * - Host eksternal yang terdaftar di `next.config.mjs` (`remotePatterns`) → true
+ * - Data URI (`data:`), Blob URL (`blob:`), SVG, atau host eksternal tak terdaftar → false
+ *   (tetap bisa dirender oleh `<Image unoptimized />` tanpa error runtime).
+ */
+export function isOptimizableImageSrc(src) {
+  if (!src || typeof src !== "string") return false;
+  const trimmed = src.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("data:") || trimmed.startsWith("blob:")) return false;
+
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    const pathname = trimmed.split("?")[0].split("#")[0].toLowerCase();
+    return !pathname.endsWith(".svg");
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return false;
+    const pathname = parsed.pathname.toLowerCase();
+    if (pathname.endsWith(".svg")) return false;
+    return OPTIMIZABLE_REMOTE_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}

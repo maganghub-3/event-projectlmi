@@ -19,10 +19,10 @@ import { getHomePath } from "@/lib/auth-utils";
 const getServerSessionSnapshot = () => null;
 
 const NAV_LINKS = [
-  { id: "event",   label: "Event" },
-  { id: "explore", label: "Explore", href: "/explore" },
-  { id: "blog",    label: "Blog & Berita" },
-  { id: "bantuan", label: "Bantuan" },
+  { id: "event",        label: "Event" },
+  { id: "explore",      label: "Explore", href: "/explore" },
+  { id: "blog",         label: "Blog & Berita" },
+  { id: "hubungi-kami", label: "Hubungi Kami", href: "/hubungi-kami" },
 ];
 
 export default function Navbar() {
@@ -88,10 +88,12 @@ export default function Navbar() {
     };
   }, [profileMenuOpen]);
 
-  // Jika di halaman explore / sub-kategori, aktifkan menu 'explore'; di home pakai scrollActiveId
+  // Jika di halaman explore / sub-kategori atau Hubungi Kami, aktifkan menu terkait; di home pakai scrollActiveId
   const activeId =
     pathname.startsWith("/explore") || pathname.startsWith("/sub-kategori")
       ? "explore"
+      : pathname.startsWith("/hubungi-kami")
+      ? "hubungi-kami"
       : scrollActiveId;
 
   // Kunci scroll halaman & dukung tombol Escape saat menu mobile layar penuh terbuka
@@ -121,18 +123,22 @@ export default function Navbar() {
       const line = window.innerHeight * 0.35;
       let current = "";
 
-      NAV_LINKS.forEach(({ id }) => {
+      const sectionLinks = NAV_LINKS.filter((item) => !item.href);
+
+      sectionLinks.forEach(({ id }) => {
         const el = document.getElementById(id);
         if (el && el.getBoundingClientRect().top <= line) {
           current = id;
         }
       });
 
-      // Saat sudah mentok di dasar halaman, aktifkan menu terakhir
+      // Saat sudah mentok di dasar halaman, aktifkan menu section terakhir di landing
       const atBottom =
         window.innerHeight + window.scrollY >=
         document.documentElement.scrollHeight - 2;
-      if (atBottom) current = NAV_LINKS[NAV_LINKS.length - 1].id;
+      if (atBottom && sectionLinks.length > 0) {
+        current = sectionLinks[sectionLinks.length - 1].id;
+      }
 
       setScrollActiveId((prev) => (prev === current ? prev : current));
     };
@@ -186,9 +192,9 @@ export default function Navbar() {
             <Image
               src="/images/LMIbiru.png"
               alt="LMI Event - Lembaga Manajemen Infaq"
-              width={112}
-              height={54}
-              priority
+              width={256}
+              height={124}
+              loading="eager"
               className="h-auto w-24 sm:w-28 transition-transform group-hover:scale-105"
             />
           </a>
@@ -250,13 +256,6 @@ export default function Navbar() {
 
           {/* Action Buttons */}
           <div className="hidden sm:flex items-center gap-3">
-            <Button
-              href="/hubungi-kami"
-              variant="primary"
-              className="bg-brand-600 hover:bg-brand-700"
-            >
-              Hubungi Kami
-            </Button>
             {session ? (
               <div className="relative" ref={profileMenuRef}>
                 <button
@@ -338,7 +337,7 @@ export default function Navbar() {
               <Button
                 href="/authentication/login"
                 variant="primary"
-                className="bg-[#ffaa22] hover:bg-gold-600 text-white hover:text-slate-50"
+                className="bg-[#ffaa22] hover:bg-gold-400 text-white font-bold"
               >
                 Masuk
               </Button>
@@ -383,8 +382,8 @@ export default function Navbar() {
               <Image
                 src="/images/LMIbiru.png"
                 alt="LMI Event - Lembaga Manajemen Infaq"
-                width={96}
-                height={46}
+                width={256}
+                height={124}
                 className="h-auto w-24"
               />
             </a>
@@ -403,7 +402,7 @@ export default function Navbar() {
             aria-label="Navigasi utama mobile"
             className="flex-1 overflow-y-auto px-5 py-6 animate-fade-up"
           >
-            <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+            <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-600">
               Menu Utama
             </p>
             <div className="mt-3 space-y-1.5">
@@ -455,7 +454,7 @@ export default function Navbar() {
             </div>
 
             <div className="mt-6 border-t border-slate-100 pt-5">
-              <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-400">
+              <p className="px-3 text-xs font-bold uppercase tracking-wider text-slate-600">
                 Lainnya
               </p>
               <div className="mt-2.5 space-y-1">
@@ -529,22 +528,11 @@ export default function Navbar() {
                 size="lg"
                 fullWidth
                 onClick={() => setMobileMenuOpen(false)}
-                className="bg-[#ffaa22] hover:bg-gold-600 text-white hover:text-slate-50 shadow-sm"
+                className="bg-[#ffaa22] hover:bg-gold-600 text-slate-900 hover:text-slate-950 font-bold shadow-sm"
               >
                 Masuk / Daftar Akun
               </Button>
             )}
-            <Button
-              href="/hubungi-kami"
-              onClick={() => setMobileMenuOpen(false)}
-              variant="primary"
-              rounded="2xl"
-              size="lg"
-              fullWidth
-              rightIcon={<Icon name="arrowRight" className="h-4 w-4" />}
-            >
-              Hubungi Kami
-            </Button>
           </div>
         </div>
       )}

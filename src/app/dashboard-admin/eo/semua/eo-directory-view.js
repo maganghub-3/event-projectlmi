@@ -1,118 +1,100 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Inbox, Search, X } from "lucide-react";
+import { AlertCircle, Inbox, RefreshCw, RotateCcw, Search, X } from "lucide-react";
 import Button from "@/components/ui/button";
 import { FormSelect } from "@/components/ui/form-select";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   DataTable,
   DataTableBody,
   DataTableCell,
   DataTableHead,
   DataTableRow,
-  DataTableSortableTh,
   DataTableTh,
   StatusBadge,
   TablePagination,
 } from "@/components/table";
 import {
   EO_DEFAULT_PAGE_SIZE,
-  EO_JENIS_FILTER_OPTIONS,
-  EO_JENIS_LABELS,
   EO_PAGE_SIZE_OPTIONS,
+  EO_SKELETON_ROW_COUNT,
 } from "@/constants/eo-applications";
 import {
-  formatRupiah,
-  useAdminStore,
-} from "@/data/admin-dashboard-store";
+  formatIndonesianDateShort,
+  getPenyelenggaraList,
+} from "@/features/organizers/api";
 
-const VERIF_META = {
-  TERVERIFIKASI: { label: "Terverifikasi", tone: "success", order: 1 },
-  MENUNGGU: { label: "Menunggu verifikasi", tone: "warning", order: 2 },
-  BELUM: { label: "Belum diajukan", tone: "neutral", order: 3 },
-  DITANGGUHKAN: { label: "Ditangguhkan", tone: "danger", order: 4 },
-};
-
-const BANK_META = {
-  TERVERIFIKASI: { label: "Terverifikasi", tone: "success" },
-  MENUNGGU_VERIFIKASI: { label: "Menunggu", tone: "warning" },
-  BELUM_DIVERIFIKASI: { label: "Belum verifikasi", tone: "neutral" },
+const STATUS_META = {
+  AKTIF: { label: "Aktif", tone: "success" },
+  NONAKTIF: { label: "Nonaktif", tone: "danger" },
 };
 
 const STATUS_FILTER_OPTIONS = [
   { value: "ALL", label: "Semua status" },
-  { value: "TERVERIFIKASI", label: "Terverifikasi" },
-  { value: "MENUNGGU", label: "Menunggu verifikasi" },
-  { value: "BELUM", label: "Belum diajukan" },
-  { value: "DITANGGUHKAN", label: "Ditangguhkan" },
+  { value: "AKTIF", label: "Aktif" },
+  { value: "NONAKTIF", label: "Nonaktif" },
 ];
 
 export default function EoDirectoryView() {
   const router = useRouter();
-  const { data } = useAdminStore();
-
-  const [search, setSearch] = useState("");
-  const [jenisFilter, setJenisFilter] = useState("ALL");
+  const [searchInput, setSearchInput] = useState("");
+  const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
-  const [sortBy, setSortBy] = useState("revenue");
-  const [sortDir, setSortDir] = useState("desc");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(EO_DEFAULT_PAGE_SIZE);
-
-  const organizers = data.organizers || [];
-  const q = search.trim().toLowerCase();
-
-  const filtered = organizers.filter((eo) => {
-    if (q) {
-      const match =
-        eo.name.toLowerCase().includes(q) ||
-        eo.picName.toLowerCase().includes(q) ||
-        eo.city.toLowerCase().includes(q);
-      if (!match) return false;
-    }
-    if (jenisFilter !== "ALL" && eo.jenis !== jenisFilter) return false;
-    if (statusFilter !== "ALL" && eo.statusVerifikasi !== statusFilter) {
-      return false;
-    }
-    return true;
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retryTick, setRetryTick] = useState(0);
+  const [result, setResult] = useState({
+    items: [],
+    meta: { page: 1, limit: EO_DEFAULT_PAGE_SIZE, total: 0, totalPages: 1 },
   });
 
-  const dir = sortDir === "desc" ? -1 : 1;
-  const sorted = [...filtered].sort((a, b) => {
-    if (sortBy === "events") {
-      return ((a.eventsCount || 0) - (b.eventsCount || 0)) * dir;
-    }
-    if (sortBy === "status") {
-      const oa = VERIF_META[a.statusVerifikasi]?.order ?? 99;
-      const ob = VERIF_META[b.statusVerifikasi]?.order ?? 99;
-      return (oa - ob) * dir;
-    }
-    return ((a.totalRevenue || 0) - (b.totalRevenue || 0)) * dir;
-  });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchQuery(searchInput.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
 
-  const total = sorted.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const pageRows = sorted.slice((safePage - 1) * pageSize, safePage * pageSize);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const res = await getPenyelenggaraList({
+          q: searchQuery,
+          status: statusFilter,
+          page,
+          limit: pageSize,
+        });
+        if (!active) return;
+        setResult(res);
+      } catch (err) {
+        if (!active) return;
+        setError(err?.message || "Gagal memuat daftar penyelenggara.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [searchQuery, statusFilter, page, pageSize, retryTick]);
 
-  const hasActiveFilters = Boolean(
-    q || jenisFilter !== "ALL" || statusFilter !== "ALL"
-  );
-
-  const handleSort = (columnKey) => {
-    if (sortBy === columnKey) {
-      setSortDir((prev) => (prev === "asc" ? "desc" : "asc"));
-    } else {
-      setSortBy(columnKey);
-      setSortDir(columnKey === "status" ? "asc" : "desc");
-    }
-  };
+  const hasActiveFilters = Boolean(searchQuery || statusFilter !== "ALL");
+  const total = Number(result.meta?.total ?? result.items.length);
+  const totalPages = Math.max(1, Number(result.meta?.totalPages ?? 1));
 
   const handleClearFilters = () => {
-    setSearch("");
-    setJenisFilter("ALL");
+    setSearchInput("");
+    setSearchQuery("");
     setStatusFilter("ALL");
     setPage(1);
   };
@@ -122,29 +104,23 @@ export default function EoDirectoryView() {
       {/* Panel Pencarian & Filter */}
       <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
-          <div className="relative sm:col-span-2 lg:col-span-6">
+          <div className="relative sm:col-span-2 lg:col-span-8">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
             />
             <input
               type="search"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Cari nama organisasi, PIC, atau kota..."
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Cari nama penyelenggara atau email kontak..."
               aria-label="Cari penyelenggara"
               className="h-10 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 text-xs font-medium text-slate-900 placeholder:text-slate-500 outline-none focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600/25"
             />
-            {search && (
+            {searchInput && (
               <button
                 type="button"
-                onClick={() => {
-                  setSearch("");
-                  setPage(1);
-                }}
+                onClick={() => setSearchInput("")}
                 aria-label="Bersihkan pencarian"
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
@@ -153,21 +129,7 @@ export default function EoDirectoryView() {
             )}
           </div>
 
-          <div className="lg:col-span-3">
-            <FormSelect
-              name="dirJenisFilter"
-              value={jenisFilter}
-              onValueChange={(val) => {
-                setJenisFilter(val);
-                setPage(1);
-              }}
-              options={EO_JENIS_FILTER_OPTIONS}
-              aria-label="Filter jenis penyelenggara"
-              triggerClassName="h-10 rounded-xl border-slate-300 text-xs text-slate-800"
-            />
-          </div>
-
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-4">
             <FormSelect
               name="dirStatusFilter"
               value={statusFilter}
@@ -184,57 +146,48 @@ export default function EoDirectoryView() {
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
           <p className="font-semibold text-slate-700 tabular-nums">
-            {total} penyelenggara
+            {loading ? "Memuat penyelenggara..." : `${total} penyelenggara`}
           </p>
-          {hasActiveFilters && (
+          <div className="flex items-center gap-2">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold text-brand-700 hover:bg-brand-50 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Hapus filter</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleClearFilters}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold text-brand-700 hover:bg-brand-50 cursor-pointer"
+              onClick={() => setRetryTick((v) => v + 1)}
+              disabled={loading}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold text-slate-600 hover:bg-slate-100 hover:text-slate-900 cursor-pointer disabled:opacity-50"
             >
-              <X className="h-3.5 w-3.5" />
-              <span>Hapus filter</span>
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              />
+              <span>Muat ulang</span>
             </button>
-          )}
+          </div>
         </div>
       </div>
 
       {/* Tabel Direktori Penyelenggara */}
       <DataTable
         caption="Daftar seluruh penyelenggara (EO) terdaftar di platform LMI Event"
-        tableClassName="min-w-170 lg:min-w-220"
+        tableClassName="min-w-170"
       >
         <DataTableHead>
           <tr>
             <DataTableTh stickyLeft className="px-4">
-              Organisasi
+              Penyelenggara
             </DataTableTh>
-            <DataTableTh>PIC</DataTableTh>
-            <DataTableTh className="hidden lg:table-cell">Rekening</DataTableTh>
-            <DataTableSortableTh
-              label="Event"
-              columnKey="events"
-              sortBy={sortBy}
-              sortDir={sortDir}
-              onSort={handleSort}
-              align="center"
-            />
-            <DataTableSortableTh
-              label="Total Transaksi"
-              columnKey="revenue"
-              sortBy={sortBy}
-              sortDir={sortDir}
-              onSort={handleSort}
-              align="right"
-            />
-            <DataTableSortableTh
-              label="Status"
-              columnKey="status"
-              sortBy={sortBy}
-              sortDir={sortDir}
-              onSort={handleSort}
-              align="left"
-            />
+            <DataTableTh>Akun Admin EO</DataTableTh>
+            <DataTableTh align="center">Event</DataTableTh>
+            <DataTableTh>Terdaftar</DataTableTh>
+            <DataTableTh>Status</DataTableTh>
             <DataTableTh align="right" className="px-4">
               Aksi
             </DataTableTh>
@@ -242,15 +195,73 @@ export default function EoDirectoryView() {
         </DataTableHead>
 
         <DataTableBody>
-          {pageRows.length === 0 ? (
+          {loading &&
+            Array.from({ length: EO_SKELETON_ROW_COUNT }).map((_, idx) => (
+              <DataTableRow key={`sk-${idx}`} aria-hidden="true">
+                <DataTableCell stickyLeft className="px-4 py-3.5">
+                  <Skeleton className="h-4 w-44 rounded-md" />
+                  <Skeleton className="mt-1.5 h-3 w-36 rounded-md" />
+                </DataTableCell>
+                <DataTableCell className="py-3.5">
+                  <Skeleton className="h-4 w-36 rounded-md" />
+                </DataTableCell>
+                <DataTableCell className="py-3.5 text-center">
+                  <Skeleton className="mx-auto h-4 w-8 rounded-md" />
+                </DataTableCell>
+                <DataTableCell className="py-3.5">
+                  <Skeleton className="h-4 w-24 rounded-md" />
+                </DataTableCell>
+                <DataTableCell className="py-3.5">
+                  <Skeleton className="h-6 w-20 rounded-full" />
+                </DataTableCell>
+                <DataTableCell className="px-4 py-3.5 text-right">
+                  <Skeleton className="ml-auto h-8 w-16 rounded-lg" />
+                </DataTableCell>
+              </DataTableRow>
+            ))}
+
+          {!loading && error && (
             <tr>
-              <td colSpan={7} className="px-6 py-14 text-center">
+              <td colSpan={6} className="px-6 py-14 text-center">
+                <div className="mx-auto flex max-w-md flex-col items-center gap-2.5">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-rose-50 text-rose-700">
+                    <AlertCircle className="h-5 w-5" />
+                  </span>
+                  <p className="text-sm font-bold text-slate-900">
+                    Gagal memuat direktori penyelenggara
+                  </p>
+                  <p className="text-xs text-slate-600">{error}</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    rounded="xl"
+                    onClick={() => setRetryTick((v) => v + 1)}
+                    leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                  >
+                    Coba lagi
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          )}
+
+          {!loading && !error && result.items.length === 0 && (
+            <tr>
+              <td colSpan={6} className="px-6 py-14 text-center">
                 <div className="mx-auto flex max-w-md flex-col items-center gap-2">
                   <span className="flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-600">
                     <Inbox className="h-5 w-5" />
                   </span>
                   <p className="text-sm font-bold text-slate-900">
-                    Tidak ada penyelenggara yang sesuai dengan filter.
+                    {hasActiveFilters
+                      ? "Tidak ada penyelenggara yang sesuai dengan filter."
+                      : "Belum ada penyelenggara yang aktif di database."}
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    {hasActiveFilters
+                      ? "Coba ubah kata kunci pencarian atau hapus filter."
+                      : "Penyelenggara akan muncul otomatis setelah pengajuan EO disetujui Super Admin."}
                   </p>
                   {hasActiveFilters && (
                     <Button
@@ -266,14 +277,14 @@ export default function EoDirectoryView() {
                 </div>
               </td>
             </tr>
-          ) : (
-            pageRows.map((eo) => {
+          )}
+
+          {!loading &&
+            !error &&
+            result.items.map((eo) => {
               const detailHref = `/dashboard-admin/eo/semua/${encodeURIComponent(eo.id)}`;
-              const verifMeta =
-                VERIF_META[eo.statusVerifikasi] || VERIF_META.BELUM;
-              const bankMeta =
-                BANK_META[eo.rekening?.status] || BANK_META.BELUM_DIVERIFIKASI;
-              const subtitle = `${EO_JENIS_LABELS[eo.jenis] || eo.jenis} · ${eo.city}`;
+              const statusMeta = STATUS_META[eo.status] || STATUS_META.AKTIF;
+              const eventCount = eo._count?.event ?? 0;
 
               return (
                 <DataTableRow
@@ -281,42 +292,39 @@ export default function EoDirectoryView() {
                   interactive
                   onClick={() => router.push(detailHref)}
                 >
-                  <DataTableCell stickyLeft className="max-w-56 px-4">
+                  <DataTableCell stickyLeft className="max-w-60 px-4">
                     <Link
                       href={detailHref}
                       onClick={(e) => e.stopPropagation()}
-                      title={eo.name}
-                      className="block truncate rounded font-bold text-slate-900 transition group-hover:text-brand-700 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600"
+                      title={eo.nama}
+                      className="block truncate rounded font-bold text-slate-900 transition group-hover:text-brand-700 hover:underline"
                     >
-                      {eo.name}
+                      {eo.nama}
                     </Link>
-                    <p title={subtitle} className="mt-0.5 truncate text-[11px] text-slate-600">
-                      {subtitle}
+                    <p className="mt-0.5 truncate text-[11px] text-slate-600">
+                      {eo.emailKontak || eo.pengguna?.email || "—"}
                     </p>
                   </DataTableCell>
-                  <DataTableCell className="max-w-40">
-                    <span title={eo.picName} className="block truncate font-medium text-slate-800">
-                      {eo.picName}
-                    </span>
-                  </DataTableCell>
-                  <DataTableCell className="hidden whitespace-nowrap lg:table-cell">
-                    <p className="font-semibold text-slate-800">
-                      {eo.rekening?.namaBank || "—"}
+                  <DataTableCell className="max-w-52">
+                    <p className="truncate font-medium text-slate-800">
+                      {eo.pengguna?.nama || "—"}
                     </p>
-                    <p className="mt-0.5 text-[11px] text-slate-600">
-                      {bankMeta.label}
-                    </p>
+                    {eo.pengguna?.email && (
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-500">
+                        {eo.pengguna.email}
+                      </p>
+                    )}
                   </DataTableCell>
                   <DataTableCell className="whitespace-nowrap text-center font-bold text-slate-800 tabular-nums">
-                    {eo.eventsCount || 0}
+                    {eventCount}
                   </DataTableCell>
-                  <DataTableCell className="whitespace-nowrap text-right font-bold text-slate-900 tabular-nums">
-                    {formatRupiah(eo.totalRevenue)}
+                  <DataTableCell className="whitespace-nowrap text-xs text-slate-600">
+                    {formatIndonesianDateShort(eo.dibuatPada)}
                   </DataTableCell>
                   <DataTableCell className="whitespace-nowrap">
                     <StatusBadge
-                      label={verifMeta.label}
-                      tone={verifMeta.tone}
+                      label={statusMeta.label}
+                      tone={statusMeta.tone}
                     />
                   </DataTableCell>
                   <DataTableCell
@@ -335,18 +343,18 @@ export default function EoDirectoryView() {
                   </DataTableCell>
                 </DataTableRow>
               );
-            })
-          )}
+            })}
         </DataTableBody>
       </DataTable>
 
-      {total > 0 && (
+      {!error && total > 0 && (
         <TablePagination
-          page={safePage}
+          page={page}
           totalPages={totalPages}
           pageSize={pageSize}
           total={total}
           pageSizeOptions={EO_PAGE_SIZE_OPTIONS}
+          loading={loading}
           selectName="dirPageSize"
           onPageChange={setPage}
           onPageSizeChange={(nextSize) => {

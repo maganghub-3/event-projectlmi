@@ -343,7 +343,7 @@ export default function HubungiKamiPage() {
             </div>
 
             <Link
-              href="/#bantuan"
+              href="/faq"
               className="group flex items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 transition hover:border-brand-300 hover:shadow-md"
             >
               <span>

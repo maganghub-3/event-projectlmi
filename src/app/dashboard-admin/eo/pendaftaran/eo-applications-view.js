@@ -2,9 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Search, X } from "lucide-react";
+import { RefreshCw, Search, X } from "lucide-react";
 import { DatePicker } from "@/components/ui/date-picker";
-import { FormSelect } from "@/components/ui/form-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TablePagination } from "@/components/table";
 import {
@@ -12,7 +11,6 @@ import {
   EO_APPLICATION_STATUS_META,
   EO_APPLICATION_STATUS_TABS,
   EO_DEFAULT_PAGE_SIZE,
-  EO_JENIS_FILTER_OPTIONS,
   EO_PAGE_SIZE_OPTIONS,
   EO_SKELETON_ROW_COUNT,
 } from "@/constants/eo-applications";
@@ -20,7 +18,7 @@ import { getEoApplications } from "@/features/organizers/api";
 import EoApplicationsTable from "./eo-applications-table";
 
 const VALID_STATUS_IDS = new Set(EO_APPLICATION_STATUS_TABS.map((t) => t.id));
-const VALID_SORT_KEYS = new Set(["submittedAt", "documents", "status"]);
+const VALID_SORT_KEYS = new Set(["submittedAt", "status"]);
 const VALID_PAGE_SIZES = new Set(EO_PAGE_SIZE_OPTIONS);
 
 export function EoApplicationsPageSkeleton() {
@@ -28,13 +26,13 @@ export function EoApplicationsPageSkeleton() {
     <div className="space-y-4" role="status" aria-live="polite">
       <span className="sr-only">Memuat daftar pengajuan EO...</span>
       <div className="flex flex-wrap gap-2">
-        {Array.from({ length: 5 }).map((_, i) => (
+        {Array.from({ length: 4 }).map((_, i) => (
           <Skeleton key={i} className="h-9 w-36 rounded-xl" />
         ))}
       </div>
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, i) => (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
             <Skeleton key={i} className="h-10 w-full rounded-xl" />
           ))}
         </div>
@@ -55,21 +53,20 @@ export default function EoApplicationsView() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  // Baca seluruh keadaan dari parameter URL
   const rawStatus = searchParams.get("status") || "";
-  const activeStatus = VALID_STATUS_IDS.has(rawStatus)
-    ? rawStatus
-    : EO_APPLICATION_STATUS.MENUNGGU_TINJAUAN;
+  const normalizedRawStatus =
+    rawStatus === "MENUNGGU_TINJAUAN" ? EO_APPLICATION_STATUS.MENUNGGU : rawStatus;
+  const activeStatus = VALID_STATUS_IDS.has(normalizedRawStatus)
+    ? normalizedRawStatus
+    : EO_APPLICATION_STATUS.MENUNGGU;
 
   const urlQuery = searchParams.get("q") || "";
-  const jenisFilter = searchParams.get("jenis") || "ALL";
-  const cityFilter = searchParams.get("kota") || "ALL";
   const dateFrom = searchParams.get("dari") || "";
   const dateTo = searchParams.get("sampai") || "";
 
   const rawSortBy = searchParams.get("urut") || "";
   const sortBy = VALID_SORT_KEYS.has(rawSortBy) ? rawSortBy : "submittedAt";
-  const sortDir = searchParams.get("arah") === "desc" ? "desc" : "asc";
+  const sortDir = searchParams.get("arah") === "asc" ? "asc" : "desc";
 
   const rawPage = Number(searchParams.get("hal") || "1");
   const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.floor(rawPage) : 1;
@@ -79,16 +76,10 @@ export default function EoApplicationsView() {
     ? rawPageSize
     : EO_DEFAULT_PAGE_SIZE;
 
-  const forceErrorParam = searchParams.get("galat") === "1";
-
-  // State input pencarian lokal untuk debounce
   const [searchInput, setSearchInput] = useState(urlQuery);
-
-  // State hasil pemuatan API
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryTick, setRetryTick] = useState(0);
-  const [dismissedForceError, setDismissedForceError] = useState(false);
   const [result, setResult] = useState({
     items: [],
     total: 0,
@@ -96,13 +87,11 @@ export default function EoApplicationsView() {
     pageSize: EO_DEFAULT_PAGE_SIZE,
     totalPages: 1,
     statusCounts: {
-      MENUNGGU_TINJAUAN: 0,
-      MENUNGGU_EO: 0,
+      MENUNGGU: 0,
       DISETUJUI: 0,
       DITOLAK: 0,
       SEMUA: 0,
     },
-    cities: [],
   });
 
   const updateUrlParams = useCallback(
@@ -114,12 +103,9 @@ export default function EoApplicationsView() {
           value === null ||
           value === undefined ||
           value === "" ||
-          (key === "status" &&
-            value === EO_APPLICATION_STATUS.MENUNGGU_TINJAUAN) ||
-          (key === "jenis" && value === "ALL") ||
-          (key === "kota" && value === "ALL") ||
+          (key === "status" && value === EO_APPLICATION_STATUS.MENUNGGU) ||
           (key === "urut" && value === "submittedAt") ||
-          (key === "arah" && value === "asc") ||
+          (key === "arah" && value === "desc") ||
           (key === "hal" && Number(value) === 1) ||
           (key === "perHal" && Number(value) === EO_DEFAULT_PAGE_SIZE);
 
@@ -140,7 +126,6 @@ export default function EoApplicationsView() {
     [pathname, router, searchParams]
   );
 
-  // Sinkronkan input pencarian saat pengguna menekan tombol Back/Forward browser
   useEffect(() => {
     const onPopState = () => {
       const currentQ =
@@ -151,7 +136,6 @@ export default function EoApplicationsView() {
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Debounce pencarian nama organisasi / PIC (300ms) -> simpan ke URL & reset ke halaman 1
   useEffect(() => {
     const trimmedInput = searchInput.trim();
     if (trimmedInput === urlQuery.trim()) return undefined;
@@ -163,7 +147,6 @@ export default function EoApplicationsView() {
     return () => clearTimeout(timer);
   }, [searchInput, updateUrlParams, urlQuery]);
 
-  // Muat data dari lapisan API setiap kali parameter URL berubah atau tombol Coba lagi ditekan
   useEffect(() => {
     let active = true;
 
@@ -171,19 +154,15 @@ export default function EoApplicationsView() {
       setLoading(true);
       setError("");
       try {
-        const shouldSimulateError = forceErrorParam && !dismissedForceError;
         const response = await getEoApplications({
           status: activeStatus,
           q: urlQuery,
-          jenis: jenisFilter,
-          city: cityFilter,
           dateFrom,
           dateTo,
           sortBy,
           sortDir,
           page,
           pageSize,
-          simulateError: shouldSimulateError,
         });
         if (!active) return;
         setResult(response);
@@ -202,69 +181,25 @@ export default function EoApplicationsView() {
     return () => {
       active = false;
     };
-  }, [
-    activeStatus,
-    urlQuery,
-    jenisFilter,
-    cityFilter,
-    dateFrom,
-    dateTo,
-    sortBy,
-    sortDir,
-    page,
-    pageSize,
-    forceErrorParam,
-    dismissedForceError,
-    retryTick,
-  ]);
+  }, [activeStatus, urlQuery, dateFrom, dateTo, sortBy, sortDir, page, pageSize, retryTick]);
 
-  const hasActiveFilters = Boolean(
-    urlQuery.trim() ||
-      (jenisFilter && jenisFilter !== "ALL") ||
-      (cityFilter && cityFilter !== "ALL") ||
-      dateFrom ||
-      dateTo
-  );
+  const hasActiveFilters = Boolean(urlQuery.trim() || dateFrom || dateTo);
 
   const handleSort = (columnKey) => {
     if (sortBy === columnKey) {
       const nextDir = sortDir === "asc" ? "desc" : "asc";
       updateUrlParams({ urut: columnKey, arah: nextDir }, { resetPage: false });
     } else {
-      updateUrlParams({ urut: columnKey, arah: "asc" }, { resetPage: false });
+      updateUrlParams({ urut: columnKey, arah: "desc" }, { resetPage: false });
     }
   };
 
   const handleClearFilters = () => {
     setSearchInput("");
-    updateUrlParams(
-      {
-        q: "",
-        jenis: "ALL",
-        kota: "ALL",
-        dari: "",
-        sampai: "",
-      },
-      { resetPage: true }
-    );
+    updateUrlParams({ q: "", dari: "", sampai: "" }, { resetPage: true });
   };
 
-  const handleRetry = () => {
-    if (forceErrorParam) setDismissedForceError(true);
-    setRetryTick((prev) => prev + 1);
-  };
-
-  const cityOptions = [
-    { value: "ALL", label: "Semua kota" },
-    ...result.cities.map((c) => ({ value: c, label: c })),
-  ];
-  if (
-    cityFilter !== "ALL" &&
-    !cityOptions.some((opt) => opt.value === cityFilter)
-  ) {
-    cityOptions.push({ value: cityFilter, label: cityFilter });
-  }
-
+  const handleRetry = () => setRetryTick((prev) => prev + 1);
   const currentQueryString = searchParams.toString();
 
   return (
@@ -320,8 +255,7 @@ export default function EoApplicationsView() {
       {/* 2. PANEL PENCARIAN & FILTER */}
       <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
-          {/* Kolom Pencarian (Organisasi / PIC) */}
-          <div className="relative sm:col-span-2 lg:col-span-4">
+          <div className="relative sm:col-span-2 lg:col-span-6">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"
@@ -330,8 +264,8 @@ export default function EoApplicationsView() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Cari nama organisasi atau PIC..."
-              aria-label="Cari nama organisasi atau PIC"
+              placeholder="Cari nama penyelenggara atau email..."
+              aria-label="Cari nama penyelenggara atau email"
               className="h-10 w-full rounded-xl border border-slate-300 bg-white pl-9 pr-8 text-base sm:text-xs font-medium text-slate-900 placeholder:text-slate-500 outline-none transition focus-visible:border-brand-600 focus-visible:ring-2 focus-visible:ring-brand-600/25"
             />
             {searchInput && (
@@ -349,36 +283,7 @@ export default function EoApplicationsView() {
             )}
           </div>
 
-          {/* Filter Jenis */}
-          <div className="lg:col-span-2">
-            <FormSelect
-              name="filterJenisEo"
-              value={jenisFilter}
-              onValueChange={(val) =>
-                updateUrlParams({ jenis: val }, { resetPage: true })
-              }
-              options={EO_JENIS_FILTER_OPTIONS}
-              aria-label="Filter jenis penyelenggara"
-              triggerClassName="h-10 rounded-xl border-slate-300 text-xs text-slate-800"
-            />
-          </div>
-
-          {/* Filter Kota */}
-          <div className="lg:col-span-2">
-            <FormSelect
-              name="filterKotaEo"
-              value={cityFilter}
-              onValueChange={(val) =>
-                updateUrlParams({ kota: val }, { resetPage: true })
-              }
-              options={cityOptions}
-              aria-label="Filter kota penyelenggara"
-              triggerClassName="h-10 rounded-xl border-slate-300 text-xs text-slate-800"
-            />
-          </div>
-
-          {/* Rentang Tanggal: Dari */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-3">
             <DatePicker
               name="dariTanggal"
               value={dateFrom}
@@ -390,8 +295,7 @@ export default function EoApplicationsView() {
             />
           </div>
 
-          {/* Rentang Tanggal: Sampai */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-3">
             <DatePicker
               name="sampaiTanggal"
               value={dateTo}
@@ -404,26 +308,39 @@ export default function EoApplicationsView() {
           </div>
         </div>
 
-        {/* Baris Jumlah Hasil & Hapus Filter */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 text-xs">
           <p className="font-semibold text-slate-700 tabular-nums" aria-live="polite">
             {loading ? (
-              <span className="text-slate-600">Memuat pengajuan...</span>
+              <span className="text-slate-600">Memuat pengajuan dari server...</span>
             ) : (
               <span>{result.total} pengajuan</span>
             )}
           </p>
 
-          {hasActiveFilters && (
+          <div className="flex items-center gap-2">
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-brand-700 transition hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
+              >
+                <X aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Hapus filter</span>
+              </button>
+            )}
             <button
               type="button"
-              onClick={handleClearFilters}
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-brand-700 transition hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 cursor-pointer"
+              onClick={handleRetry}
+              disabled={loading}
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 cursor-pointer disabled:opacity-50"
             >
-              <X aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Hapus filter</span>
+              <RefreshCw
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
+              />
+              <span>Muat ulang</span>
             </button>
-          )}
+          </div>
         </div>
       </div>
 
@@ -442,7 +359,7 @@ export default function EoApplicationsView() {
         currentQueryString={currentQueryString}
       />
 
-      {/* 4. PAGINATION & UKURAN HALAMAN (komponen umum) */}
+      {/* 4. PAGINATION */}
       {!error && (result.total > 0 || loading) && (
         <TablePagination
           page={result.page}
