@@ -4,7 +4,7 @@ import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 
 // helper function
 const VISIBILITAS = ["PUBLIK", "PRIVAT"];
-const STATUS = ["DRAFT", "PUBLISH"];
+const STATUS = ["DRAFT", "PUBLISH", "DIHAPUS"];
 const STRING_FIELDS = [
   "nama",
   "poster",
@@ -12,20 +12,52 @@ const STRING_FIELDS = [
   "googleMapsLink",
   "kota",
   "deskripsi",
-  "syaratKetentuan",
 ];
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
 }
 
+//Validasi input array teks (bullet)
+function parseStringArray(value, field, { maxItems = 20, maxLen = 200 } = {}) {
+  if (value === undefined) return { value: undefined };
+  if (value === null) return { value: [] };
+  if (!Array.isArray(value)) return { error: `${field} harus berupa array` };
+  if (value.length > maxItems) return { error: `${field} maksimal ${maxItems} item` };
+  const items = value
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter((item) => item.length > 0);
+  if (items.some((item) => item.length > maxLen)) {
+    return { error: `setiap item ${field} maksimal ${maxLen} karakter` };
+  }
+  return { value: items };
+}
+
+function parseBenefit(value) {
+  return parseStringArray(value, "benefit");
+}
+
+function parseSyaratKetentuan(value) {
+  return parseStringArray(value, "syaratKetentuan", { maxItems: 30, maxLen: 500 });
+}
+
 async function resolveKategoriPatch(body, existing) {
-  const hasKategori = Object.prototype.hasOwnProperty.call(body, "kategoriEventId");
-  const hasSub = Object.prototype.hasOwnProperty.call(body, "subKategoriEventId");
+  const hasKategori = Object.prototype.hasOwnProperty.call(
+    body,
+    "kategoriEventId",
+  );
+  const hasSub = Object.prototype.hasOwnProperty.call(
+    body,
+    "subKategoriEventId",
+  );
   if (!hasKategori && !hasSub) return { data: {} };
 
-  let kategoriEventId = hasKategori ? body.kategoriEventId : existing.kategoriEventId;
-  let subKategoriEventId = hasSub ? body.subKategoriEventId : existing.subKategoriEventId;
+  let kategoriEventId = hasKategori
+    ? body.kategoriEventId
+    : existing.kategoriEventId;
+  let subKategoriEventId = hasSub
+    ? body.subKategoriEventId
+    : existing.subKategoriEventId;
 
   if (kategoriEventId === null) {
     return { data: { kategoriEventId: null, subKategoriEventId: null } };
@@ -56,7 +88,10 @@ async function resolveKategoriPatch(body, existing) {
   }
 
   return {
-    data: { kategoriEventId: kategoriEventId.trim(), subKategoriEventId: subId },
+    data: {
+      kategoriEventId: kategoriEventId.trim(),
+      subKategoriEventId: subId,
+    },
   };
 }
 
@@ -74,7 +109,9 @@ function validateBody(body) {
   const hasKategori =
     Object.prototype.hasOwnProperty.call(body, "kategoriEventId") ||
     Object.prototype.hasOwnProperty.call(body, "subKategoriEventId");
-  if (Object.keys(data).length === 0 && !hasKategori)
+  const hasBenefit = Object.prototype.hasOwnProperty.call(body, "benefit");
+  const hasSyarat = Object.prototype.hasOwnProperty.call(body, "syaratKetentuan");
+  if (Object.keys(data).length === 0 && !hasKategori && !hasBenefit && !hasSyarat)
     return { error: "Tidak ada data yang diperbarui" };
 
   for (const field of STRING_FIELDS) {
@@ -103,6 +140,21 @@ function validateBody(body) {
   if ("status" in data && !STATUS.includes(data.status))
     return { error: "status tidak valid" };
 
+  if (hasBenefit) {
+    const { value: benefitValue, error: benefitError } = parseBenefit(
+      body.benefit,
+    );
+    if (benefitError) return { error: benefitError };
+    data.benefit = benefitValue;
+  }
+  if (hasSyarat) {
+    const { value: syaratValue, error: syaratError } = parseSyaratKetentuan(
+      body.syaratKetentuan,
+    );
+    if (syaratError) return { error: syaratError };
+    data.syaratKetentuan = syaratValue;
+  }
+
   return { data };
 }
 
@@ -127,7 +179,10 @@ export async function GET(request, context) {
         { status: 404 },
       );
     }
-    if (!isAdmin && (event.status !== "PUBLISH" || event.visibilitas !== "PUBLIK")) {
+    if (
+      !isAdmin &&
+      (event.status !== "PUBLISH" || event.visibilitas !== "PUBLIK")
+    ) {
       return NextResponse.json(
         { error: "Event tidak ditemukan" },
         { status: 404 },
@@ -197,9 +252,17 @@ export async function PUT(request, context) {
       await resolveKategoriPatch(body, existing);
     if (kategoriError) return badRequest(kategoriError);
 
+    const updateData = { ...data, ...kategoriData };
+    if (updateData.status === "DIHAPUS") {
+      return badRequest("Gunakan DELETE untuk menghapus event");
+    }
+    if (updateData.status && updateData.status !== "DIHAPUS") {
+      updateData.dihapusPada = null;
+    }
+
     const event = await prisma.event.update({
       where: { id: eventId },
-      data: { ...data, ...kategoriData },
+      data: updateData,
       include: {
         kategoriEvent: { select: { id: true, label: true } },
         subKategoriEvent: { select: { id: true, label: true } },
@@ -215,3 +278,56 @@ export async function PUT(request, context) {
 }
 
 export const PATCH = PUT;
+
+export async function DELETE(request, context) {
+  const { user, response } = requireRole(request, "ADMIN_EVENT");
+  if (response) return response;
+
+  const eventId = Number((await context.params).id);
+  if (!Number.isInteger(eventId) || eventId <= 0) {
+    return badRequest("ID event tidak valid");
+  }
+
+  try {
+    const pengguna = await prisma.pengguna.findUnique({
+      where: { id: user.id },
+      select: { penyelenggaraId: true },
+    });
+    if (!pengguna?.penyelenggaraId) {
+      return badRequest("Akun admin belum terhubung ke penyelenggara");
+    }
+
+    const existing = await prisma.event.findUnique({
+      where: { id: eventId },
+      select: { id: true, penyelenggaraId: true, status: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Event tidak ditemukan" },
+        { status: 404 },
+      );
+    }
+    if (existing.penyelenggaraId !== pengguna.penyelenggaraId) {
+      return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+    }
+    if (existing.status === "DIHAPUS") {
+      return NextResponse.json({ message: "Event sudah dihapus" });
+    }
+
+    const event = await prisma.event.update({
+      where: { id: eventId },
+      data: { status: "DIHAPUS", dihapusPada: new Date() },
+      include: {
+        kategoriEvent: { select: { id: true, label: true } },
+        subKategoriEvent: { select: { id: true, label: true } },
+      },
+    });
+
+    return NextResponse.json({ message: "Event berhasil dihapus", event });
+  } catch (err) {
+    return NextResponse.json(
+      { error: "Gagal menghapus event" },
+      { status: 500 },
+    );
+  }
+}

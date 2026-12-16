@@ -14,13 +14,16 @@ export async function findOwnedEvent(user, eventId) {
 
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { id: true, penyelenggaraId: true },
+    select: { id: true, penyelenggaraId: true, status: true },
   });
   if (!event) {
     return { error: "Event tidak ditemukan", status: 404 };
   }
   if (event.penyelenggaraId !== pengguna.penyelenggaraId) {
     return { error: "Akses ditolak", status: 403 };
+  }
+  if (event.status === "DIHAPUS") {
+    return { error: "Event sudah dihapus", status: 400 };
   }
 
   return { event };

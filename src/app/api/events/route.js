@@ -32,8 +32,34 @@ async function resolveKategori(kategoriEventId, subKategoriEventId) {
   }
 
   return {
-    data: { kategoriEventId: kategoriEventId.trim(), subKategoriEventId: subId },
+    data: {
+      kategoriEventId: kategoriEventId.trim(),
+      subKategoriEventId: subId,
+    },
   };
+}
+
+// Validasi input array teks (bullet)
+function parseStringArray(value, field, { maxItems = 20, maxLen = 200 } = {}) {
+  if (value === undefined) return { value: undefined };
+  if (value === null) return { value: [] };
+  if (!Array.isArray(value)) return { error: `${field} harus berupa array` };
+  if (value.length > maxItems) return { error: `${field} maksimal ${maxItems} item` };
+  const items = value
+    .map((item) => (typeof item === "string" ? item.trim() : ""))
+    .filter((item) => item.length > 0);
+  if (items.some((item) => item.length > maxLen)) {
+    return { error: `setiap item ${field} maksimal ${maxLen} karakter` };
+  }
+  return { value: items };
+}
+
+function parseBenefit(value) {
+  return parseStringArray(value, "benefit");
+}
+
+function parseSyaratKetentuan(value) {
+  return parseStringArray(value, "syaratKetentuan", { maxItems: 30, maxLen: 500 });
 }
 
 export async function GET(request) {
@@ -63,7 +89,6 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
-  //autentikasi
   const { user, response } = requireRole(request, "ADMIN_EVENT");
   if (response) return response;
 
@@ -77,6 +102,7 @@ export async function POST(request) {
       kota,
       deskripsi,
       syaratKetentuan,
+      benefit,
       mulaiPada,
       selesaiPada,
       visibilitas,
@@ -110,6 +136,23 @@ export async function POST(request) {
       return NextResponse.json({ error: kategoriError }, { status: 400 });
     }
 
+        const { value: benefitValue, error: benefitError } = parseBenefit(benefit);
+    if (benefitError) {
+      return NextResponse.json({ error: benefitError }, { status: 400 });
+    }
+    const { value: syaratValue, error: syaratError } = parseSyaratKetentuan(syaratKetentuan);
+    if (syaratError) {
+      return NextResponse.json({ error: syaratError }, { status: 400 });
+    }
+
+    const initialStatus = status ?? "DRAFT";
+    if (initialStatus === "DIHAPUS") {
+      return NextResponse.json(
+        { error: "Status event tidak valid" },
+        { status: 400 },
+      );
+    }
+
     const event = await prisma.event.create({
       data: {
         penyelenggaraId: pengguna.penyelenggaraId,
@@ -119,11 +162,12 @@ export async function POST(request) {
         googleMapsLink: googleMapsLink ?? null,
         kota: kota ?? null,
         deskripsi: deskripsi ?? null,
-        syaratKetentuan: syaratKetentuan ?? null,
+        ...(syaratValue !== undefined ? { syaratKetentuan: syaratValue } : {}),
+        ...(benefitValue !== undefined ? { benefit: benefitValue } : {}),
         mulaiPada: new Date(mulaiPada),
         selesaiPada: selesaiPada ? new Date(selesaiPada) : null,
         visibilitas: visibilitas ?? "PUBLIK",
-        status: status ?? "DRAFT",
+        status: initialStatus,
         ...kategoriData,
       },
       include: {
