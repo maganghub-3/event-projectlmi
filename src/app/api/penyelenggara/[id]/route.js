@@ -1,6 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser, requireRole } from "@/lib/authMiddleware";
+import {
+  DIRECT_FIELDS,
+  GATED_FIELDS,
+  hasAnyField,
+  pickFields,
+  snapshotPenyelenggara,
+} from "@/lib/penyelenggara/pengajuan";
 
 const STATUS = ["AKTIF", "NONAKTIF"];
 const JENIS_PENYELENGGARA = ["PT", "PERORANGAN", "KOMUNITAS"];
@@ -216,9 +223,16 @@ export async function PUT(request, context) {
   }
 
   try {
+    //cari ID Penyelenggara
     const existing = await prisma.penyelenggara.findUnique({
       where: { id: penyelenggaraId },
-      select: { id: true },
+      select: {
+        id: true,
+        nama: true,
+        namaBank: true,
+        nomorRekening: true,
+        namaPemilikRekening: true,
+      },
     });
     if (!existing) {
       return NextResponse.json(
@@ -227,6 +241,7 @@ export async function PUT(request, context) {
       );
     }
 
+    //Filter untuk roles ADMIN_EVENT
     if (!isSuperAdmin) {
       const pengguna = await prisma.pengguna.findUnique({
         where: { id: user.id },
@@ -240,15 +255,70 @@ export async function PUT(request, context) {
       }
     }
 
-    const penyelenggara = await prisma.penyelenggara.update({
-      where: { id: penyelenggaraId },
-      data,
+    const gatedData = pickFields(data, GATED_FIELDS);
+    const directData = pickFields(data, DIRECT_FIELDS);
+
+    //update status jika roles SUPER_ADMIN
+    if (isSuperAdmin) {
+      const penyelenggara = await prisma.penyelenggara.update({
+        where: { id: penyelenggaraId },
+        data,
+      });
+      return NextResponse.json(penyelenggara);
+    }
+
+    //update DIRECT_DATA (deskripsi dll) oleh ADMIN_EVENT
+    if (!hasAnyField(gatedData, GATED_FIELDS)) {
+      if (Object.keys(directData).length === 0) {
+        return badRequest("Tidak ada data yang diperbarui");
+      }
+      const penyelenggara = await prisma.penyelenggara.update({
+        where: { id: penyelenggaraId },
+        data: directData,
+      });
+      return NextResponse.json(penyelenggara);
+    }
+
+    //Tahap pengajuan perubahan ke SUPER_ADMIN oleh ADMIN_EVENT
+    const pending = await prisma.pengajuanPerubahanPenyelenggara.findFirst({
+      where: { penyelenggaraId, status: "MENUNGGU" },
+      select: { id: true },
+    });
+    if (pending) {
+      return NextResponse.json(
+        { error: "Masih ada pengajuan perubahan yang menunggu persetujuan" },
+        { status: 409 },
+      );
+    }
+
+    //Membuat data pengajuan baru ke SUPER_ADMIN sekaligus update DIRECT_DATA
+    const pengajuan = await prisma.pengajuanPerubahanPenyelenggara.create({
+      data: {
+        penyelenggaraId,
+        diajukanOleh: user.id,
+        dataLama: snapshotPenyelenggara(existing, GATED_FIELDS),
+        dataDiajukan: gatedData,
+        status: "MENUNGGU",
+      },
     });
 
-    return NextResponse.json(penyelenggara);
+    let penyelenggara = existing;
+    if (Object.keys(directData).length > 0) {
+      penyelenggara = await prisma.penyelenggara.update({
+        where: { id: penyelenggaraId },
+        data: directData,
+      });
+    }
+
+    return NextResponse.json({
+      message:
+        "Perubahan nama/rekening diajukan dan menunggu persetujuan SUPER_ADMIN",
+      penyelenggara,
+      pengajuan,
+    });
   } catch (err) {
     return NextResponse.json(
-      { error: "Gagal memperbarui penyelenggara" },
+      { error: "Gagal memperbarui penyelenggara", err },
       { status: 500 },
     );
   }
