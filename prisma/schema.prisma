@@ -120,6 +120,14 @@ enum StatusPenarikan {
   @@map("status_penarikan")
 }
 
+enum StatusPengajuan {
+  MENUNGGU
+  DISETUJUI
+  DITOLAK
+
+  @@map("status_pengajuan")
+}
+
 enum StatusBerita {
   DRAFT
   PUBLISH
@@ -174,6 +182,8 @@ model Pengguna {
 
   verifikasiPengguna    VerifikasiPenyelenggara?  @relation("VerifikasiPenyelenggaraPengguna")
   verifikasiVerifikator VerifikasiPenyelenggara[] @relation("VerifikasiPenyelenggaraVerifikator")
+  pengajuanPerubahanPenyelenggaraDiajukan     PengajuanPerubahanPenyelenggara[] @relation("PengajuanPerubahanPenyelenggaraPengaju")
+  pengajuanPerubahanPenyelenggaraDiverifikasi PengajuanPerubahanPenyelenggara[] @relation("PengajuanPerubahanPenyelenggaraVerifikator")
 
   @@index([penyelenggaraId])
   @@index([peran])
@@ -233,12 +243,35 @@ model Penyelenggara {
   dibuatPada          DateTime            @default(now()) @map("dibuat_pada")
   diperbaruiPada      DateTime            @updatedAt @map("diperbarui_pada")
 
-  pengguna      Pengguna?
-  event         Event[]
-  penarikanDana PenarikanDana[]
-  verifikasi    VerifikasiPenyelenggara?
+  pengguna                 Pengguna?
+  event                    Event[]
+  penarikanDana            PenarikanDana[]
+  verifikasi               VerifikasiPenyelenggara?
+  pengajuanPerubahanProfil PengajuanPerubahanPenyelenggara[]
 
   @@map("penyelenggara")
+}
+
+model PengajuanPerubahanPenyelenggara {
+  id              Int           @id @default(autoincrement())
+  penyelenggaraId Int           @map("penyelenggara_id")
+  diajukanOleh    Int           @map("diajukan_oleh")
+  dataLama        Json          @map("data_lama")
+  dataDiajukan    Json          @map("data_diajukan")
+  status          StatusPengajuan @default(MENUNGGU)
+  catatanAdmin    String?       @map("catatan_admin") @db.Text
+  diverifikasiOleh Int?         @map("diverifikasi_oleh")
+  dibuatPada      DateTime      @default(now()) @map("dibuat_pada")
+  diperbaruiPada  DateTime      @updatedAt @map("diperbarui_pada")
+
+  penyelenggara Penyelenggara @relation(fields: [penyelenggaraId], references: [id], onDelete: Cascade)
+  pengaju       Pengguna      @relation("PengajuanPerubahanPenyelenggaraPengaju", fields: [diajukanOleh], references: [id], onDelete: Restrict)
+  verifikator   Pengguna?     @relation("PengajuanPerubahanPenyelenggaraVerifikator", fields: [diverifikasiOleh], references: [id], onDelete: SetNull)
+
+  @@index([penyelenggaraId])
+  @@index([status])
+  @@index([diajukanOleh])
+  @@map("pengajuan_perubahan_penyelenggara")
 }
 
 model VerifikasiPenyelenggara {
