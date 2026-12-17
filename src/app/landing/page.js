@@ -9,7 +9,7 @@ import KategoriSection from "./kategori";
 import EventSection from "./event";
 import BlogSection from "./blog";
 import SiteFooter from "@/components/layout/site-footer";
-import { INITIAL_EVENTS } from "./data";
+import { getPublicEvents } from "@/features/events/api";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
@@ -21,7 +21,23 @@ import notify from "@/lib/sweetalert";
 export default function LandingPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
+  const [remoteEvents, setRemoteEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(true);
   const router = useRouter();
+
+  useEffect(() => {
+    let active = true;
+    getPublicEvents()
+      .then((items) => {
+        if (active) setRemoteEvents(items);
+      })
+      .finally(() => {
+        if (active) setEventsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const published = useSyncExternalStore(
     subscribePublicEvents,
@@ -30,11 +46,13 @@ export default function LandingPage() {
   );
 
   const allEvents = useMemo(() => {
-    const fromEO = published.map((record) => toLandingEvent(record));
-    const bySlug = new Map(INITIAL_EVENTS.map((event) => [event.slug, event]));
-    fromEO.forEach((event) => bySlug.set(event.slug, event));
+    const bySlug = new Map(remoteEvents.map((event) => [event.slug, event]));
+    published
+      .map((record) => toLandingEvent(record))
+      .filter(Boolean)
+      .forEach((event) => bySlug.set(event.slug, event));
     return [...bySlug.values()];
-  }, [published]);
+  }, [remoteEvents, published]);
 
   const scrollToResults = () => {
     const section = document.getElementById("event");
@@ -77,7 +95,7 @@ export default function LandingPage() {
 
       <main id="main-content" className="flex-1">
         {/* 2. FULL-HERO AUTO-SLIDER + FLOATING CAPSULE SEARCH BAR */}
-        <section id="beranda" className="relative pb-8 md:pb-12 scroll-mt-20">
+        <section id="beranda" className="relative pb-2 md:pb-4 scroll-mt-20">
         <h1 className="sr-only">
           Cari &amp; Beli Tiket Resmi Paling Nyaman di Indonesia
         </h1>
@@ -104,6 +122,8 @@ export default function LandingPage() {
 
       {/* 3. EVENT SECTION (File: event.js) — langsung di bawah pencarian */}
       <EventSection
+        events={allEvents}
+        loading={eventsLoading}
         activeCategory={activeCategory}
         searchQuery={searchQuery}
         onClearSearch={() => setSearchQuery("")}
@@ -116,6 +136,7 @@ export default function LandingPage() {
 
       {/* 4. KATEGORI SECTION (File: kategori.js) — di bawah daftar event */}
       <KategoriSection
+        events={allEvents}
         activeCategory={activeCategory}
         onSelectCategory={handleSelectCategory}
       />

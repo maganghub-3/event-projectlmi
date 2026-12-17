@@ -14,6 +14,14 @@ import {
   parseMapCoordinates,
   publishPublicEvent,
 } from "@/lib/public-event-store";
+import {
+  buildBackendEventPayload,
+  buildEventSlug,
+  createBackendEvent,
+  getEventCategoriesFromApi,
+  syncEventTicketsToBackend,
+  updateBackendEvent,
+} from "@/features/events/api";
 
 const STORAGE_KEY = "lmi_event_wizard_v1";
 const EMPTY_EVENTS = [];
@@ -65,6 +73,7 @@ function createId() {
 export function emptyDraft(penyelenggaraId, title = "") {
   return {
     id: createId(),
+    remoteId: null,
     penyelenggaraId,
     title,
     slug: title ? makeEventSlug(title) : "",
@@ -74,6 +83,7 @@ export function emptyDraft(penyelenggaraId, title = "") {
     posterData: "",
     posterUrl: "",
     description: "",
+    benefits: [],
     terms: "",
     tags: [],
     ageLimit: "",
@@ -268,6 +278,7 @@ export function duplicateEventForWizard(id) {
   const copy = {
     ...source,
     id: createId(),
+    remoteId: null,
     title: `${source.title} (Salinan)`,
     slug: makeEventSlug(`${source.title} salinan`, readAll().map((e) => e.slug)),
     startAt: "",
@@ -309,20 +320,53 @@ export function validateStep(event, step) {
   }));
 }
 
+export function isOrganizerApproved(user, profile) {
+  if (!user) return false;
+  if (user.organizer?.status) {
+    return user.organizer.status === "approved";
+  }
+
+  const userStatus = String(user.status || "").toUpperCase();
+  if (userStatus === "NONAKTIF") return false;
+
+  const profileVerif = String(profile?.verificationStatus || "").toUpperCase();
+  if (
+    profileVerif === "DITANGGUHKAN" ||
+    profileVerif === "DITOLAK" ||
+    profileVerif === "NONAKTIF"
+  ) {
+    return false;
+  }
+  if (profileVerif === "TERVERIFIKASI") return true;
+
+  // Akun EO dari backend (ADMIN_EVENT / role organizer) hanya dibuat setelah
+  // pengajuan pendaftaran EO disetujui Super Admin.
+  const isEoRole =
+    String(user.peran || "").toUpperCase() === "ADMIN_EVENT" ||
+    (Array.isArray(user.roles) && user.roles.includes("organizer"));
+  return Boolean(isEoRole);
+}
+
+export function isBankAccountVerified(profile) {
+  return (
+    profile?.bankVerification === "Terverifikasi" ||
+    (!profile?.bankVerification &&
+      (profile?.documents || []).some((doc) => doc.status === "Terverifikasi"))
+  );
+}
+
 function publishBlockers(event, user, profile) {
   const blockers = [];
   if (!event) return ["Acara tidak ditemukan."];
   if (event.penyelenggaraId !== user?.penyelenggaraId) {
     blockers.push("Anda bukan pemilik acara ini.");
   }
-  if (user?.organizer?.status !== "approved") {
+  if (!isOrganizerApproved(user, profile)) {
     blockers.push("Status akun EO belum disetujui.");
   }
-  const bankVerified =
-    profile?.bankVerification === "Terverifikasi" ||
-    (!profile?.bankVerification &&
-      (profile?.documents || []).some((doc) => doc.status === "Terverifikasi"));
-  if (!bankVerified) blockers.push("Rekening pencairan belum terverifikasi.");
+  if (!isBankAccountVerified(profile)) {
+    blockers.push("Rekening pencairan belum terverifikasi.");
+  }
   const limit = profile?.maxActiveEvents;
   if (Number.isFinite(limit)) {
     const active = listEvents(user?.penyelenggaraId).filter((item) =>
@@ -392,19 +436,93 @@ export async function publishEvent(id, { user, profile }) {
   }
 
   if (status === "PUBLISHED" && updated) {
-    // Jembatan ke halaman publik. Nanti diganti fetch API saat backend ada.
+    // Sinkronkan ke backend API riil (POST /api/events atau PUT /api/events/[id]) + kategori tiket.
+    try {
+      const categories = await getEventCategoriesFromApi();
+      const payload = buildBackendEventPayload(updated, {
+        status: "PUBLISH",
+        categories,
+      });
+      const remoteEvent = updated.remoteId
+        ? await updateBackendEvent(updated.remoteId, payload)
+        : await createBackendEvent(payload);
+
+      if (remoteEvent?.id) {
+        const ticketSync = await syncEventTicketsToBackend(
+          remoteEvent.id,
+          updated.tickets
+        );
+        const syncedTickets = (updated.tickets || []).map((t) => {
+          const match = ticketSync.find((r) => r.localId === t.id);
+          return match ? { ...t, remoteId: match.remoteId } : t;
+        });
+        const canonicalSlug = buildEventSlug(remoteEvent);
+        updated =
+          patchEvent(id, {
+            remoteId: remoteEvent.id,
+            slug: canonicalSlug || updated.slug,
+            tickets: syncedTickets,
+          }) || updated;
+      }
+    } catch (err) {
+      // Kembalikan error server agar EO tahu bila backend menolak publikasi.
+      patchEvent(id, { status: "DRAFT", publishedAt: "" });
+      return {
+        ok: false,
+        blockers: [],
+        errors: [
+          {
+            field: "form",
+            message: err?.message || "Gagal mempublikasikan acara ke server.",
+          },
+        ],
+        message: err?.message || "Gagal mempublikasikan acara ke server.",
+      };
+    }
+
+    // Tetap cerminkan ke store lokal sebagai fallback pratinjau cepat.
     publishPublicEvent(updated, profile);
   }
   return { ok: true, status, event: updated };
 }
 
-// Menyimpan perubahan pada acara yang sudah publish: draft dan store publik
+// Menyimpan perubahan pada acara yang sudah publish: draft, backend API, dan store publik
 // ikut diperbarui tanpa mengubah status/publishedAt.
-export function syncPublishedEvent(id, profile) {
+export async function syncPublishedEvent(id, profile) {
   const event = getEventDraft(id);
   if (!event || event.status !== "PUBLISHED") return null;
-  publishPublicEvent(event, profile);
-  return event;
+
+  let current = event;
+  if (current.remoteId) {
+    try {
+      const categories = await getEventCategoriesFromApi();
+      const payload = buildBackendEventPayload(current, {
+        status: "PUBLISH",
+        categories,
+      });
+      const updatedRemote = await updateBackendEvent(current.remoteId, payload);
+      if (updatedRemote?.id) {
+        const ticketSync = await syncEventTicketsToBackend(
+          updatedRemote.id,
+          current.tickets
+        );
+        const syncedTickets = (current.tickets || []).map((t) => {
+          const match = ticketSync.find((r) => r.localId === t.id);
+          return match ? { ...t, remoteId: match.remoteId } : t;
+        });
+        current =
+          patchEvent(id, {
+            slug: buildEventSlug(updatedRemote) || current.slug,
+            tickets: syncedTickets,
+          }) || current;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  publishPublicEvent(current, profile);
+  return current;
 }
 
 const WORKSPACE_STATUS = {

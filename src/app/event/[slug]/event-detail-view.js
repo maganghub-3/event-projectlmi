@@ -209,16 +209,18 @@ export default function EventDetailView({ event }) {
       </nav>
 
       {/* Hero image */}
-      <div className="relative mt-4 aspect-video sm:aspect-21/8 overflow-hidden rounded-3xl bg-slate-200">
-        <Image
-          src={event.image}
-          alt={event.alt}
-          fill
-          preload
-          sizes="(max-width: 1024px) 100vw, 1152px"
-          unoptimized={!isOptimizableImageSrc(event.image)}
-          className="object-cover"
-        />
+      <div className="relative mt-4 aspect-video sm:aspect-21/8 overflow-hidden rounded-3xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500">
+        {event.image && (
+          <Image
+            src={event.image}
+            alt={event.alt || event.title}
+            fill
+            preload
+            sizes="(max-width: 1024px) 100vw, 1152px"
+            unoptimized={!isOptimizableImageSrc(event.image)}
+            className="object-cover"
+          />
+        )}
         <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-slate-950/75 via-slate-950/10 to-transparent" />
 
         <div className="absolute left-4 top-4 flex flex-wrap gap-2">
@@ -341,24 +343,28 @@ export default function EventDetailView({ event }) {
                   ))}
                 </div>
 
-                <h3 className="mt-6 text-sm font-extrabold text-slate-900">
-                  Yang kamu dapatkan
-                </h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  {event.highlights.map((highlight) => (
-                    <div
-                      key={highlight}
-                      className="flex items-start gap-2.5 rounded-2xl border border-brand-100 bg-brand-50/60 px-3.5 py-3"
-                    >
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white">
-                        <Icon name="check" className="h-3 w-3" />
-                      </span>
-                      <span className="text-xs sm:text-sm font-semibold text-slate-700 leading-relaxed">
-                        {highlight}
-                      </span>
+                {Array.isArray(event.highlights) && event.highlights.length > 0 && (
+                  <>
+                    <h3 className="mt-6 text-sm font-extrabold text-slate-900">
+                      Yang kamu dapatkan
+                    </h3>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {event.highlights.map((highlight, idx) => (
+                        <div
+                          key={`${highlight}-${idx}`}
+                          className="flex items-start gap-2.5 rounded-2xl border border-brand-100 bg-brand-50/60 px-3.5 py-3"
+                        >
+                          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white">
+                            <Icon name="check" className="h-3 w-3" />
+                          </span>
+                          <span className="text-xs sm:text-sm font-semibold text-slate-700 leading-relaxed">
+                            {highlight}
+                          </span>
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
+                  </>
+                )}
               </div>
             ) : (
               <div className="pt-5">
@@ -368,13 +374,32 @@ export default function EventDetailView({ event }) {
                 <p className="mt-1 text-xs text-slate-500">
                   Harap dibaca sebelum membeli tiket.
                 </p>
-                <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-slate-600 marker:font-bold marker:text-brand-700">
-                  {event.terms.map((term) => (
-                    <li key={term} className="pl-1">
-                      {term}
-                    </li>
-                  ))}
-                </ol>
+                {(() => {
+                  const cleanedTerms = (Array.isArray(event.terms) ? event.terms : [])
+                    .map((item) => String(item || "").trim())
+                    .filter(
+                      (line) =>
+                        line &&
+                        !/^syarat\s*(?:&|dan)\s*ketentuan(?:\s+umum(?:\s+lmi\s+event)?)?:?$/i.test(
+                          line
+                        )
+                    )
+                    .map((line) => line.replace(/^\s*(?:\d+[.)]\s+|[-•*]\s+)/, "").trim())
+                    .filter(Boolean);
+                  return cleanedTerms.length > 0 ? (
+                    <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-slate-600 marker:font-bold marker:text-brand-700">
+                      {cleanedTerms.map((term, idx) => (
+                        <li key={`${term}-${idx}`} className="pl-1">
+                          {term}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="mt-4 text-sm text-slate-500">
+                      Syarat &amp; ketentuan belum ditambahkan oleh penyelenggara.
+                    </p>
+                  );
+                })()}
               </div>
             )}
           </section>

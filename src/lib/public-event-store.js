@@ -12,7 +12,8 @@ import { INITIAL_EVENTS } from "@/app/landing/data";
 import { organizerSlug } from "@/lib/slug";
 import { getVerificationBadge } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
-const STORAGE_KEY = "lmi_public_events_v1";
+// Versi key baru agar data uji coba/dummy lama di localStorage otomatis bersih.
+const STORAGE_KEY = "lmi_public_events_v2";
 const EMPTY_EVENTS = [];
 const listeners = new Set();
 let snapshotCache = null;
@@ -236,6 +237,9 @@ export function toPublicRecord(event, profile) {
     format: event.format,
     poster: event.posterData || event.posterUrl || "/images/lmi-logo.png",
     description: event.description || "",
+    benefits: Array.isArray(event.benefits)
+      ? event.benefits.map((item) => String(item || "").trim()).filter(Boolean)
+      : [],
     terms: event.terms || "",
     startAt: event.startAt,
     endAt: event.endAt,
@@ -302,10 +306,24 @@ export function toLandingEvent(record, now = new Date()) {
     .split(/\n+/)
     .map((line) => line.trim())
     .filter(Boolean);
-  const terms = String(record.terms || "")
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const terms = Array.isArray(record.terms)
+    ? record.terms.map((line) => String(line || "").trim()).filter(Boolean)
+    : String(record.terms || "")
+        .split(/\n+/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+  const explicitBenefits = Array.isArray(record.benefits)
+    ? record.benefits.map((item) => String(item || "").trim()).filter(Boolean)
+    : [];
+  const ticketBenefits = Array.from(
+    new Set(
+      allTickets
+        .flatMap((ticket) => (Array.isArray(ticket.benefits) ? ticket.benefits : []))
+        .map((item) => String(item || "").trim())
+        .filter(Boolean)
+    )
+  );
+  const highlights = explicitBenefits.length > 0 ? explicitBenefits : ticketBenefits;
   return {
     id: record.id,
     slug: record.slug,
@@ -342,7 +360,7 @@ export function toLandingEvent(record, now = new Date()) {
     attendeesCount: sold ? `${sold}` : "0",
     host: record.organizerName,
     description: description.length ? description : ["Deskripsi belum tersedia."],
-    highlights: [],
+    highlights,
     terms,
     ticketTypes: sellable.map((ticket) => ({
       id: ticket.id,

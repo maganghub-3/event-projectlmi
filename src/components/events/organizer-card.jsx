@@ -67,7 +67,6 @@ export default function OrganizerCard({
     (contactChannels.displayRole || "").trim() ||
     CONTACT_ORGANIZER_CONFIG.defaultDisplayRole;
   const whatsappUrl = !contactHidden ? contactChannels.whatsappUrl || "" : "";
-  const emailEnabled = !contactHidden && Boolean(contactChannels.emailEnabled);
 
   return (
     <div
@@ -103,22 +102,43 @@ export default function OrganizerCard({
         )}
       </div>
 
-      {/* Identitas Organisasi: Logo + Nama + Kota */}
+      {/* Identitas Organisasi: Logo + Nama (klik untuk ke profil EO) + Kota */}
       <div className="mt-3.5 flex items-center gap-3.5">
-        <div className="flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-          <img
-            src={organizer.logo || "/images/LMIbiru.png"}
-            alt={`Logo penyelenggara ${organizer.name || "LMI Event"}`}
-            width={52}
-            height={52}
-            className="h-full w-full object-cover"
-            onError={(event) => {
-              event.currentTarget.src = "/images/LMIbiru.png";
-              event.currentTarget.className = "h-10 w-10 object-contain";
-              event.currentTarget.onerror = null;
-            }}
-          />
-        </div>
+        {organizerHref ? (
+          <Link
+            href={organizerHref}
+            aria-label={`Profil penyelenggara ${organizer.name || "Penyelenggara"}`}
+            className="flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 transition hover:border-brand-300"
+          >
+            <img
+              src={organizer.logo || "/images/LMIbiru.png"}
+              alt={`Logo penyelenggara ${organizer.name || "LMI Event"}`}
+              width={52}
+              height={52}
+              className="h-full w-full object-cover"
+              onError={(event) => {
+                event.currentTarget.src = "/images/LMIbiru.png";
+                event.currentTarget.className = "h-10 w-10 object-contain";
+                event.currentTarget.onerror = null;
+              }}
+            />
+          </Link>
+        ) : (
+          <div className="flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+            <img
+              src={organizer.logo || "/images/LMIbiru.png"}
+              alt={`Logo penyelenggara ${organizer.name || "LMI Event"}`}
+              width={52}
+              height={52}
+              className="h-full w-full object-cover"
+              onError={(event) => {
+                event.currentTarget.src = "/images/LMIbiru.png";
+                event.currentTarget.className = "h-10 w-10 object-contain";
+                event.currentTarget.onerror = null;
+              }}
+            />
+          </div>
+        )}
 
         <div className="min-w-0 flex-1">
           <h3 className="truncate text-sm font-extrabold text-slate-900">
@@ -152,28 +172,15 @@ export default function OrganizerCard({
         </p>
       ) : null}
 
-      {/* Tautan ke halaman semua acara penyelenggara */}
-      {organizerHref && (
-        <div className="mt-3">
-          <Link
-            href={organizerHref}
-            className="inline-flex items-center gap-1.5 text-xs font-extrabold text-brand-700 transition hover:text-brand-800 hover:underline"
-          >
-            <span>Lihat semua acara</span>
-            <Icon name="arrowRight" className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      )}
-
       {/* Saluran Kontak (berupa tombol, bukan teks email/telepon) */}
-      <div className="mt-4 space-y-2 border-t border-slate-100 pt-4">
+      <div className="mt-4 border-t border-slate-100 pt-4">
         {contactHidden ? (
           <p className="rounded-xl bg-slate-50 px-3 py-2.5 text-xs font-medium text-slate-500">
             {contactHiddenReason ||
               "Kontak panitia tidak tersedia untuk acara ini."}
           </p>
         ) : (
-          <>
+          <div className={`grid gap-2 ${whatsappUrl ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
             <Button
               type="button"
               variant="outline"
@@ -182,37 +189,23 @@ export default function OrganizerCard({
               fullWidth
               leftIcon={<Icon name="mail" className="h-4 w-4 text-brand-600" />}
               onClick={onContactClick}
-              className="border-brand-200 text-brand-700 hover:bg-brand-50"
+              className="h-10 border-brand-200 text-brand-700 hover:bg-brand-50"
             >
               Hubungi {displayRole.toLowerCase() === "panitia" ? "panitia" : displayRole}
             </Button>
 
-            {(whatsappUrl || emailEnabled) && (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {whatsappUrl && (
-                  <a
-                    href={whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
-                  >
-                    <Icon name="chat" className="h-3.5 w-3.5 shrink-0" />
-                    <span>WhatsApp</span>
-                  </a>
-                )}
-                {emailEnabled && (
-                  <button
-                    type="button"
-                    onClick={onContactClick}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 cursor-pointer"
-                  >
-                    <Icon name="mail" className="h-3.5 w-3.5 shrink-0" />
-                    <span>Email Organisasi</span>
-                  </button>
-                )}
-              </div>
+            {whatsappUrl && (
+              <a
+                href={whatsappUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+              >
+                <Icon name="chat" className="h-3.5 w-3.5 shrink-0" />
+                <span>WhatsApp</span>
+              </a>
             )}
-          </>
+          </div>
         )}
       </div>
 

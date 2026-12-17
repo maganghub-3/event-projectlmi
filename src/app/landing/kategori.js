@@ -5,7 +5,16 @@ import { CATEGORIES } from "./data";
 
 export { CATEGORIES };
 
-export default function KategoriSection({ activeCategory = "all", onSelectCategory }) {
+export default function KategoriSection({
+  events = [],
+  activeCategory = "all",
+  onSelectCategory,
+}) {
+  const countByCategory = (catId) => {
+    if (catId === "all") return events.length;
+    return events.filter((evt) => evt.categoryKey === catId).length;
+  };
+
   return (
     <section id="kategori" className="py-12 bg-white border-y border-slate-200/80 scroll-mt-20">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
@@ -57,7 +66,7 @@ export default function KategoriSection({ activeCategory = "all", onSelectCatego
                     {cat.name}
                   </h3>
                   <p className={`text-[11px] mt-0.5 font-medium ${isActive ? "text-brand-100" : "text-slate-600"}`}>
-                    {cat.count}
+                    {countByCategory(cat.id)} event
                   </p>
                 </div>
               </button>

@@ -42,33 +42,62 @@ export async function getSidebarCounts({ simulateError = false } = {}) {
   }
 
   let eoPendaftaran = { count: 0, overdue: 0 };
+  let eoRekening = { count: 0, overdue: 0 };
 
-  try {
-    const res = await authFetch(
-      "/api/verifikasi-penyelenggara?status=MENUNGGU&limit=100",
-      { cache: "no-store" }
-    );
-    if (res.ok) {
-      const json = await res.json().catch(() => ({}));
-      const items = Array.isArray(json.data) ? json.data : [];
-      const total = Number(json.meta?.total ?? items.length);
-      const now = new Date();
-      const overdue = items.filter(
-        (item) =>
-          countBusinessDaysSince(item.dibuatPada, now) >
-          EO_REVIEW_TARGET_BUSINESS_DAYS
-      ).length;
-      eoPendaftaran = { count: total, overdue };
-    }
-  } catch {
-    // Biarkan 0 jika tidak terhubung / belum terautentikasi.
-  }
+  const now = new Date();
+  await Promise.all([
+    (async () => {
+      try {
+        const res = await authFetch(
+          "/api/verifikasi-penyelenggara?status=MENUNGGU&limit=100",
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const json = await res.json().catch(() => ({}));
+          const items = Array.isArray(json.data) ? json.data : [];
+          const total = Number(json.meta?.total ?? items.length);
+          const overdue = items.filter(
+            (item) =>
+              countBusinessDaysSince(item.dibuatPada, now) >
+              EO_REVIEW_TARGET_BUSINESS_DAYS
+          ).length;
+          eoPendaftaran = { count: total, overdue };
+        }
+      } catch {
+        // Biarkan 0 jika tidak terhubung / belum terautentikasi.
+      }
+    })(),
+    (async () => {
+      try {
+        const res = await authFetch(
+          "/api/penyelenggara/pengajuan?status=MENUNGGU",
+          { cache: "no-store" }
+        );
+        if (res.ok) {
+          const json = await res.json().catch(() => []);
+          const items = Array.isArray(json)
+            ? json
+            : Array.isArray(json?.data)
+              ? json.data
+              : [];
+          const overdue = items.filter(
+            (item) =>
+              countBusinessDaysSince(item.dibuatPada, now) >
+              EO_REVIEW_TARGET_BUSINESS_DAYS
+          ).length;
+          eoRekening = { count: items.length, overdue };
+        }
+      } catch {
+        // Biarkan 0 jika tidak terhubung / belum terautentikasi.
+      }
+    })(),
+  ]);
 
   return {
     queues: {
       eoPendaftaran,
       eoDokumen: { count: 0, overdue: 0 },
-      eoRekening: { count: 0, overdue: 0 },
+      eoRekening,
       event: { count: 0, overdue: 0 },
       transaksi: { count: 0, overdue: 0 },
       keuangan: { count: 0, overdue: 0 },

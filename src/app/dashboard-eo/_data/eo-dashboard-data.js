@@ -11,143 +11,10 @@ import { slugifyOrganizer } from "@/lib/organizer-profile-validation";
 
 export { BANK_OPTIONS } from "@/lib/organizer-profile-config";
 
-export const EO_EVENTS = [
-  {
-    id: "evt-1",
-    penyelenggaraId: "pen-1",
-    // slug yang sama dengan event publik di src/app/landing/data.js
-    slug: "jakarta-indie-music-vibes-2026",
-    title: "Jakarta Indie Music Vibes 2026",
-    category: "Musik & Konser",
-    date: "14 Des 2026",
-    city: "Jakarta Selatan",
-    venue: "Bengkel Space SCBD",
-    address: "Bengkel Space, SCBD, Jakarta Selatan",
-    price: 185000,
-    sold: 840,
-    quota: 1000,
-    status: "aktif",
-    balance: 18500000,
-    poster:
-      "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80",
-    description:
-      "Festival musik indie tahunan yang menampilkan 12 band lokal, area kuliner, dan panggung akustik.",
-    terms: [
-      "Tiket resmi hanya dijual melalui LMI Event dan mitra resmi penyelenggara.",
-      "Satu tiket berlaku untuk satu orang dan tidak dapat dipakai bergantian.",
-      "Datang 30 menit sebelum jadwal mulai untuk pengambilan wristband.",
-      "Penyelenggara berhak menolak masuk peserta yang melanggar ketentuan.",
-    ],
-    saleStart: "01 Nov 2026",
-    saleEnd: "14 Des 2026",
-    dailySales: [
-      { date: "08 Des", sold: 96, revenue: 17760000 },
-      { date: "09 Des", sold: 128, revenue: 23680000 },
-      { date: "10 Des", sold: 154, revenue: 28490000 },
-      { date: "11 Des", sold: 132, revenue: 24420000 },
-      { date: "12 Des", sold: 176, revenue: 32560000 },
-      { date: "13 Des", sold: 148, revenue: 27380000 },
-      { date: "14 Des", sold: 106, revenue: 19610000 },
-    ],
-    ticketTypes: [
-      {
-        id: "tt-1-1",
-        name: "Presale 1",
-        price: 150000,
-        quota: 300,
-        sold: 300,
-        saleStart: "01 Nov 2026",
-        saleEnd: "20 Nov 2026",
-      },
-      {
-        id: "tt-1-2",
-        name: "Presale 2",
-        price: 185000,
-        quota: 500,
-        sold: 420,
-        saleStart: "21 Nov 2026",
-        saleEnd: "10 Des 2026",
-      },
-      {
-        id: "tt-1-3",
-        name: "On The Spot",
-        price: 225000,
-        quota: 200,
-        sold: 120,
-        saleStart: "11 Des 2026",
-        saleEnd: "14 Des 2026",
-      },
-    ],
-  },
-];
+// Data event & peserta dashboard EO (tanpa data dummy contoh).
+export const EO_EVENTS = [];
 
-export const EO_ATTENDEES = [
-  {
-    id: "ORD-8821",
-    eventId: "evt-1",
-    name: "Ananda Putri",
-    email: "ananda.putri@gmail.com",
-    qty: 2,
-    total: 370000,
-    payment: "QRIS GoPay",
-    ticketType: "Presale 2",
-    ticketStatus: "valid",
-    orderDate: "08 Des 2026",
-    checkedIn: true,
-  },
-  {
-    id: "ORD-8819",
-    eventId: "evt-1",
-    name: "Siti Nurhaliza",
-    email: "siti.n@gmail.com",
-    qty: 1,
-    total: 185000,
-    payment: "ShopeePay",
-    ticketType: "Presale 2",
-    ticketStatus: "ditukar",
-    orderDate: "09 Des 2026",
-    checkedIn: false,
-  },
-  {
-    id: "ORD-8817",
-    eventId: "evt-1",
-    name: "Dimas Saputra",
-    email: "dimas.saputra@gmail.com",
-    qty: 2,
-    total: 370000,
-    payment: "BCA Virtual Account",
-    ticketType: "On The Spot",
-    ticketStatus: "valid",
-    orderDate: "11 Des 2026",
-    checkedIn: false,
-  },
-  {
-    id: "ORD-8816",
-    eventId: "evt-1",
-    name: "Clara Wijaya",
-    email: "clara.wijaya@mail.com",
-    qty: 1,
-    total: 185000,
-    payment: "QRIS GoPay",
-    ticketType: "Presale 2",
-    ticketStatus: "valid",
-    orderDate: "12 Des 2026",
-    checkedIn: true,
-  },
-  {
-    id: "ORD-8815",
-    eventId: "evt-1",
-    name: "Bayu Anggara",
-    email: "bayu.anggara@gmail.com",
-    qty: 4,
-    total: 740000,
-    payment: "Kartu Kredit",
-    ticketType: "Presale 1",
-    ticketStatus: "ditukar",
-    orderDate: "12 Des 2026",
-    checkedIn: false,
-  },
-];
+export const EO_ATTENDEES = [];
 
 export function formatRupiah(value) {
   return `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
@@ -181,7 +48,8 @@ let eventsStore = EO_EVENTS;
 let attendeesStore = EO_ATTENDEES;
 let nextEventId =
   Math.max(
-    ...EO_EVENTS.map((event) => Number(event.id.replace("evt-", "")))
+    0,
+    ...EO_EVENTS.map((event) => Number(String(event.id || "").replace("evt-", "")) || 0)
   ) + 1;
 
 export function getEventsSnapshot(penyelenggaraId) {

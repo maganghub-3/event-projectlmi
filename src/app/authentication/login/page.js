@@ -124,6 +124,7 @@ async function loginWithPassword(email, password) {
   }
 
   let penyelenggaraId = result.penyelenggaraId ?? null;
+  let accountStatus = result.status ?? "AKTIF";
   if (result.token && penyelenggaraId == null && result.peran === "ADMIN_EVENT") {
     try {
       const meRes = await fetch("/api/me", {
@@ -136,11 +137,25 @@ async function loginWithPassword(email, password) {
         if (meJson.penyelenggaraId != null) {
           penyelenggaraId = meJson.penyelenggaraId;
         }
+        if (meJson.status) {
+          accountStatus = meJson.status;
+        }
       }
     } catch {
       /* Abaikan jika /api/me gagal; gunakan data login utama. */
     }
   }
+
+  const normalizedRole = mapPeranToRole(result.peran);
+  const organizer =
+    normalizedRole === "organizer"
+      ? {
+          status:
+            String(accountStatus || "").toUpperCase() === "NONAKTIF"
+              ? "suspended"
+              : "approved",
+        }
+      : undefined;
 
   return {
     token: result.token || null,
@@ -148,9 +163,11 @@ async function loginWithPassword(email, password) {
       id: result.id,
       name: result.nama,
       email: result.email,
+      status: accountStatus,
       penyelenggaraId,
       peran: result.peran,
-      roles: [mapPeranToRole(result.peran)],
+      roles: [normalizedRole],
+      ...(organizer ? { organizer } : {}),
     },
   };
 }

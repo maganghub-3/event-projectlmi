@@ -42,14 +42,12 @@ export const FEE_PAYERS = [
 
 /* ---------------------- Templat S&K bawaan LMI ---------------------- */
 
-export const DEFAULT_TERMS = `Syarat & Ketentuan Umum LMI Event
-
-1. Tiket resmi hanya dijual melalui LMI Event dan mitra resmi penyelenggara.
-2. Satu tiket berlaku untuk satu orang dan tidak dapat dipakai bergantian.
-3. Peserta wajib menunjukkan bukti pembelian/tiket elektronik saat masuk venue.
-4. Datang 30 menit sebelum jadwal mulai untuk proses check-in.
-5. Penyelenggara berhak menolak masuk peserta yang melanggar ketentuan acara.
-6. Perubahan jadwal atau line-up akan diumumkan melalui kanal resmi penyelenggara.`;
+export const DEFAULT_TERMS = `Tiket resmi hanya dijual melalui LMI Event dan mitra resmi penyelenggara.
+Satu tiket berlaku untuk satu orang dan tidak dapat dipakai bergantian.
+Peserta wajib menunjukkan bukti pembelian/tiket elektronik saat masuk venue.
+Datang 30 menit sebelum jadwal mulai untuk proses check-in.
+Penyelenggara berhak menolak masuk peserta yang melanggar ketentuan acara.
+Perubahan jadwal atau line-up akan diumumkan melalui kanal resmi penyelenggara.`;
 
 /* --------------------------- Helper zona --------------------------- */
 

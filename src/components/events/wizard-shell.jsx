@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import { cn } from "@/lib/utils";
@@ -152,16 +151,27 @@ export default function WizardShell({
       {/* Bar aksi menempel sejajar dengan kartu */}
       <div className="sticky bottom-3 z-20 rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3 shadow-lg shadow-slate-900/5 backdrop-blur-md sm:bottom-4 sm:px-5 sm:py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <Button
-            variant="outline"
-            rounded="xl"
-            className="min-h-10.5"
-            leftIcon={<Icon name="arrowLeft" className="h-4 w-4" />}
-            onClick={() => onStepChange?.(Math.max(1, current - 1))}
-            disabled={current === 1}
-          >
-            Kembali
-          </Button>
+          {current === 1 ? (
+            <Button
+              href="/dashboard-eo/events"
+              variant="outline"
+              rounded="xl"
+              className="min-h-10.5"
+              leftIcon={<Icon name="arrowLeft" className="h-4 w-4" />}
+            >
+              Kembali
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              rounded="xl"
+              className="min-h-10.5"
+              leftIcon={<Icon name="arrowLeft" className="h-4 w-4" />}
+              onClick={() => onStepChange?.(Math.max(1, current - 1))}
+            >
+              Kembali
+            </Button>
+          )}
 
           <p className="hidden text-xs font-semibold text-slate-400 md:block">
             Langkah <span className="font-extrabold text-slate-700">{current}</span> dari 5 ·{" "}
@@ -203,16 +213,6 @@ export default function WizardShell({
             )}
           </div>
         </div>
-      </div>
-
-      <div className="flex justify-center pb-2">
-        <Link
-          href="/dashboard-eo/events"
-          className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-white hover:text-brand-700"
-        >
-          <Icon name="arrowLeft" className="h-3.5 w-3.5" />
-          <span>Kembali ke Acara Saya</span>
-        </Link>
       </div>
     </div>
   );

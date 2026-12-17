@@ -995,16 +995,80 @@ export async function updatePenyelenggaraProfile(
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(json.error || "Gagal menyimpan profil penyelenggara ke server.");
+    const err = new Error(
+      json.error || "Gagal menyimpan profil penyelenggara ke server."
+    );
+    err.status = res.status;
+    throw err;
   }
   return json;
 }
 
 /**
- * Sinkronkan metadata akun pengguna aktif (mis. kota & noHp) via PATCH /api/profile.
+ * Ambil daftar pengajuan perubahan data sensitif penyelenggara
+ * dari GET /api/penyelenggara/pengajuan (SUPER_ADMIN semua, ADMIN_EVENT milik sendiri).
  */
-export async function syncCurrentUserProfileMeta({ noHp, kota } = {}) {
+export async function getPengajuanPerubahanList({ status = "" } = {}) {
+  const params = new URLSearchParams();
+  if (status && status !== "SEMUA") {
+    params.set("status", status);
+  }
+  const qs = params.toString();
+  const res = await authFetch(
+    `/api/penyelenggara/pengajuan${qs ? `?${qs}` : ""}`,
+    { cache: "no-store" }
+  );
+  const json = await res.json().catch(() => []);
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        "Sesi belum aktif atau tidak memiliki akses untuk melihat pengajuan perubahan."
+      );
+    }
+    throw new Error(
+      json?.error || "Gagal memuat daftar pengajuan perubahan penyelenggara."
+    );
+  }
+  return Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+}
+
+/**
+ * Setujui atau tolak pengajuan perubahan data sensitif penyelenggara
+ * via PATCH /api/penyelenggara/pengajuan/[id] (khusus SUPER_ADMIN).
+ */
+export async function reviewPengajuanPerubahan(
+  id,
+  { status, catatanAdmin = "" } = {}
+) {
+  const cleanNote = String(catatanAdmin || "").trim();
+  const res = await authFetch(
+    `/api/penyelenggara/pengajuan/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status,
+        ...(cleanNote ? { catatanAdmin: cleanNote } : {}),
+      }),
+    }
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(
+      json.error || "Gagal memproses pengajuan perubahan penyelenggara."
+    );
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+/**
+ * Sinkronkan metadata akun pengguna aktif (nama PIC, noHp, kota) via PATCH /api/profile.
+ */
+export async function syncCurrentUserProfileMeta({ nama, noHp, kota } = {}) {
   const payload = {};
+  if (nama !== undefined) payload.nama = String(nama || "").trim();
   if (noHp !== undefined) payload.noHp = noHp || null;
   if (kota !== undefined) payload.kota = kota || null;
   if (Object.keys(payload).length === 0) return null;

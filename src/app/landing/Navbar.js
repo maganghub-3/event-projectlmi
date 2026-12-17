@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, useSyncExternalStore } from "react";
+import { Suspense, useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -25,7 +25,41 @@ const NAV_LINKS = [
   { id: "hubungi-kami", label: "Hubungi Kami", href: "/hubungi-kami" },
 ];
 
+function NavbarFallback() {
+  return (
+    <>
+      <header className="fixed top-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5"
+            aria-label="LMI Event - Beranda"
+          >
+            <Image
+              src="/images/LMIbiru.png"
+              alt="LMI Event - Lembaga Manajemen Infaq"
+              width={256}
+              height={124}
+              loading="eager"
+              className="h-auto w-24 sm:w-28"
+            />
+          </Link>
+        </div>
+      </header>
+      <div className="h-20 shrink-0" aria-hidden="true" />
+    </>
+  );
+}
+
 export default function Navbar() {
+  return (
+    <Suspense fallback={<NavbarFallback />}>
+      <NavbarContent />
+    </Suspense>
+  );
+}
+
+function NavbarContent() {
   const pathname = usePathname() || "/";
   const router = useRouter();
   const isHome = pathname === "/";
@@ -88,10 +122,12 @@ export default function Navbar() {
     };
   }, [profileMenuOpen]);
 
-  // Jika di halaman explore / sub-kategori atau Hubungi Kami, aktifkan menu terkait; di home pakai scrollActiveId
+  // Jika di halaman explore / sub-kategori, blog, atau Hubungi Kami, aktifkan menu terkait; di home pakai scrollActiveId
   const activeId =
     pathname.startsWith("/explore") || pathname.startsWith("/sub-kategori")
       ? "explore"
+      : pathname.startsWith("/blog")
+      ? "blog"
       : pathname.startsWith("/hubungi-kami")
       ? "hubungi-kami"
       : scrollActiveId;

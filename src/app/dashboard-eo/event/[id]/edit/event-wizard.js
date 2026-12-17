@@ -48,6 +48,7 @@ const FIELD_LABELS = {
   posterData: "Poster",
   posterUrl: "Poster",
   description: "Deskripsi",
+  benefits: "Yang kamu dapatkan",
   terms: "Syarat & Ketentuan",
   tags: "Tag",
   ageLimit: "Batas usia",
@@ -212,7 +213,7 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
     setSavedAt(nowLabel());
 
     const isPublished = event?.status === "PUBLISHED";
-    if (isPublished && !syncPublishedEvent(eventId, profile)) {
+    if (isPublished && !(await syncPublishedEvent(eventId, profile))) {
       setSaveState("error");
       notify.error("Gagal menyimpan. Periksa koneksi dan coba lagi.");
       setBusy(false);

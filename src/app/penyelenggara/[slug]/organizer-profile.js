@@ -13,6 +13,7 @@ import { organizerSlug } from "@/lib/slug";
 import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
 import { CONTACT_ORGANIZER_CONFIG } from "@/constants/contact-organizer";
 import { getPublicPenyelenggaraBySlug } from "@/features/organizers/api";
+import { getPublicEvents } from "@/features/events/api";
 import { mapRemotePenyelenggaraToProfile } from "@/features/organizers/profile-mapper";
 import {
   getPublicEventsServerSnapshot,
@@ -95,28 +96,32 @@ export default function OrganizerProfile({ slug }) {
   const [remoteState, setRemoteState] = useState({
     slug: "",
     data: null,
+    events: [],
     done: false,
   });
 
   useEffect(() => {
     let active = true;
-    getPublicPenyelenggaraBySlug(slug)
-      .then((found) => {
-        if (active) {
-          setRemoteState({ slug, data: found || null, done: true });
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setRemoteState({ slug, data: null, done: true });
-        }
-      });
+    Promise.all([
+      getPublicPenyelenggaraBySlug(slug).catch(() => null),
+      getPublicEvents().catch(() => []),
+    ]).then(([found, remoteEvents]) => {
+      if (active) {
+        setRemoteState({
+          slug,
+          data: found || null,
+          events: Array.isArray(remoteEvents) ? remoteEvents : [],
+          done: true,
+        });
+      }
+    });
     return () => {
       active = false;
     };
   }, [slug]);
 
   const remoteOrg = remoteState.slug === slug ? remoteState.data : null;
+  const remoteCatalogEvents = remoteState.slug === slug ? remoteState.events : [];
   const remoteLoading = remoteState.slug !== slug || !remoteState.done;
 
   const landingOrganizer = matched || remoteOrg ? null : landingOrganizerBySlug(slug);
@@ -213,7 +218,29 @@ export default function OrganizerProfile({ slug }) {
       };
     });
 
+  const remoteMatchedEvents = remoteCatalogEvents
+    .filter(
+      (event) =>
+        (resolvedOwnerId != null &&
+          event.penyelenggaraId != null &&
+          String(event.penyelenggaraId) === String(resolvedOwnerId)) ||
+        organizerSlug(event.organizer?.name || "") === organizerKey
+    )
+    .map((event) => ({
+      id: `api-${event.id}`,
+      slug: event.slug,
+      title: event.title,
+      category: event.category,
+      date: `${event.day} ${event.month} ${event.year}`.trim(),
+      venue: event.venue,
+      city: event.city,
+      price: event.price,
+      soldLabel: `${event.attendeesCount || 0} tiket terjual`,
+    }));
+
+  const seenSlugs = new Set();
   const events = [
+    ...remoteMatchedEvents,
     ...publishedEvents,
     ...(mergedOrganizer
       ? EO_EVENTS.filter(
@@ -231,7 +258,12 @@ export default function OrganizerProfile({ slug }) {
           soldLabel: `${event.sold} tiket terjual`,
         }))
       : landingEventsFor(landingOrganizer.name)),
-  ];
+  ].filter((item) => {
+    const key = item.slug || String(item.id);
+    if (seenSlugs.has(key)) return false;
+    seenSlugs.add(key);
+    return true;
+  });
 
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans">

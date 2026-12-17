@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useEffect, useSyncExternalStore } from "react";
+import { useMemo, useEffect, useState, useSyncExternalStore } from "react";
 import { X } from "lucide-react";
 import Icon from "./Icon";
 import EventCard from "@/components/events/event-card";
 import { CATEGORIES, INITIAL_EVENTS } from "./data";
 import { BRAND } from "@/constants/brand";
+import { getPublicEvents } from "@/features/events/api";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
@@ -15,6 +16,8 @@ import {
 export { INITIAL_EVENTS };
 
 export default function EventSection({
+  events: providedEvents = null,
+  loading: providedLoading = false,
   activeCategory = "all",
   searchQuery = "",
   selectedCity = "Semua Kota",
@@ -23,18 +26,41 @@ export default function EventSection({
   onClearCity,
   onResetFilters,
 }) {
-  // Event yang dipublikasikan EO ikut tampil di katalog landing.
+  const [fetchedEvents, setFetchedEvents] = useState([]);
+  const [fetching, setFetching] = useState(providedEvents === null);
+
+  useEffect(() => {
+    if (providedEvents !== null) return undefined;
+    let active = true;
+    getPublicEvents()
+      .then((items) => {
+        if (active) setFetchedEvents(items);
+      })
+      .finally(() => {
+        if (active) setFetching(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [providedEvents]);
+
   const published = useSyncExternalStore(
     subscribePublicEvents,
     getPublicEventsSnapshot,
     getPublicEventsServerSnapshot,
   );
+
   const allEvents = useMemo(() => {
-    const fromEO = published.map((record) => toLandingEvent(record));
-    const bySlug = new Map(INITIAL_EVENTS.map((event) => [event.slug, event]));
-    fromEO.forEach((event) => bySlug.set(event.slug, event));
+    if (providedEvents !== null) return providedEvents;
+    const bySlug = new Map(fetchedEvents.map((event) => [event.slug, event]));
+    published
+      .map((record) => toLandingEvent(record))
+      .filter(Boolean)
+      .forEach((event) => bySlug.set(event.slug, event));
     return [...bySlug.values()];
-  }, [published]);
+  }, [providedEvents, fetchedEvents, published]);
+
+  const isLoading = providedEvents !== null ? providedLoading : fetching;
 
   // Filter events realtime (mencocokkan judul, venue, kota, kategori, dan tag)
   const filteredEvents = useMemo(() => {
@@ -92,7 +118,7 @@ export default function EventSection({
   }, [filteredEvents]);
 
   return (
-    <section id="event" className="py-16 md:py-20 scroll-mt-20">
+    <section id="event" className="pt-6 pb-14 md:pt-8 md:pb-16 scroll-mt-20">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
         {/* Section Header */}
         <div
@@ -172,23 +198,47 @@ export default function EventSection({
         )}
 
         {/* Event Cards Grid */}
-        {filteredEvents.length === 0 ? (
-          <div className="text-center py-16 bg-white rounded-3xl border border-dashed border-slate-300 p-8">
-            <Icon name="search" className="h-12 w-12 text-slate-400" />
+        {isLoading ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+            {Array.from({ length: 4 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs animate-pulse"
+              >
+                <div className="aspect-video bg-slate-200" />
+                <div className="p-3.5 space-y-2.5">
+                  <div className="h-3 w-24 rounded-full bg-slate-200" />
+                  <div className="h-4 w-4/5 rounded-lg bg-slate-200" />
+                  <div className="h-3 w-2/3 rounded-full bg-slate-100" />
+                  <div className="pt-2 border-t border-slate-100">
+                    <div className="h-4 w-20 rounded-lg bg-slate-200" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : filteredEvents.length === 0 ? (
+          <div className="text-center py-14 bg-white rounded-3xl border border-dashed border-slate-300 p-8">
+            <Icon name="search" className="mx-auto h-11 w-11 text-slate-400" />
             <h3 className="text-lg font-bold text-slate-800 mt-3">
-              Ups! Event tidak ditemukan
+              {hasActiveFilters
+                ? "Event tidak ditemukan"
+                : "Belum ada event yang dipublikasikan"}
             </h3>
-            <p className="text-sm text-slate-500 max-w-md mx-auto mt-1">
-              Coba cari dengan kata kunci lain, atau ubah filter kategori dan
-              kota yang kamu pilih.
+            <p className="text-sm text-slate-600 max-w-md mx-auto mt-1">
+              {hasActiveFilters
+                ? "Coba cari dengan kata kunci lain, atau ubah filter kategori dan kota yang kamu pilih."
+                : "Event yang dipublikasikan oleh penyelenggara mitra akan langsung tampil di sini."}
             </p>
-            <button
-              type="button"
-              onClick={onResetFilters}
-              className="mt-4 px-5 py-2.5 bg-brand-600 text-white font-bold rounded-full text-xs shadow-md hover:bg-brand-700 transition"
-            >
-              Tampilkan Semua Event
-            </button>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={onResetFilters}
+                className="mt-4 px-5 py-2.5 bg-brand-600 text-white font-bold rounded-full text-xs shadow-md hover:bg-brand-700 transition cursor-pointer"
+              >
+                Tampilkan Semua Event
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
