@@ -43,6 +43,7 @@ enum VisibilitasEvent {
 enum StatusEvent {
   DRAFT
   PUBLISH
+  DIHAPUS
 
   @@map("status_event")
 }
@@ -379,13 +380,15 @@ model Event {
   googleMapsLink     String?          @map("google_maps_link") @db.VarChar(255)
   kota               String?          @db.VarChar(100)
   deskripsi          String?          @db.Text
-  syaratKetentuan    String?          @map("syarat_ketentuan") @db.Text
+  syaratKetentuan    String[]         @default([]) @map("syarat_ketentuan")
+  benefit            String[]         @default([])
   mulaiPada          DateTime         @map("mulai_pada")
   selesaiPada        DateTime?        @map("selesai_pada")
   visibilitas        VisibilitasEvent @default(PUBLIK)
   status             StatusEvent      @default(DRAFT)
   dibuatPada         DateTime         @default(now()) @map("dibuat_pada")
   diperbaruiPada     DateTime         @updatedAt @map("diperbarui_pada")
+  dihapusPada        DateTime?        @map("dihapus_pada")
 
   penyelenggara  Penyelenggara     @relation(fields: [penyelenggaraId], references: [id], onDelete: Restrict)
   kategoriEvent  KategoriEvent?    @relation(fields: [kategoriEventId], references: [id], onDelete: SetNull)
