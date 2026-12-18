@@ -48,6 +48,14 @@ enum StatusEvent {
   @@map("status_event")
 }
 
+enum FormatEvent {
+  OFFLINE
+  ONLINE
+  HYBRID
+
+  @@map("format_event")
+}
+
 enum JenisPotongan {
   PERSEN
   NOMINAL
@@ -375,13 +383,20 @@ model Event {
   kategoriEventId    String?          @map("kategori_event_id") @db.VarChar(50)
   subKategoriEventId Int?             @map("sub_kategori_event_id")
   nama               String           @db.VarChar(200)
+  slug               String?          @unique @db.VarChar(220)
   poster             String?          @db.VarChar(255)
+  format             FormatEvent      @default(OFFLINE)
   lokasi             String?          @db.VarChar(200)
+  alamat             String?          @db.VarChar(255)
   googleMapsLink     String?          @map("google_maps_link") @db.VarChar(255)
   kota               String?          @db.VarChar(100)
+  timezone           String           @default("Asia/Jakarta") @db.VarChar(50)
+  capacity           Int?
+  batasUsia          String?          @map("batas_usia") @db.VarChar(50)
   deskripsi          String?          @db.Text
   syaratKetentuan    String[]         @default([]) @map("syarat_ketentuan")
   benefit            String[]         @default([])
+  tags               String[]         @default([])
   mulaiPada          DateTime         @map("mulai_pada")
   selesaiPada        DateTime?        @map("selesai_pada")
   visibilitas        VisibilitasEvent @default(PUBLIK)
