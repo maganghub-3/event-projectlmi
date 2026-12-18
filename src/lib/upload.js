@@ -8,9 +8,16 @@ export const UPLOAD_DIR = path.join(
   "verifikasi-penyelenggara",
 );
 
+export const POSTER_UPLOAD_DIR = path.join(
+  process.cwd(),
+  "storage",
+  "event-posters",
+);
+
 const KTP_MAX_SIZE = 5 * 1024 * 1024;
 const NPWP_MAX_SIZE = 5 * 1024 * 1024;
 const DOKUMEN_LEGAL_MAX_SIZE = 10 * 1024 * 1024;
+const POSTER_MAX_SIZE = 5 * 1024 * 1024;
 
 export class UploadError extends Error {}
 
@@ -21,9 +28,6 @@ function startsWith(buffer, bytes) {
 
 function detectImageExtension(buffer) {
   if (startsWith(buffer, [0xff, 0xd8, 0xff])) return ".jpg";
-  if (startsWith(buffer, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) {
-    return ".png";
-  }
   if (
     buffer.subarray(0, 4).toString("ascii") === "RIFF" &&
     buffer.subarray(8, 12).toString("ascii") === "WEBP"
@@ -107,14 +111,31 @@ export async function saveDokumenLegal(file) {
   return saveBuffer(buffer, extension);
 }
 
-async function saveBuffer(buffer, extension) {
-  await mkdir(UPLOAD_DIR, { recursive: true });
+export async function savePosterEvent(file) {
+  if (!file || typeof file.arrayBuffer !== "function" || file.size === 0) {
+    throw new UploadError("File poster wajib diunggah");
+  }
+  if (file.size > POSTER_MAX_SIZE) {
+    throw new UploadError("Ukuran poster maksimal 5MB");
+  }
+
+  const buffer = await toBuffer(file);
+  const ext = detectImageExtension(buffer);
+  if (ext !== ".jpg" && ext !== ".webp") {
+    throw new UploadError("Poster harus berupa gambar JPG atau WEBP");
+  }
+
+  return saveBuffer(buffer, ext, POSTER_UPLOAD_DIR);
+}
+
+async function saveBuffer(buffer, extension, dir = UPLOAD_DIR) {
+  await mkdir(dir, { recursive: true });
   const filename = `${Date.now()}-${crypto.randomUUID()}${extension}`;
-  await writeFile(path.join(UPLOAD_DIR, filename), buffer);
+  await writeFile(path.join(dir, filename), buffer);
   return filename;
 }
 
-export function resolveUpload(filename) {
+export function resolveUpload(filename, dir = UPLOAD_DIR) {
   if (
     typeof filename !== "string" ||
     !filename ||
@@ -122,13 +143,13 @@ export function resolveUpload(filename) {
   ) {
     return null;
   }
-  const fullPath = path.resolve(UPLOAD_DIR, filename);
-  const root = path.resolve(UPLOAD_DIR) + path.sep;
+  const fullPath = path.resolve(dir, filename);
+  const root = path.resolve(dir) + path.sep;
   return fullPath.startsWith(root) ? fullPath : null;
 }
 
-export async function deleteUpload(filename) {
-  const fullPath = resolveUpload(filename);
+export async function deleteUpload(filename, dir = UPLOAD_DIR) {
+  const fullPath = resolveUpload(filename, dir);
   if (!fullPath) return;
   await unlink(fullPath).catch(() => {});
 }

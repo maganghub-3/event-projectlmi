@@ -1,6 +1,57 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAuthUser, requireRole } from "@/lib/authMiddleware";
+
+const VISIBILITAS = ["PUBLIK", "PRIVAT"];
+const STATUS_CREATE = ["DRAFT", "PUBLISH"];
+const FORMAT = ["OFFLINE", "ONLINE", "HYBRID"];
+
+function badRequest(error) {
+  return NextResponse.json({ error }, { status: 400 });
+}
+
+function slugify(value) {
+  return String(value || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9\s-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+function parseString(value, field, { required = false, max = 255 } = {}) {
+  if (value === undefined) return { value: undefined };
+  if (value === null) {
+    if (required) return { error: `${field} wajib diisi` };
+    return { value: null };
+  }
+  if (typeof value !== "string") return { error: `${field} harus berupa teks` };
+  const trimmed = value.trim();
+  if (!trimmed) {
+    if (required) return { error: `${field} wajib diisi` };
+    return { value: null };
+  }
+  if (trimmed.length > max) return { error: `${field} maksimal ${max} karakter` };
+  return { value: trimmed };
+}
+
+function parseDate(value, field, { required = false } = {}) {
+  if (value === undefined || value === null || value === "") {
+    if (required) return { error: `${field} wajib diisi` };
+    return { value: null };
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return { error: `${field} tidak valid` };
+  return { value: date };
+}
+
+function parseCapacity(value) {
+  if (value === undefined || value === null || value === "") return { value: null };
+  const n = Number(value);
+  if (!Number.isInteger(n) || n <= 0) return { error: "capacity harus bilangan bulat positif" };
+  return { value: n };
+}
 
 async function resolveKategori(kategoriEventId, subKategoriEventId) {
   if (kategoriEventId == null && subKategoriEventId == null) {
@@ -77,9 +128,7 @@ export async function GET(request) {
       },
       orderBy: { mulaiPada: "desc" },
     });
-    return NextResponse.json(
-      events.length == 0 ? { message: "Data Events Kosong" } : events,
-    );
+    return NextResponse.json(events);
   } catch (err) {
     return NextResponse.json(
       { error: "Gagal mengambil event" },
@@ -93,81 +142,106 @@ export async function POST(request) {
   if (response) return response;
 
   try {
-    const body = await request.json();
-    const {
-      nama,
-      poster,
-      lokasi,
-      googleMapsLink,
-      kota,
-      deskripsi,
-      syaratKetentuan,
-      benefit,
-      mulaiPada,
-      selesaiPada,
-      visibilitas,
-      status,
-      kategoriEventId,
-      subKategoriEventId,
-    } = body ?? {};
-
-    if (!nama || !mulaiPada) {
-      return NextResponse.json(
-        { error: "nama dan mulaiPada wajib diisi" },
-        { status: 400 },
-      );
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return badRequest("Body tidak valid");
     }
+
+    const namaR = parseString(body.nama, "nama", { required: true, max: 200 });
+    if (namaR.error) return badRequest(namaR.error);
+
+    const mulaiR = parseDate(body.mulaiPada, "mulaiPada", { required: true });
+    if (mulaiR.error) return badRequest(mulaiR.error);
+    const selesaiR = parseDate(body.selesaiPada, "selesaiPada");
+    if (selesaiR.error) return badRequest(selesaiR.error);
+    if (selesaiR.value && selesaiR.value < mulaiR.value) {
+      return badRequest("selesaiPada harus setelah atau sama dengan mulaiPada");
+    }
+
+    const visibilitas = body.visibilitas ?? "PUBLIK";
+    if (!VISIBILITAS.includes(visibilitas)) return badRequest("visibilitas tidak valid");
+    const status = body.status ?? "DRAFT";
+    if (!STATUS_CREATE.includes(status)) return badRequest("status tidak valid");
+
+    const format = body.format ?? "OFFLINE";
+    if (!FORMAT.includes(format)) return badRequest("format tidak valid");
+
+    const slugRaw = body.slug;
+    let slug = null;
+    if (slugRaw !== undefined && slugRaw !== null && slugRaw !== "") {
+      if (typeof slugRaw !== "string") return badRequest("slug harus berupa teks");
+      slug = slugify(slugRaw);
+      if (!slug) return badRequest("slug tidak valid");
+      if (slug.length > 220) return badRequest("slug maksimal 220 karakter");
+    }
+
+    const posterR = parseString(body.poster, "poster", { max: 255 });
+    if (posterR.error) return badRequest(posterR.error);
+    const lokasiR = parseString(body.lokasi, "lokasi", { max: 200 });
+    if (lokasiR.error) return badRequest(lokasiR.error);
+    const alamatR = parseString(body.alamat, "alamat", { max: 255 });
+    if (alamatR.error) return badRequest(alamatR.error);
+    const gmapR = parseString(body.googleMapsLink, "googleMapsLink", { max: 255 });
+    if (gmapR.error) return badRequest(gmapR.error);
+    const kotaR = parseString(body.kota, "kota", { max: 100 });
+    if (kotaR.error) return badRequest(kotaR.error);
+    const tzR = parseString(body.timezone, "timezone", { max: 50 });
+    if (tzR.error) return badRequest(tzR.error);
+    const batasR = parseString(body.batasUsia, "batasUsia", { max: 50 });
+    if (batasR.error) return badRequest(batasR.error);
+
+    let deskripsi = null;
+    if (body.deskripsi !== undefined && body.deskripsi !== null) {
+      if (typeof body.deskripsi !== "string") return badRequest("deskripsi harus berupa teks");
+      deskripsi = body.deskripsi;
+    }
+
+    const capacityR = parseCapacity(body.capacity);
+    if (capacityR.error) return badRequest(capacityR.error);
+
+    const tagsR = parseStringArray(body.tags, "tags", { maxItems: 20, maxLen: 50 });
+    if (tagsR.error) return badRequest(tagsR.error);
 
     const pengguna = await prisma.pengguna.findUnique({
       where: { id: user.id },
     });
     if (!pengguna?.penyelenggaraId) {
-      return NextResponse.json(
-        { error: "Akun admin belum terhubung ke penyelenggara" },
-        { status: 400 },
-      );
+      return badRequest("Akun admin belum terhubung ke penyelenggara");
     }
 
     const { data: kategoriData, error: kategoriError } = await resolveKategori(
-      kategoriEventId,
-      subKategoriEventId,
+      body.kategoriEventId,
+      body.subKategoriEventId,
     );
-    if (kategoriError) {
-      return NextResponse.json({ error: kategoriError }, { status: 400 });
-    }
+    if (kategoriError) return badRequest(kategoriError);
 
-        const { value: benefitValue, error: benefitError } = parseBenefit(benefit);
-    if (benefitError) {
-      return NextResponse.json({ error: benefitError }, { status: 400 });
-    }
-    const { value: syaratValue, error: syaratError } = parseSyaratKetentuan(syaratKetentuan);
-    if (syaratError) {
-      return NextResponse.json({ error: syaratError }, { status: 400 });
-    }
-
-    const initialStatus = status ?? "DRAFT";
-    if (initialStatus === "DIHAPUS") {
-      return NextResponse.json(
-        { error: "Status event tidak valid" },
-        { status: 400 },
-      );
-    }
+    const { value: benefitValue, error: benefitError } = parseBenefit(body.benefit);
+    if (benefitError) return badRequest(benefitError);
+    const { value: syaratValue, error: syaratError } = parseSyaratKetentuan(body.syaratKetentuan);
+    if (syaratError) return badRequest(syaratError);
 
     const event = await prisma.event.create({
       data: {
         penyelenggaraId: pengguna.penyelenggaraId,
-        nama,
-        poster: poster ?? null,
-        lokasi: lokasi ?? null,
-        googleMapsLink: googleMapsLink ?? null,
-        kota: kota ?? null,
-        deskripsi: deskripsi ?? null,
+        nama: namaR.value,
+        slug,
+        poster: posterR.value ?? null,
+        format,
+        lokasi: lokasiR.value ?? null,
+        alamat: alamatR.value ?? null,
+        googleMapsLink: gmapR.value ?? null,
+        kota: kotaR.value ?? null,
+        timezone: tzR.value ?? "Asia/Jakarta",
+        capacity: capacityR.value,
+        batasUsia: batasR.value ?? null,
+        deskripsi,
         ...(syaratValue !== undefined ? { syaratKetentuan: syaratValue } : {}),
         ...(benefitValue !== undefined ? { benefit: benefitValue } : {}),
-        mulaiPada: new Date(mulaiPada),
-        selesaiPada: selesaiPada ? new Date(selesaiPada) : null,
-        visibilitas: visibilitas ?? "PUBLIK",
-        status: initialStatus,
+        ...(tagsR.value !== undefined ? { tags: tagsR.value } : {}),
+        mulaiPada: mulaiR.value,
+        selesaiPada: selesaiR.value,
+        visibilitas,
+        status,
         ...kategoriData,
       },
       include: {
@@ -178,6 +252,9 @@ export async function POST(request) {
 
     return NextResponse.json(event, { status: 201 });
   } catch (err) {
+    if (err?.code === "P2002") {
+      return NextResponse.json({ error: "Slug event sudah digunakan" }, { status: 409 });
+    }
     return NextResponse.json({ error: "Gagal membuat event" }, { status: 500 });
   }
 }
