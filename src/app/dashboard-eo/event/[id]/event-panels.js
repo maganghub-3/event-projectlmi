@@ -214,7 +214,15 @@ export function RingkasanPanel({ event, attendees, onToggleCheckIn }) {
         title="Grafik Penjualan Harian"
         subtitle={`Penjualan tiket ${event.title} beberapa hari terakhir.`}
       >
-        <SalesChart data={event.dailySales} />
+        <SalesChart
+          data={
+            Array.isArray(event.dailySales)
+              ? event.dailySales
+              : Array.isArray(event.salesDaily)
+                ? event.salesDaily
+                : []
+          }
+        />
       </SectionCard>
 
       <SectionCard
@@ -322,7 +330,7 @@ function ticketBadgeMeta(ticket) {
 
 export function InfoPanel({ event, isWizard = false, bankVerified = false, user }) {
   const editStepHref = (step) =>
-    isWizard
+    isWizard || event.isServerEvent
       ? `/dashboard-eo/event/${event.id}/edit?step=${step}`
       : `/dashboard-eo/event/${event.id}/pengaturan`;
 
@@ -1390,7 +1398,15 @@ export function LaporanPanel({ event, attendees }) {
         title="Laporan Penjualan Harian"
         subtitle={`Rincian penjualan khusus ${event.title}.`}
       >
-        <SalesChart data={event.dailySales} />
+        <SalesChart
+          data={
+            Array.isArray(event.dailySales)
+              ? event.dailySales
+              : Array.isArray(event.salesDaily)
+                ? event.salesDaily
+                : []
+          }
+        />
         <div className="mt-6 overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs sm:text-sm">
             <thead>
@@ -1401,13 +1417,30 @@ export function LaporanPanel({ event, attendees }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {event.dailySales.map((day) => (
+              {(Array.isArray(event.dailySales)
+                ? event.dailySales
+                : Array.isArray(event.salesDaily)
+                  ? event.salesDaily
+                  : []
+              ).map((day) => (
                 <tr key={day.date} className="hover:bg-slate-50/70">
                   <td className="py-3 pr-4 font-semibold text-slate-700">{day.date}</td>
                   <td className="py-3 pr-4 text-slate-600">{day.sold}</td>
                   <td className="py-3 font-bold text-slate-900">{formatRupiah(day.revenue)}</td>
                 </tr>
               ))}
+              {(Array.isArray(event.dailySales)
+                ? event.dailySales
+                : Array.isArray(event.salesDaily)
+                  ? event.salesDaily
+                  : []
+              ).length === 0 && (
+                <tr>
+                  <td colSpan={3} className="py-6 text-center text-xs text-slate-400">
+                    Belum ada transaksi lunas pada acara ini.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

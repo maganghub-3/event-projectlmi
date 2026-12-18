@@ -195,7 +195,10 @@ export default function EventsView() {
       if (event.remoteId) {
         await deleteBackendEvent(event.remoteId);
       }
-      if (String(event.id).startsWith("evt-w-")) {
+      if (
+        String(event.id).startsWith("evt-w-") ||
+        String(event.id).startsWith("api-")
+      ) {
         deleteLocalWizardEvent(event.id);
       }
       unpublishPublicEvent({
@@ -218,11 +221,12 @@ export default function EventsView() {
   };
 
   const editHref = (event) => {
-    if (String(event.id).startsWith("evt-w-")) {
+    if (
+      String(event.id).startsWith("evt-w-") ||
+      String(event.id).startsWith("api-") ||
+      event.isRemoteOnly
+    ) {
       return `/dashboard-eo/event/${event.id}/edit?step=1`;
-    }
-    if (event.isRemoteOnly && event.slug) {
-      return `/event/${event.slug}`;
     }
     return `/dashboard-eo/event/${event.id}/info`;
   };
@@ -371,11 +375,9 @@ export default function EventsView() {
                 </Link>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
-                  {!event.isRemoteOnly && (
-                    <Button variant="outline" size="sm" rounded="lg" href={editHref(event)}>
-                      Ubah
-                    </Button>
-                  )}
+                  <Button variant="outline" size="sm" rounded="lg" href={editHref(event)}>
+                    Ubah
+                  </Button>
                   {isPublished && event.slug && (
                     <Button
                       variant="outline"

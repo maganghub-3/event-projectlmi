@@ -518,7 +518,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
             rounded="lg"
             className="min-h-[40px]"
             href={
-              isWizard
+              isWizard || event.isServerEvent
                 ? `/dashboard-eo/event/${eventId}/edit?step=1`
                 : `/dashboard-eo/event/${eventId}/info`
             }

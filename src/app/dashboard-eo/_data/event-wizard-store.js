@@ -191,6 +191,107 @@ export function createEventDraft(penyelenggaraId, title = "") {
   return draft;
 }
 
+/**
+ * Hidrasi acara dari server (/dashboard-eo/event/api-[id]) ke store wizard lokal
+ * agar EO dapat mengedit acara yang sudah terbit (ganti poster, jadwal, tiket, dll.)
+ * lalu menyimpannya kembali ke server via syncPublishedEvent / publishEvent.
+ */
+export function hydrateRemoteEventDraft(remoteEvent, penyelenggaraId) {
+  if (!remoteEvent?.remoteId) return null;
+  const all = readAll();
+  const targetId = remoteEvent.id || `api-${remoteEvent.remoteId}`;
+  const existing = all.find(
+    (item) =>
+      String(item.id) === String(targetId) ||
+      (item.remoteId != null && String(item.remoteId) === String(remoteEvent.remoteId))
+  );
+
+  const mappedTickets = (Array.isArray(remoteEvent.ticketTypes) ? remoteEvent.ticketTypes : [])
+    .filter((t) => String(t.id || "").startsWith("kt-"))
+    .map((t, index) => ({
+      id: t.id || `tt-${createId()}`,
+      remoteId: t.remoteId ?? null,
+      name: t.name || "Reguler",
+      description: "",
+      benefits: [],
+      includedItems: [],
+      attendeeFields: [],
+      price: Number(t.price || 0),
+      quota: Math.max(1, Number(t.quota || 100)),
+      sold: Number(t.sold || 0),
+      paused: false,
+      admits: 1,
+      stageGroup: "",
+      saleStart: t.saleStart || "",
+      saleEnd: t.saleEnd || "",
+      maxPerOrder: 4,
+      sortOrder: index,
+    }));
+
+  const statusMap = {
+    aktif: "PUBLISHED",
+    draft: "DRAFT",
+    batal: "CANCELLED",
+  };
+
+  if (existing) {
+    const merged = {
+      ...existing,
+      remoteId: remoteEvent.remoteId,
+      title: remoteEvent.title || existing.title,
+      slug: remoteEvent.slug || existing.slug,
+      posterUrl: remoteEvent.poster || existing.posterUrl || "",
+      status: statusMap[remoteEvent.status] || existing.status || "PUBLISHED",
+      tickets: mappedTickets.length > 0 ? mappedTickets : existing.tickets,
+    };
+    writeAll(all.map((item) => (item.id === existing.id ? merged : item)));
+    return merged;
+  }
+
+  const base = emptyDraft(
+    penyelenggaraId || remoteEvent.penyelenggaraId,
+    remoteEvent.title || ""
+  );
+  const termsText = Array.isArray(remoteEvent.terms)
+    ? remoteEvent.terms.join("\n")
+    : String(remoteEvent.terms || "");
+
+  const hydrated = {
+    ...base,
+    id: targetId,
+    remoteId: remoteEvent.remoteId,
+    penyelenggaraId: penyelenggaraId || remoteEvent.penyelenggaraId,
+    title: remoteEvent.title || "",
+    slug: remoteEvent.slug || base.slug,
+    categoryId: remoteEvent.categoryId || "",
+    subCategoryId: remoteEvent.subCategory || "",
+    format: remoteEvent.format || "OFFLINE",
+    posterUrl: remoteEvent.poster || "",
+    description: remoteEvent.description || "",
+    benefits: Array.isArray(remoteEvent.benefits) ? remoteEvent.benefits : [],
+    terms: termsText,
+    tags: Array.isArray(remoteEvent.tags) ? remoteEvent.tags : [],
+    ageLimit: remoteEvent.ageLimit || "",
+    startAt: remoteEvent.startAt || "",
+    endAt: remoteEvent.endAt || "",
+    timezone: remoteEvent.timezone || "Asia/Jakarta",
+    venueName: remoteEvent.venue && remoteEvent.venue !== "-" ? remoteEvent.venue : "",
+    address: remoteEvent.address && remoteEvent.address !== "-" ? remoteEvent.address : "",
+    city: remoteEvent.city || "",
+    mapUrl: remoteEvent.mapUrl || "",
+    onlineUrl: remoteEvent.onlineUrl || "",
+    capacity: Math.max(1, Number(remoteEvent.capacity || remoteEvent.quota || 100)),
+    tickets: mappedTickets.length > 0 ? mappedTickets : base.tickets,
+    status: statusMap[remoteEvent.status] || "PUBLISHED",
+    publishedAt: remoteEvent.createdAt || new Date().toISOString(),
+    createdAt: remoteEvent.createdAt || base.createdAt,
+    updatedAt: remoteEvent.updatedAt || base.updatedAt,
+  };
+
+  writeAll([hydrated, ...all]);
+  return hydrated;
+}
+
 export function getEventDraft(id) {
   return readAll().find((event) => event.id === id) ?? null;
 }

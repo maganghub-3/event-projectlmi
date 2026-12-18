@@ -323,6 +323,8 @@ export function mapApiEventToWorkspaceEvent(
       ? Number(apiEvent.capacity)
       : totalQuota;
 
+  const dailySales = buildDailySalesSeries(paidOrders);
+
   return {
     id: `api-${apiEvent.id}`,
     remoteId: apiEvent.id,
@@ -332,6 +334,7 @@ export function mapApiEventToWorkspaceEvent(
     slug: buildEventSlug(apiEvent),
     poster: apiEvent.poster || "",
     hasPoster: Boolean(apiEvent.poster),
+    categoryId: apiEvent.kategoriEvent?.id || apiEvent.kategoriEventId || "",
     category: apiEvent.kategoriEvent?.label || "Acara",
     subCategory: apiEvent.subKategoriEvent?.label || "",
     format,
@@ -370,7 +373,8 @@ export function mapApiEventToWorkspaceEvent(
     balance: totalPaidRevenue,
     ticketTypes: [...mappedTicketTypes, ...mappedBundles],
     addons: [],
-    salesDaily: buildDailySalesSeries(paidOrders),
+    dailySales,
+    salesDaily: dailySales,
     createdAt: apiEvent.dibuatPada || "",
     updatedAt: apiEvent.diperbaruiPada || "",
   };
