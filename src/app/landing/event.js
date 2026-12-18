@@ -10,6 +10,7 @@ import { getPublicEvents } from "@/features/events/api";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
+  prunePublicEventsAgainstServer,
   subscribePublicEvents,
   toLandingEvent,
 } from "@/lib/public-event-store";
@@ -34,6 +35,7 @@ export default function EventSection({
     let active = true;
     getPublicEvents()
       .then((items) => {
+        prunePublicEventsAgainstServer(items);
         if (active) setFetchedEvents(items);
       })
       .finally(() => {
@@ -56,7 +58,14 @@ export default function EventSection({
     published
       .map((record) => toLandingEvent(record))
       .filter(Boolean)
-      .forEach((event) => bySlug.set(event.slug, event));
+      .forEach((event) => {
+        const existing = bySlug.get(event.slug);
+        if (!existing) {
+          bySlug.set(event.slug, event);
+        } else if (!existing.image && event.image) {
+          bySlug.set(event.slug, { ...existing, image: event.image });
+        }
+      });
     return [...bySlug.values()];
   }, [providedEvents, fetchedEvents, published]);
 

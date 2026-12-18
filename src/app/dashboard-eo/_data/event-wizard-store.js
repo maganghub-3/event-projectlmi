@@ -9,7 +9,11 @@ import {
   publishSchema,
   schemaForStep,
 } from "@/lib/schemas/event-wizard";
-import { isShortMapLink, publishPublicEvent } from "@/lib/public-event-store";
+import {
+  isShortMapLink,
+  publishPublicEvent,
+  unpublishPublicEvent,
+} from "@/lib/public-event-store";
 import { resolveGoogleMapsShortLink } from "@/app/dashboard-eo/event/resolve-map-action";
 import {
   buildBackendEventPayload,
@@ -47,13 +51,19 @@ async function uploadPendingPosterIfNeeded(remoteEventId, posterUrl) {
     typeof posterUrl !== "string" ||
     !posterUrl.startsWith("data:")
   ) {
-    return null;
+    return { posterUrl: null, error: null };
   }
   try {
     const uploaded = await uploadEventPoster(remoteEventId, posterUrl);
-    return uploaded?.poster || null;
-  } catch {
-    return null;
+    return { posterUrl: uploaded?.poster || null, error: null };
+  } catch (err) {
+    return {
+      posterUrl: null,
+      error:
+        err?.status === 404
+          ? "Endpoint unggah poster belum aktif di server (deploy PR #14 terlebih dahulu)."
+          : err?.message || "Poster belum berhasil diunggah ke server.",
+    };
   }
 }
 
@@ -302,7 +312,17 @@ export function patchEvent(id, patch) {
 }
 
 export function deleteEvent(id) {
+  const existing = readAll().find((event) => event.id === id);
   writeAll(readAll().filter((event) => event.id !== id));
+  if (existing) {
+    unpublishPublicEvent({
+      id: existing.id,
+      remoteId: existing.remoteId,
+      slug: existing.slug,
+    });
+  } else {
+    unpublishPublicEvent({ id });
+  }
 }
 
 export function duplicateEventForWizard(id) {
@@ -468,6 +488,8 @@ export async function publishEvent(id, { user, profile }) {
     }
   }
 
+  let posterWarning = null;
+
   if (status === "PUBLISHED" && updated) {
     // Sinkronkan ke backend API riil (POST /api/events atau PUT /api/events/[id]) + kategori tiket.
     try {
@@ -482,10 +504,11 @@ export async function publishEvent(id, { user, profile }) {
       );
 
       if (remoteEvent?.id) {
-        const [uploadedPosterUrl, ticketSync] = await Promise.all([
+        const [posterResult, ticketSync] = await Promise.all([
           uploadPendingPosterIfNeeded(remoteEvent.id, updated.posterUrl),
           syncEventTicketsToBackend(remoteEvent.id, updated.tickets),
         ]);
+        if (posterResult?.error) posterWarning = posterResult.error;
         const syncedTickets = (updated.tickets || []).map((t) => {
           const match = ticketSync.find((r) => r.localId === t.id);
           return match ? { ...t, remoteId: match.remoteId } : t;
@@ -495,7 +518,9 @@ export async function publishEvent(id, { user, profile }) {
           patchEvent(id, {
             remoteId: remoteEvent.id,
             slug: canonicalSlug || updated.slug,
-            ...(uploadedPosterUrl ? { posterUrl: uploadedPosterUrl } : {}),
+            ...(posterResult?.posterUrl
+              ? { posterUrl: posterResult.posterUrl }
+              : {}),
             tickets: syncedTickets,
           }) || updated;
       }
@@ -518,7 +543,7 @@ export async function publishEvent(id, { user, profile }) {
     // Tetap cerminkan ke store lokal sebagai fallback pratinjau cepat.
     publishPublicEvent(updated, profile);
   }
-  return { ok: true, status, event: updated };
+  return { ok: true, status, event: updated, posterWarning };
 }
 
 // Menyimpan perubahan pada acara yang sudah publish: draft, backend API, dan store publik
@@ -528,6 +553,7 @@ export async function syncPublishedEvent(id, profile) {
   if (!event || event.status !== "PUBLISHED") return null;
 
   let current = event;
+  let posterWarning = null;
   if (current.remoteId) {
     try {
       const categories = await getEventCategoriesFromApi();
@@ -540,10 +566,11 @@ export async function syncPublishedEvent(id, profile) {
         payload
       );
       if (updatedRemote?.id) {
-        const [uploadedPosterUrl, ticketSync] = await Promise.all([
+        const [posterResult, ticketSync] = await Promise.all([
           uploadPendingPosterIfNeeded(updatedRemote.id, current.posterUrl),
           syncEventTicketsToBackend(updatedRemote.id, current.tickets),
         ]);
+        if (posterResult?.error) posterWarning = posterResult.error;
         const syncedTickets = (current.tickets || []).map((t) => {
           const match = ticketSync.find((r) => r.localId === t.id);
           return match ? { ...t, remoteId: match.remoteId } : t;
@@ -551,7 +578,9 @@ export async function syncPublishedEvent(id, profile) {
         current =
           patchEvent(id, {
             slug: buildEventSlug(updatedRemote) || current.slug,
-            ...(uploadedPosterUrl ? { posterUrl: uploadedPosterUrl } : {}),
+            ...(posterResult?.posterUrl
+              ? { posterUrl: posterResult.posterUrl }
+              : {}),
             tickets: syncedTickets,
           }) || current;
       }
@@ -561,7 +590,7 @@ export async function syncPublishedEvent(id, profile) {
   }
 
   publishPublicEvent(current, profile);
-  return current;
+  return { ...current, posterWarning };
 }
 
 const WORKSPACE_STATUS = {

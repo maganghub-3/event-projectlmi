@@ -233,6 +233,7 @@ export function toPublicRecord(event, profile) {
 
   return {
     id: event.id,
+    remoteId: event.remoteId ?? null,
     slug: event.slug,
     penyelenggaraId: event.penyelenggaraId,
     organizerSlug: profile?.slug || organizerSlug(profile?.name || ""),
@@ -313,6 +314,47 @@ export function publishPublicEvent(event, profile) {
   const next = [record, ...readAll().filter((item) => item.slug !== record.slug)];
   writeAll(next);
   return record;
+}
+
+export function unpublishPublicEvent({ id, remoteId, slug } = {}) {
+  const current = readAll();
+  if (!current.length) return;
+  const next = current.filter((item) => {
+    if (id != null && String(item.id) === String(id)) return false;
+    if (remoteId != null && item.remoteId != null && String(item.remoteId) === String(remoteId)) {
+      return false;
+    }
+    if (slug && String(item.slug || "").toLowerCase() === String(slug).toLowerCase()) {
+      return false;
+    }
+    return true;
+  });
+  if (next.length !== current.length) {
+    writeAll(next);
+  }
+}
+
+export function prunePublicEventsAgainstServer(serverEvents = []) {
+  if (!Array.isArray(serverEvents)) return;
+  const current = readAll();
+  if (!current.length) return;
+
+  const activeSlugs = new Set(
+    serverEvents.map((ev) => String(ev?.slug || "").toLowerCase()).filter(Boolean)
+  );
+  const activeIds = new Set(
+    serverEvents.map((ev) => (ev?.id != null ? String(ev.id) : "")).filter(Boolean)
+  );
+
+  const next = current.filter((item) => {
+    const slugMatch = activeSlugs.has(String(item.slug || "").toLowerCase());
+    const idMatch = item.remoteId != null && activeIds.has(String(item.remoteId));
+    return slugMatch || idMatch;
+  });
+
+  if (next.length !== current.length) {
+    writeAll(next);
+  }
 }
 
 // Event publik hasil EO -> bentuk yang dipakai EventDetailView / tiket view.

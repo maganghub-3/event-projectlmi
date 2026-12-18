@@ -213,17 +213,25 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
     setSavedAt(nowLabel());
 
     const isPublished = event?.status === "PUBLISHED";
-    if (isPublished && !(await syncPublishedEvent(eventId, profile))) {
-      setSaveState("error");
-      notify.error("Gagal menyimpan. Periksa koneksi dan coba lagi.");
-      setBusy(false);
-      return;
+    let syncedResult = null;
+    if (isPublished) {
+      syncedResult = await syncPublishedEvent(eventId, profile);
+      if (!syncedResult) {
+        setSaveState("error");
+        notify.error("Gagal menyimpan. Periksa koneksi dan coba lagi.");
+        setBusy(false);
+        return;
+      }
     }
     const labels = takeEditedLabels();
     const suffix = labels.length ? `: ${labels.join(", ")}` : "";
-    notify.toast(
-      `${isPublished ? "Perubahan tersimpan dan tampil di halaman publik" : "Draft tersimpan"}${suffix}.`
-    );
+    if (syncedResult?.posterWarning) {
+      notify.warning(syncedResult.posterWarning);
+    } else {
+      notify.toast(
+        `${isPublished ? "Perubahan tersimpan dan tampil di halaman publik" : "Draft tersimpan"}${suffix}.`
+      );
+    }
     setBusy(false);
   };
 
@@ -260,11 +268,15 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
     }
     setSaveState("saved");
     setSavedAt(nowLabel());
-    notify.toast(
-      result.status === "PENDING_REVIEW"
-        ? `Acara "${form.title}" diajukan untuk ditinjau.`
-        : `Acara "${form.title}" dipublikasikan.`
-    );
+    if (result.posterWarning) {
+      notify.warning(result.posterWarning);
+    } else {
+      notify.toast(
+        result.status === "PENDING_REVIEW"
+          ? `Acara "${form.title}" diajukan untuk ditinjau.`
+          : `Acara "${form.title}" dipublikasikan.`
+      );
+    }
     router.push("/dashboard-eo/events");
   };
 

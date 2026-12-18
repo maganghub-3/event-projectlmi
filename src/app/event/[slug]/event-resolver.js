@@ -44,7 +44,11 @@ export default function EventResolver({ slug }) {
 
   const remoteEvent = remoteState.slug === slug ? remoteState.data : null;
   const loading = !localEvent && (remoteState.slug !== slug || !remoteState.done);
-  const event = remoteEvent || localEvent;
+  const event = remoteEvent
+    ? !remoteEvent.image && localEvent?.image
+      ? { ...remoteEvent, image: localEvent.image }
+      : remoteEvent
+    : localEvent;
 
   if (loading) {
     return (

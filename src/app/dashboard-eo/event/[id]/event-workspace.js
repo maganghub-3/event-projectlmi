@@ -44,6 +44,7 @@ import {
   toWorkspaceEvent,
 } from "@/app/dashboard-eo/_data/event-wizard-store";
 import { deleteBackendEvent } from "@/features/events/api";
+import { unpublishPublicEvent } from "@/lib/public-event-store";
 import {
   extractNumericRemoteEventId,
   getEoEventWorkspaceData,
@@ -456,6 +457,11 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     }
     if (isWizard) deleteWizardEvent(eventId);
     else deleteEventById(eventId);
+    unpublishPublicEvent({
+      id: eventId,
+      remoteId: remoteNumericId,
+      slug: event?.slug,
+    });
     notify.toast(`Acara "${event.title}" dihapus.`);
     router.push("/dashboard-eo/events");
   };

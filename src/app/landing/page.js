@@ -13,6 +13,7 @@ import { getPublicEvents } from "@/features/events/api";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
+  prunePublicEventsAgainstServer,
   subscribePublicEvents,
   toLandingEvent,
 } from "@/lib/public-event-store";
@@ -29,6 +30,7 @@ export default function LandingPage() {
     let active = true;
     getPublicEvents()
       .then((items) => {
+        prunePublicEventsAgainstServer(items);
         if (active) setRemoteEvents(items);
       })
       .finally(() => {
@@ -50,7 +52,14 @@ export default function LandingPage() {
     published
       .map((record) => toLandingEvent(record))
       .filter(Boolean)
-      .forEach((event) => bySlug.set(event.slug, event));
+      .forEach((event) => {
+        const existing = bySlug.get(event.slug);
+        if (!existing) {
+          bySlug.set(event.slug, event);
+        } else if (!existing.image && event.image) {
+          bySlug.set(event.slug, { ...existing, image: event.image });
+        }
+      });
     return [...bySlug.values()];
   }, [remoteEvents, published]);
 

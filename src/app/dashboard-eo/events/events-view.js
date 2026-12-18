@@ -25,6 +25,7 @@ import {
   deleteBackendEvent,
   getMyEvents,
 } from "@/features/events/api";
+import { unpublishPublicEvent } from "@/lib/public-event-store";
 
 const STATUS_META = {
   DRAFT: { label: "Draft", variant: "warning" },
@@ -197,6 +198,11 @@ export default function EventsView() {
       if (String(event.id).startsWith("evt-w-")) {
         deleteLocalWizardEvent(event.id);
       }
+      unpublishPublicEvent({
+        id: event.id,
+        remoteId: event.remoteId,
+        slug: event.slug,
+      });
       setRemoteState((prev) => ({
         ...prev,
         items: prev.items.filter(

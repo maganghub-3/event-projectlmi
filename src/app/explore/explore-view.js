@@ -21,6 +21,7 @@ import { getPublicEvents } from "@/features/events/api";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
+  prunePublicEventsAgainstServer,
   subscribePublicEvents,
   toLandingEvent,
 } from "@/lib/public-event-store";
@@ -165,6 +166,7 @@ export default function ExploreView() {
     let active = true;
     getPublicEvents()
       .then((items) => {
+        prunePublicEventsAgainstServer(items);
         if (active) setRemoteEvents(items);
       })
       .catch(() => null);
@@ -194,12 +196,17 @@ export default function ExploreView() {
       .map((record) => toLandingEvent(record))
       .filter(Boolean)
       .forEach((evt, idx) => {
-        bySlug.set(evt.slug, {
-          ...evt,
-          format: evt.format || "OFFLINE",
-          _order: 1000 + published.length - idx,
-          _isNew: true,
-        });
+        const existing = bySlug.get(evt.slug);
+        if (!existing) {
+          bySlug.set(evt.slug, {
+            ...evt,
+            format: evt.format || "OFFLINE",
+            _order: 1000 + published.length - idx,
+            _isNew: true,
+          });
+        } else if (!existing.image && evt.image) {
+          bySlug.set(evt.slug, { ...existing, image: evt.image });
+        }
       });
     return [...bySlug.values()];
   }, [remoteEvents, published]);
