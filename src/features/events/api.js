@@ -592,9 +592,12 @@ export function buildBackendEventPayload(
   { status = "PUBLISH", categories = [] } = {}
 ) {
   const posterRaw = typeof draft?.posterUrl === "string" ? draft.posterUrl.trim() : "";
-  const isPendingDataPoster = posterRaw.startsWith("data:");
+  const posterDataRaw =
+    typeof draft?.posterData === "string" ? draft.posterData.trim() : "";
+  const isPendingDataPoster =
+    posterDataRaw.startsWith("data:") || posterRaw.startsWith("data:");
   const safePoster =
-    posterRaw && !isPendingDataPoster && posterRaw.length <= 255
+    posterRaw && !posterRaw.startsWith("data:") && posterRaw.length <= 255
       ? posterRaw
       : null;
 

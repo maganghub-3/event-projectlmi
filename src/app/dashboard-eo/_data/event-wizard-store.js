@@ -241,6 +241,7 @@ export function hydrateRemoteEventDraft(remoteEvent, penyelenggaraId) {
       title: remoteEvent.title || existing.title,
       slug: remoteEvent.slug || existing.slug,
       posterUrl: remoteEvent.poster || existing.posterUrl || "",
+      posterData: remoteEvent.poster ? "" : existing.posterData || "",
       status: statusMap[remoteEvent.status] || existing.status || "PUBLISHED",
       tickets: mappedTickets.length > 0 ? mappedTickets : existing.tickets,
     };
@@ -605,8 +606,9 @@ export async function publishEvent(id, { user, profile }) {
       );
 
       if (remoteEvent?.id) {
+        const pendingPosterSource = updated.posterData || updated.posterUrl;
         const [posterResult, ticketSync] = await Promise.all([
-          uploadPendingPosterIfNeeded(remoteEvent.id, updated.posterUrl),
+          uploadPendingPosterIfNeeded(remoteEvent.id, pendingPosterSource),
           syncEventTicketsToBackend(remoteEvent.id, updated.tickets),
         ]);
         if (posterResult?.error) posterWarning = posterResult.error;
@@ -620,7 +622,7 @@ export async function publishEvent(id, { user, profile }) {
             remoteId: remoteEvent.id,
             slug: canonicalSlug || updated.slug,
             ...(posterResult?.posterUrl
-              ? { posterUrl: posterResult.posterUrl }
+              ? { posterUrl: posterResult.posterUrl, posterData: "" }
               : {}),
             tickets: syncedTickets,
           }) || updated;
@@ -667,8 +669,9 @@ export async function syncPublishedEvent(id, profile) {
         payload
       );
       if (updatedRemote?.id) {
+        const pendingPosterSource = current.posterData || current.posterUrl;
         const [posterResult, ticketSync] = await Promise.all([
-          uploadPendingPosterIfNeeded(updatedRemote.id, current.posterUrl),
+          uploadPendingPosterIfNeeded(updatedRemote.id, pendingPosterSource),
           syncEventTicketsToBackend(updatedRemote.id, current.tickets),
         ]);
         if (posterResult?.error) posterWarning = posterResult.error;
@@ -680,7 +683,7 @@ export async function syncPublishedEvent(id, profile) {
           patchEvent(id, {
             slug: buildEventSlug(updatedRemote) || current.slug,
             ...(posterResult?.posterUrl
-              ? { posterUrl: posterResult.posterUrl }
+              ? { posterUrl: posterResult.posterUrl, posterData: "" }
               : {}),
             tickets: syncedTickets,
           }) || current;
