@@ -9,11 +9,8 @@ import {
   publishSchema,
   schemaForStep,
 } from "@/lib/schemas/event-wizard";
-import {
-  isShortMapLink,
-  parseMapCoordinates,
-  publishPublicEvent,
-} from "@/lib/public-event-store";
+import { isShortMapLink, publishPublicEvent } from "@/lib/public-event-store";
+import { resolveGoogleMapsShortLink } from "@/app/dashboard-eo/event/resolve-map-action";
 import {
   buildBackendEventPayload,
   buildEventSlug,
@@ -21,7 +18,44 @@ import {
   getEventCategoriesFromApi,
   syncEventTicketsToBackend,
   updateBackendEvent,
+  uploadEventPoster,
 } from "@/features/events/api";
+
+async function upsertRemoteEventWithSlugRetry(remoteId, payload) {
+  try {
+    return remoteId
+      ? await updateBackendEvent(remoteId, payload)
+      : await createBackendEvent(payload);
+  } catch (err) {
+    if (err?.status === 409 && payload?.slug) {
+      const suffix = Date.now().toString(36).slice(-4);
+      const retryPayload = {
+        ...payload,
+        slug: `${payload.slug.slice(0, 210)}-${suffix}`,
+      };
+      return remoteId
+        ? await updateBackendEvent(remoteId, retryPayload)
+        : await createBackendEvent(retryPayload);
+    }
+    throw err;
+  }
+}
+
+async function uploadPendingPosterIfNeeded(remoteEventId, posterUrl) {
+  if (
+    !remoteEventId ||
+    typeof posterUrl !== "string" ||
+    !posterUrl.startsWith("data:")
+  ) {
+    return null;
+  }
+  try {
+    const uploaded = await uploadEventPoster(remoteEventId, posterUrl);
+    return uploaded?.poster || null;
+  } catch {
+    return null;
+  }
+}
 
 const STORAGE_KEY = "lmi_event_wizard_v1";
 const EMPTY_EVENTS = [];
@@ -409,29 +443,28 @@ export async function publishEvent(id, { user, profile }) {
   const publishedAt = status === "PUBLISHED" ? new Date().toISOString() : "";
   let updated = patchEvent(id, { status, publishedAt });
 
-  // Short link Google Maps harus di-resolve saat publish, bukan hanya saat
-  // kolom kehilangan fokus, supaya peta selalu memakai lokasi dari tautan.
-  if (updated?.mapUrl && isShortMapLink(updated.mapUrl)) {
+  // Urai short link Google Maps (mis. dari HP) lewat Server Action sebelum publish
+  // supaya koordinat titik lokasi tersimpan persis.
+  if (
+    updated?.mapUrl &&
+    isShortMapLink(updated.mapUrl) &&
+    (!updated.latitude || !updated.longitude)
+  ) {
     try {
-      const response = await fetch(
-        `/api/maps/resolve?url=${encodeURIComponent(updated.mapUrl)}`
-      );
-      const data = await response.json();
-      if (response.ok && data.url) {
-        const coords = parseMapCoordinates(data.url);
+      const resolved = await resolveGoogleMapsShortLink(updated.mapUrl);
+      if (resolved?.ok && Number.isFinite(resolved.lat) && Number.isFinite(resolved.lng)) {
         updated =
           patchEvent(id, {
-            mapUrl: data.url,
-            ...(coords
-              ? {
-                  latitude: String(coords.lat),
-                  longitude: String(coords.lng),
-                }
-              : {}),
+            mapUrl:
+              resolved.url && resolved.url.length <= 255
+                ? resolved.url
+                : `https://www.google.com/maps?q=${resolved.lat},${resolved.lng}`,
+            latitude: String(resolved.lat),
+            longitude: String(resolved.lng),
           }) || updated;
       }
     } catch {
-      // Gagal resolusi: fallback ke koordinat kota tetap berlaku.
+      // Abaikan bila gagal; fallback alamat/kota tetap dipakai.
     }
   }
 
@@ -443,15 +476,16 @@ export async function publishEvent(id, { user, profile }) {
         status: "PUBLISH",
         categories,
       });
-      const remoteEvent = updated.remoteId
-        ? await updateBackendEvent(updated.remoteId, payload)
-        : await createBackendEvent(payload);
+      const remoteEvent = await upsertRemoteEventWithSlugRetry(
+        updated.remoteId,
+        payload
+      );
 
       if (remoteEvent?.id) {
-        const ticketSync = await syncEventTicketsToBackend(
-          remoteEvent.id,
-          updated.tickets
-        );
+        const [uploadedPosterUrl, ticketSync] = await Promise.all([
+          uploadPendingPosterIfNeeded(remoteEvent.id, updated.posterUrl),
+          syncEventTicketsToBackend(remoteEvent.id, updated.tickets),
+        ]);
         const syncedTickets = (updated.tickets || []).map((t) => {
           const match = ticketSync.find((r) => r.localId === t.id);
           return match ? { ...t, remoteId: match.remoteId } : t;
@@ -461,6 +495,7 @@ export async function publishEvent(id, { user, profile }) {
           patchEvent(id, {
             remoteId: remoteEvent.id,
             slug: canonicalSlug || updated.slug,
+            ...(uploadedPosterUrl ? { posterUrl: uploadedPosterUrl } : {}),
             tickets: syncedTickets,
           }) || updated;
       }
@@ -500,12 +535,15 @@ export async function syncPublishedEvent(id, profile) {
         status: "PUBLISH",
         categories,
       });
-      const updatedRemote = await updateBackendEvent(current.remoteId, payload);
+      const updatedRemote = await upsertRemoteEventWithSlugRetry(
+        current.remoteId,
+        payload
+      );
       if (updatedRemote?.id) {
-        const ticketSync = await syncEventTicketsToBackend(
-          updatedRemote.id,
-          current.tickets
-        );
+        const [uploadedPosterUrl, ticketSync] = await Promise.all([
+          uploadPendingPosterIfNeeded(updatedRemote.id, current.posterUrl),
+          syncEventTicketsToBackend(updatedRemote.id, current.tickets),
+        ]);
         const syncedTickets = (current.tickets || []).map((t) => {
           const match = ticketSync.find((r) => r.localId === t.id);
           return match ? { ...t, remoteId: match.remoteId } : t;
@@ -513,6 +551,7 @@ export async function syncPublishedEvent(id, profile) {
         current =
           patchEvent(id, {
             slug: buildEventSlug(updatedRemote) || current.slug,
+            ...(uploadedPosterUrl ? { posterUrl: uploadedPosterUrl } : {}),
             tickets: syncedTickets,
           }) || current;
       }

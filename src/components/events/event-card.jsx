@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Calendar, MapPin } from "lucide-react";
 import { isOptimizableImageSrc } from "@/lib/image-utils";
+import { formatEventDateRange } from "@/features/events/api";
 
 /**
  * Kartu event standar (digunakan di halaman Landing dan Explore).
@@ -79,7 +80,7 @@ export default function EventCard({ event, className = "", ...props }) {
           <p className="flex items-center gap-1.5 truncate">
             <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
             <span className="truncate">
-              {event.day} {event.month} {event.year}
+              {formatEventDateRange(event, { short: true })}
             </span>
           </p>
         </div>

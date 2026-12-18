@@ -43,6 +43,16 @@ import {
   subscribeEvents,
   toWorkspaceEvent,
 } from "@/app/dashboard-eo/_data/event-wizard-store";
+import { deleteBackendEvent } from "@/features/events/api";
+import {
+  extractNumericRemoteEventId,
+  getEoEventWorkspaceData,
+  getEoOrders,
+  getEoTickets,
+  mapApiPesananToEoOrderRows,
+  mapApiTicketsToAttendeeRows,
+  validateEoTicketCheckIn,
+} from "@/features/events/eo-api";
 import {
   InfoPanel,
   LaporanPanel,
@@ -134,16 +144,78 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     getEventDraftServerSnapshot
   );
   const legacyEvent = getEventById(eventId);
-  const source = wizardRecord ? toWorkspaceEvent(wizardRecord) : legacyEvent;
+  const localSource = wizardRecord ? toWorkspaceEvent(wizardRecord) : legacyEvent;
+  const hasLocalSource = Boolean(localSource);
   const isWizard = Boolean(wizardRecord);
+  const remoteNumericId =
+    wizardRecord?.remoteId ?? extractNumericRemoteEventId(eventId);
+
+  const [remoteState, setRemoteState] = useState({
+    key: "",
+    event: null,
+    orders: [],
+    attendees: [],
+    done: false,
+  });
+  const [reloadTick, setReloadTick] = useState(0);
   const [localEvent, setLocalEvent] = useState(null);
-  const event = localEvent ?? source;
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const [mockAttendees, setMockAttendees] = useState(() =>
     getAttendeesByEvent(eventId)
   );
   const [liveAttendees, setLiveAttendees] = useState([]);
+
+  const remoteKey = `${eventId}:${remoteNumericId || ""}:${reloadTick}`;
+
+  useEffect(() => {
+    if (!user?.penyelenggaraId || !remoteNumericId) return undefined;
+    let active = true;
+    Promise.all([
+      getEoOrders().catch(() => []),
+      getEoTickets().catch(() => []),
+    ])
+      .then(async ([allOrders, allTickets]) => {
+        if (!active) return;
+        const matchingOrders = allOrders.filter(
+          (o) => Number(o.eventId ?? o.event?.id) === Number(remoteNumericId)
+        );
+        const matchingTickets = allTickets.filter(
+          (t) =>
+            Number(t.itemPesanan?.pesanan?.event?.id) === Number(remoteNumericId)
+        );
+        const remoteWorkspace = !hasLocalSource
+          ? await getEoEventWorkspaceData(remoteNumericId, {
+              orders: matchingOrders,
+            }).catch(() => null)
+          : null;
+        if (!active) return;
+
+        setRemoteState({
+          key: remoteKey,
+          event: remoteWorkspace,
+          orders: mapApiPesananToEoOrderRows(matchingOrders, matchingTickets),
+          attendees: mapApiTicketsToAttendeeRows(matchingTickets),
+          done: true,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setRemoteState((prev) => ({ ...prev, key: remoteKey, done: true }));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [hasLocalSource, remoteKey, remoteNumericId, user?.penyelenggaraId]);
+
+  const remoteEvent =
+    remoteState.key === remoteKey ? remoteState.event : null;
+  const remoteLoading = Boolean(
+    !hasLocalSource && remoteNumericId && remoteState.key !== remoteKey
+  );
+  const source = localSource ?? remoteEvent;
+  const event = localEvent ?? source;
 
   useEffect(() => {
     let active = true;
@@ -156,7 +228,32 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     };
   }, [event?.slug]);
 
-  const attendees = [...liveAttendees, ...mockAttendees];
+  const serverAttendees =
+    remoteState.key === remoteKey ? remoteState.attendees : [];
+  const serverOrders =
+    remoteState.key === remoteKey ? remoteState.orders : [];
+
+  const dedupeById = (rows) => {
+    const seen = new Set();
+    const out = [];
+    for (const r of rows) {
+      if (!r || seen.has(r.id)) continue;
+      seen.add(r.id);
+      out.push(r);
+    }
+    return out;
+  };
+
+  const attendees = dedupeById([
+    ...serverAttendees,
+    ...liveAttendees,
+    ...mockAttendees,
+  ]);
+  const workspaceOrders = dedupeById([
+    ...serverOrders,
+    ...liveAttendees,
+    ...mockAttendees,
+  ]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -185,7 +282,16 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
   const isOwned =
     Boolean(user?.penyelenggaraId) &&
-    source?.penyelenggaraId === user.penyelenggaraId;
+    Number(source?.penyelenggaraId) === Number(user.penyelenggaraId);
+
+  if (remoteLoading) {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <div className="h-32 animate-pulse rounded-3xl border border-slate-200 bg-white" />
+        <div className="h-64 animate-pulse rounded-3xl border border-slate-200 bg-white" />
+      </div>
+    );
+  }
 
   if (!source || !isOwned) {
     return (
@@ -206,9 +312,26 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     );
   }
 
-  const handleToggleCheckIn = (ticketId) => {
+  const handleToggleCheckIn = async (ticketId) => {
     const row = attendees.find((item) => item.id === ticketId);
     if (!row) return;
+
+    if (row.isServerTicket) {
+      if (row.checkedIn) {
+        notify.info(
+          `Tiket ${ticketId} sudah tercatat check-in di server dan tidak dapat dibatalkan.`
+        );
+        return;
+      }
+      try {
+        await validateEoTicketCheckIn({ kodeQr: row.id, metode: "MANUAL" });
+        setReloadTick((n) => n + 1);
+        notify.success(`${row.name} (${ticketId}) berhasil check-in!`);
+      } catch (err) {
+        notify.error(err?.message || `Gagal memvalidasi tiket ${ticketId}.`);
+      }
+      return;
+    }
 
     const nextState = !row.checkedIn;
     if (row.isLiveOrder) {
@@ -323,6 +446,14 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
       danger: true,
     });
     if (!confirmed) return;
+    if (remoteNumericId) {
+      try {
+        await deleteBackendEvent(remoteNumericId);
+      } catch (err) {
+        notify.error(err?.message || "Gagal menghapus acara di server.");
+        return;
+      }
+    }
     if (isWizard) deleteWizardEvent(eventId);
     else deleteEventById(eventId);
     notify.toast(`Acara "${event.title}" dihapus.`);
@@ -336,6 +467,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const shared = {
     event,
     attendees,
+    orders: workspaceOrders,
     onToggleCheckIn: handleToggleCheckIn,
     onToggleMerchRedeem: handleToggleMerchRedeem,
   };

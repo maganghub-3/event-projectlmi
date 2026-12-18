@@ -35,6 +35,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import notify from "@/lib/sweetalert";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
+import { formatEventDateRange, getPublicEventBySlug } from "@/features/events/api";
 import { resolveLandingEventBySlug } from "@/lib/public-event-store";
 import { getSession } from "@/lib/session";
 import {
@@ -208,7 +210,8 @@ export default function PemesanView() {
   const watchedAttendees = useWatch({ control, name: "attendees" });
 
   useEffect(() => {
-    Promise.resolve().then(() => {
+    let active = true;
+    (async () => {
       const draft = getLatestDraft();
       if (!draft) {
         const expired = consumeExpiredDraft();
@@ -217,11 +220,14 @@ export default function PemesanView() {
           router.replace(`/event/${expired.eventSlug}`);
           return;
         }
-        setLoading(false);
+        if (active) setLoading(false);
         return;
       }
 
-      const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
+      const foundEvent =
+        resolveLandingEventBySlug(draft.eventSlug) ||
+        (await getPublicEventBySlug(draft.eventSlug).catch(() => null));
+      if (!active) return;
       const ticketCount = Math.max(0, Number(draft.qty || 0)) * Number(draft.ticketCount || 1);
       const hasAddons = Array.isArray(draft.addons) && draft.addons.length > 0;
       if (
@@ -256,7 +262,10 @@ export default function PemesanView() {
       setOrder(draft);
       setEvent(foundEvent);
       setLoading(false);
-    });
+    })();
+    return () => {
+      active = false;
+    };
   }, [reset, router]);
 
   const handleSessionExpire = () => {
@@ -392,8 +401,19 @@ export default function PemesanView() {
             </div>
 
             <div className="mt-4 flex items-center gap-3.5 rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-3.5 sm:p-5">
-              <div className="relative h-16 w-20 sm:h-20 sm:w-28 shrink-0 overflow-hidden rounded-xl sm:rounded-2xl bg-slate-100">
-                <Image src={event.image} alt={event.alt} fill sizes="(max-width: 640px) 80px, 112px" className="object-cover" />
+              <div className="relative flex h-16 w-20 sm:h-20 sm:w-28 shrink-0 items-center justify-center overflow-hidden rounded-xl sm:rounded-2xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500 text-white/80">
+                {event.image ? (
+                  <Image
+                    src={event.image}
+                    alt={event.alt || event.title}
+                    fill
+                    sizes="(max-width: 640px) 80px, 112px"
+                    unoptimized={!isOptimizableImageSrc(event.image)}
+                    className="object-cover"
+                  />
+                ) : (
+                  <Icon name="ticket" className="h-6 w-6" />
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-brand-600">
@@ -403,7 +423,7 @@ export default function PemesanView() {
                   {event.title}
                 </h2>
                 <p className="mt-0.5 truncate text-[11px] sm:text-xs text-slate-500">
-                  {event.day} {MONTH_NAMES[event.month] || event.month} {event.year} • {event.venue}
+                  {formatEventDateRange(event)} • {event.venue}
                 </p>
               </div>
             </div>

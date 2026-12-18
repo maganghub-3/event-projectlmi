@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import Icon from "@/app/landing/Icon";
 import { isOptimizableImageSrc } from "@/lib/image-utils";
+import { formatEventDateRange } from "@/features/events/api";
 import { availableTickets } from "@/lib/booking-store";
 import { INITIAL_EVENTS } from "@/app/landing/data";
 import { BRAND } from "@/constants/brand";
@@ -82,8 +83,16 @@ export default function EventDetailView({ event }) {
     });
   }, [event]);
 
-  const { lat, lng } = event.location;
-  const googleMapsEmbedUrl = `https://www.google.com/maps?q=${lat}%2C${lng}&z=16&output=embed&hl=id`;
+  const lat = Number(event.location?.lat);
+  const lng = Number(event.location?.lng);
+  const hasCoordinates =
+    event.location != null && Number.isFinite(lat) && Number.isFinite(lng);
+  const mapQuery =
+    [event.venue, event.city].filter(Boolean).join(", ") || "Indonesia";
+  const googleMapsEmbedUrl = hasCoordinates
+    ? `https://www.google.com/maps?q=${lat}%2C${lng}&z=16&output=embed&hl=id`
+    : `https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&z=15&output=embed&hl=id`;
+  const externalMapUrl = event.mapsUrl || event.mapUrl || "";
 
   // Rekomendasi event lain: gabungkan katalog landing + event EO yang terbit,
   // buang event saat ini, tampilkan maksimal 3.
@@ -108,7 +117,7 @@ export default function EventDetailView({ event }) {
       })
       .slice(0, 3);
   })();
-  const formattedDate = `${event.day} ${MONTH_NAMES[event.month] || event.month} ${event.year}`;
+  const formattedDate = formatEventDateRange(event, { short: false });
   const formattedTime = formatEventTimeWithTimezone(event.time, event.timezone);
 
   // Logo penyelenggara di kartu "Diselenggarakan oleh" disambung ke profil EO di dashboard.
@@ -193,19 +202,22 @@ export default function EventDetailView({ event }) {
   return (
     <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 pb-32 lg:pb-16">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-        <Link href="/" className="hover:text-brand-700 transition">
+      <nav
+        aria-label="Breadcrumb"
+        className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs font-semibold text-slate-500"
+      >
+        <Link href="/" className="shrink-0 hover:text-brand-700 transition">
           Beranda
         </Link>
-        <span className="text-slate-300">/</span>
+        <span className="shrink-0 text-slate-300">/</span>
         <Link
           href={`/sub-kategori?c=${event.categoryKey}`}
-          className="hover:text-brand-700 transition"
+          className="shrink-0 hover:text-brand-700 transition"
         >
           {event.category}
         </Link>
-        <span className="text-slate-300">/</span>
-        <span className="truncate max-w-55 text-slate-700">{event.title}</span>
+        <span className="shrink-0 text-slate-300">/</span>
+        <span className="min-w-0 truncate text-slate-700">{event.title}</span>
       </nav>
 
       {/* Hero image */}
@@ -215,7 +227,8 @@ export default function EventDetailView({ event }) {
             src={event.image}
             alt={event.alt || event.title}
             fill
-            preload
+            loading="eager"
+            fetchPriority="high"
             sizes="(max-width: 1024px) 100vw, 1152px"
             unoptimized={!isOptimizableImageSrc(event.image)}
             className="object-cover"
@@ -259,15 +272,15 @@ export default function EventDetailView({ event }) {
         </h1>
       </header>
 
-      <div className="mt-5 grid gap-8 lg:grid-cols-12 lg:items-start">
+      <div className="mt-5 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
         {/* Kolom utama */}
-        <div className="lg:col-span-8 space-y-6">
-          <div className="grid gap-3 sm:grid-cols-3">
-              <div className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
+        <div className="min-w-0 lg:col-span-8 space-y-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="flex min-w-0 items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                   <Icon name="calendar" className="h-4.5 w-4.5" />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Tanggal
                   </p>
@@ -275,11 +288,11 @@ export default function EventDetailView({ event }) {
                 </div>
               </div>
 
-              <div className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
+              <div className="flex min-w-0 items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                   <Icon name="clock" className="h-4.5 w-4.5" />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Waktu
                   </p>
@@ -289,16 +302,16 @@ export default function EventDetailView({ event }) {
 
               <a
                 href="#lokasi"
-                className="group flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-brand-300"
+                className="group flex min-w-0 items-start gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 transition hover:border-brand-300"
               >
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
                   <Icon name="mapPin" className="h-4.5 w-4.5" />
                 </span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Lokasi
                   </p>
-                  <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900 group-hover:text-brand-700">
+                  <p className="mt-0.5 line-clamp-2 sm:truncate text-sm font-extrabold text-slate-900 group-hover:text-brand-700">
                     {event.venue}
                   </p>
                   <p className="truncate text-xs text-slate-500">{event.city}</p>
@@ -415,14 +428,26 @@ export default function EventDetailView({ event }) {
                 <p className="mt-1 text-sm font-bold text-slate-800">{event.venue}</p>
                 <p className="mt-0.5 text-xs text-slate-500 leading-relaxed">{event.address}</p>
               </div>
-              
+              {externalMapUrl && (
+                <a
+                  href={externalMapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-bold text-brand-700 transition hover:bg-brand-100"
+                >
+                  <Icon name="mapPin" className="h-3.5 w-3.5" />
+                  <span>Buka di Google Maps</span>
+                </a>
+              )}
             </div>
 
-            <div className="relative mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
+            <div className="relative mt-4 h-64 sm:h-80 w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">
               <iframe
                 title={`Peta lokasi ${event.venue} di Google Maps`}
                 src={googleMapsEmbedUrl}
-                className="h-75 w-full border-0 sm:h-85"
+                width="100%"
+                height="100%"
+                className="absolute inset-0 block h-full w-full border-0"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
                 allowFullScreen
@@ -433,7 +458,7 @@ export default function EventDetailView({ event }) {
         </div>
 
         {/* Kolom pemesanan */}
-        <aside className="lg:col-span-4">
+        <aside className="min-w-0 lg:col-span-4">
           <div className="lg:sticky lg:top-24 space-y-4">
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-lg shadow-slate-900/5">
               <div className="flex items-center justify-between gap-2">
@@ -527,14 +552,17 @@ export default function EventDetailView({ event }) {
               href={`/event/${item.slug}`}
               className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-brand-300 hover:shadow-lg"
             >
-              <div className="relative aspect-16/10 overflow-hidden bg-slate-100">
-                <Image
-                  src={item.image}
-                  alt={item.alt}
-                  fill
-                  sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"
-                  className="object-cover transition-transform duration-500 group-hover:scale-105"
-                />
+              <div className="relative aspect-16/10 overflow-hidden bg-linear-to-tr from-brand-700 via-brand-500 to-indigo-500">
+                {item.image && (
+                  <Image
+                    src={item.image}
+                    alt={item.alt || item.title}
+                    fill
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"
+                    unoptimized={!isOptimizableImageSrc(item.image)}
+                    className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                )}
                 <span
                   className={`absolute left-3 top-3 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${item.categoryColor}`}
                 >

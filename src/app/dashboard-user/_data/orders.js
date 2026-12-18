@@ -10,6 +10,7 @@
 import { resolveLandingEventBySlug } from "@/lib/public-event-store";
 import { readOrders } from "@/lib/booking-store";
 import { authFetch, getToken } from "@/lib/authClient";
+import { buildEventSlug } from "@/features/events/api";
 
 export function getBuyerOrders(email) {
   const normalized = String(email || "").trim().toLowerCase();
@@ -63,7 +64,7 @@ export function mapApiEvent(apiEvent) {
   return {
     ...apiEvent,
     id: apiEvent.id,
-    slug: apiEvent.slug || "",
+    slug: buildEventSlug(apiEvent),
     title: apiEvent.nama || "Acara",
     venue: apiEvent.lokasi || "",
     startAt: apiEvent.mulaiPada || null,
@@ -121,11 +122,13 @@ export function mapApiPesananToOrder(pesanan) {
     items.find((item) => item.paketBundling?.nama)?.paketBundling?.nama || null;
 
   const subtotal = Number(pesanan.subtotal ?? 0);
-  const discount = Number(pesanan.diskon ?? 0);
-  const serviceFee = Number(pesanan.biayaLayanan ?? 0);
+  const discount = Number(pesanan.potongan ?? pesanan.diskon ?? 0);
+  const serviceFee = Number(pesanan.biayaAdmin ?? pesanan.biayaLayanan ?? 0);
   const donation = Number(pesanan.donasi ?? 0);
   const total = Number(
-    pesanan.totalBayar ?? subtotal - discount + serviceFee + donation
+    pesanan.total ??
+      pesanan.totalBayar ??
+      Math.max(0, subtotal - discount + serviceFee + donation)
   );
 
   return {

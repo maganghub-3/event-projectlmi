@@ -17,6 +17,9 @@ export function isOptimizableImageSrc(src) {
   if (trimmed.startsWith("data:") || trimmed.startsWith("blob:")) return false;
 
   if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    // Endpoint API dinamis (mis. /api/events/[id]/poster/file?name=...) memakai query string
+    // & header cache sendiri; biarkan dimuat langsung oleh browser tanpa /_next/image.
+    if (trimmed.startsWith("/api/")) return false;
     const pathname = trimmed.split("?")[0].split("#")[0].toLowerCase();
     return !pathname.endsWith(".svg");
   }

@@ -149,13 +149,40 @@ export function isShortMapLink(url) {
   return /maps\.app\.goo\.gl|goo\.gl\/maps/i.test(String(url || ""));
 }
 
+export function extractMapUrlFromInput(raw = "") {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  const iframeSrc = text.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+  return iframeSrc ? iframeSrc[1].trim() : text;
+}
+
 export function parseMapCoordinates(url) {
-  const text = String(url || "");
-  const match =
-    text.match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/) ||
-    text.match(/!3d(-?\d+(?:\.\d+)?).*!4d(-?\d+(?:\.\d+)?)/) ||
+  const text = extractMapUrlFromInput(url);
+  if (!text) return null;
+
+  const latLngMatch =
+    text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) ||
+    text.match(/[?&](?:q|ll|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)(-?\d+(?:\.\d+)?)/i) ||
     text.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
-  return match ? { lat: Number(match[1]), lng: Number(match[2]) } : null;
+  if (latLngMatch) {
+    const lat = Number(latLngMatch[1]);
+    const lng = Number(latLngMatch[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      return { lat, lng };
+    }
+  }
+
+  // Format embed Google Maps (/maps/embed?pb=...): !2d adalah longitude, !3d adalah latitude
+  const embedMatch = text.match(/!2d(-?\d+(?:\.\d+)?)!3d(-?\d+(?:\.\d+)?)/);
+  if (embedMatch) {
+    const lng = Number(embedMatch[1]);
+    const lat = Number(embedMatch[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      return { lat, lng };
+    }
+  }
+
+  return null;
 }
 
 function safeLocation(mapUrl, city = "", coords = {}) {

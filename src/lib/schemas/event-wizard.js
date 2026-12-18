@@ -61,11 +61,13 @@ export function formatRupiahId(value) {
 
 export function formatDateTimeId(iso, timeZone = "Asia/Jakarta") {
   if (!iso) return "-";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
   return new Intl.DateTimeFormat("id-ID", {
     timeZone,
     dateStyle: "medium",
     timeStyle: "short",
-  }).format(new Date(iso));
+  }).format(date);
 }
 
 // Ubah "2026-12-14T17:00" di zona tertentu menjadi ISO UTC.

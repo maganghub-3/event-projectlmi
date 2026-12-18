@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -17,7 +17,15 @@ import {
 import DashboardLoading from "@/components/layout/dashboard-loading";
 import { userInitials } from "@/lib/session";
 import { useRequireRole } from "@/lib/useRequireRole";
-import { getPenyelenggaraById } from "@/features/organizers/api";
+import {
+  getPengajuanPerubahanList,
+  getPenyelenggaraById,
+} from "@/features/organizers/api";
+import {
+  mapPengajuanToEoNotifications,
+  readSeenEoNotificationIds,
+  saveSeenEoNotificationIds,
+} from "@/features/organizers/eo-notifications";
 import { mapRemotePenyelenggaraToProfile } from "@/features/organizers/profile-mapper";
 import {
   getEventById,
@@ -39,11 +47,11 @@ const SECTION_TITLES = {
   panduan: "Panduan EO",
 };
 
-const NOTIFICATIONS = [
-  { id: "n1", icon: "ticket", title: "12 tiket baru terjual hari ini", time: "5 menit lalu", href: "/dashboard-eo/transaksi" },
-  { id: "n2", icon: "checkBadge", title: "Dokumen verifikasi disetujui", time: "1 jam lalu", href: "/dashboard-eo/profil" },
-  { id: "n3", icon: "wallet", title: "Payout Rp 12.500.000 dicairkan", time: "Kemarin", href: "/dashboard-eo/pencairan" },
-];
+const NOTIF_TONE_STYLES = {
+  success: "bg-emerald-50 text-emerald-700",
+  danger: "bg-rose-50 text-rose-700",
+  warning: "bg-amber-50 text-amber-700",
+};
 
 export default function EODashboardLayout({ children }) {
   const pathname = usePathname();
@@ -53,6 +61,10 @@ export default function EODashboardLayout({ children }) {
   const { collapsed: sidebarCollapsed, toggleCollapsed: toggleSidebarCollapsed } =
     useSidebarCollapsed();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [notifRefreshTick, setNotifRefreshTick] = useState(0);
+  const [notifications, setNotifications] = useState([]);
+  const [seenIds, setSeenIds] = useState([]);
+  const notifContainerRef = useRef(null);
   const orgProfile = useSyncExternalStore(
     subscribeProfiles,
     () => getOrganizationSnapshot(user?.penyelenggaraId),
@@ -79,6 +91,74 @@ export default function EODashboardLayout({ children }) {
       active = false;
     };
   }, [user?.penyelenggaraId]);
+
+  // Ambil notifikasi riil dari GET /api/penyelenggara/pengajuan (disetujui / ditolak / menunggu).
+  useEffect(() => {
+    const ownerId = user?.penyelenggaraId;
+    if (!ownerId) return undefined;
+
+    let active = true;
+    const storedSeen = readSeenEoNotificationIds(ownerId);
+    getPengajuanPerubahanList()
+      .then((list) => {
+        if (!active) return;
+        setSeenIds(storedSeen);
+        setNotifications(mapPengajuanToEoNotifications(list));
+      })
+      .catch(() => {
+        if (!active) return;
+        setSeenIds(storedSeen);
+        setNotifications([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [user?.penyelenggaraId, pathname, notifRefreshTick]);
+
+  // Tutup dropdown notifikasi saat klik di luar atau tekan Escape.
+  useEffect(() => {
+    if (!notifOpen) return undefined;
+    const handlePointerDown = (event) => {
+      if (
+        notifContainerRef.current &&
+        !notifContainerRef.current.contains(event.target)
+      ) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setNotifOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [notifOpen]);
+
+  const seenSet = useMemo(() => new Set(seenIds), [seenIds]);
+  const unreadCount = useMemo(
+    () => notifications.filter((item) => !seenSet.has(item.id)).length,
+    [notifications, seenSet]
+  );
+
+  const markRead = (idsToMark) => {
+    const ownerId = user?.penyelenggaraId;
+    if (!ownerId || !idsToMark.length) return;
+    const next = Array.from(new Set([...seenIds, ...idsToMark]));
+    setSeenIds(next);
+    saveSeenEoNotificationIds(ownerId, next);
+  };
+
+  const handleToggleNotif = () => {
+    setNotifOpen((prev) => {
+      const opening = !prev;
+      if (opening) setNotifRefreshTick((n) => n + 1);
+      return opening;
+    });
+  };
 
   const eventMatch = pathname.match(/^\/dashboard-eo\/event\/([^/]+)/);
   const inEvent = Boolean(eventMatch);
@@ -188,55 +268,128 @@ export default function EODashboardLayout({ children }) {
           {/* Topbar Actions */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             {/* Notification Dropdown */}
-            <div className="relative">
+            <div ref={notifContainerRef} className="relative">
               <button
                 type="button"
-                onClick={() => setNotifOpen((prev) => !prev)}
+                onClick={handleToggleNotif}
                 aria-expanded={notifOpen}
-                aria-label="Notifikasi penyelenggara"
+                aria-label={
+                  unreadCount > 0
+                    ? `Notifikasi penyelenggara (${unreadCount} belum dibaca)`
+                    : "Notifikasi penyelenggara"
+                }
                 title="Notifikasi"
-                className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 transition"
+                className="relative p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 hover:text-slate-900 transition cursor-pointer"
               >
                 <Icon name="bell" className="w-5 h-5" />
-                <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-white" />
+                {unreadCount > 0 && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-1 -right-1 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-white tabular-nums"
+                  >
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 top-12 z-40 w-80 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-                  <div className="flex items-center justify-between px-2 py-1.5">
-                    <p className="text-xs font-extrabold text-slate-900">Notifikasi</p>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen(false)}
-                      aria-label="Tutup notifikasi"
-                      className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
-                    >
-                      <Icon name="close" className="h-4 w-4" />
-                    </button>
-                  </div>
-                  <div className="divide-y divide-slate-100">
-                    {NOTIFICATIONS.map((item) => (
+                <div className="absolute right-0 top-12 z-40 w-80 sm:w-96 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                  <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-2.5 py-2">
+                    <div className="flex items-center gap-2">
+                      <p className="text-xs font-extrabold text-slate-900">Notifikasi</p>
+                      {unreadCount > 0 && (
+                        <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-extrabold text-brand-700">
+                          {unreadCount} baru
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      {unreadCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            markRead(notifications.map((item) => item.id))
+                          }
+                          className="rounded-lg px-2 py-1 text-[11px] font-bold text-brand-700 hover:bg-brand-50 transition cursor-pointer"
+                        >
+                          Tandai dibaca
+                        </button>
+                      )}
                       <button
-                        key={item.id}
                         type="button"
-                        onClick={() => {
-                          setNotifOpen(false);
-                          router.push(item.href);
-                        }}
-                        className="flex w-full items-start gap-3 px-2 py-3 text-left transition hover:bg-slate-50"
+                        onClick={() => setNotifOpen(false)}
+                        aria-label="Tutup notifikasi"
+                        className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 cursor-pointer"
                       >
-                        <span className="rounded-lg bg-brand-50 p-2 text-brand-700">
-                          <Icon name={item.icon} className="h-4 w-4" />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block text-xs font-bold text-slate-800">
-                            {item.title}
-                          </span>
-                          <span className="block text-[11px] text-slate-400">{item.time}</span>
-                        </span>
+                        <Icon name="close" className="h-4 w-4" />
                       </button>
-                    ))}
+                    </div>
                   </div>
+
+                  {notifications.length === 0 ? (
+                    <div className="px-4 py-8 text-center">
+                      <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+                        <Icon name="bell" className="h-5 w-5" />
+                      </div>
+                      <p className="mt-2.5 text-xs font-bold text-slate-800">
+                        Belum ada notifikasi baru
+                      </p>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                        Informasi pengajuan perubahan yang disetujui atau ditolak
+                        Super Admin akan tampil di sini.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
+                      {notifications.map((item) => {
+                        const isUnread = !seenSet.has(item.id);
+                        const toneCls =
+                          NOTIF_TONE_STYLES[item.tone] ||
+                          "bg-brand-50 text-brand-700";
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              markRead([item.id]);
+                              setNotifOpen(false);
+                              router.push(item.href);
+                            }}
+                            className={`flex w-full items-start gap-3 rounded-xl px-2.5 py-3 text-left transition hover:bg-slate-50 cursor-pointer ${
+                              isUnread ? "bg-brand-50/35" : ""
+                            }`}
+                          >
+                            <span className={`shrink-0 rounded-xl p-2 ${toneCls}`}>
+                              <Icon name={item.icon} className="h-4 w-4" />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="flex items-start justify-between gap-2">
+                                <span className="block text-xs font-bold leading-snug text-slate-900">
+                                  {item.title}
+                                </span>
+                                {isUnread && (
+                                  <span
+                                    aria-label="Belum dibaca"
+                                    className="mt-1 h-2 w-2 shrink-0 rounded-full bg-brand-600"
+                                  />
+                                )}
+                              </span>
+                              {item.description && (
+                                <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-600 line-clamp-2">
+                                  {item.description}
+                                </span>
+                              )}
+                              {item.time && (
+                                <span className="mt-1 block text-[10px] font-semibold text-slate-400">
+                                  {item.time}
+                                </span>
+                              )}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

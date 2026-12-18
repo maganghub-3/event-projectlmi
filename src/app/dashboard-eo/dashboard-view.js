@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
@@ -17,7 +17,6 @@ import notify from "@/lib/sweetalert";
 import { escapeHtml } from "@/lib/auth-utils";
 import { useRequireRole } from "@/lib/useRequireRole";
 import {
-  EO_DASHBOARD_SALES,
   EO_DEMOGRAPHICS,
   EO_FINANCE_SUMMARY,
   EO_PAYOUT_HISTORY,
@@ -33,9 +32,33 @@ import {
   setAttendeeCheckedIn,
   updateEvent,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
+import {
+  getEoDashboardOverviewData,
+  validateEoTicketCheckIn,
+} from "@/features/events/eo-api";
 import { SalesChart } from "./event/[id]/event-panels";
 import ProfileView from "./profile-view";
 import { maskBankNumber } from "@/lib/organizer-profile-config";
+
+const NEEDS_EO_API_SECTIONS = new Set([
+  "ringkasan",
+  "events",
+  "transaksi",
+  "pencairan",
+  "laporan",
+]);
+
+function resolveOrderStatus(row) {
+  if (row?.orderStatus) return String(row.orderStatus).toUpperCase();
+  return getOrderStatus(row);
+}
+
+function getOrderStatusBadgeVariant(status) {
+  if (status === "DIBAYAR") return "success";
+  if (status === "MENUNGGU") return "warning";
+  if (status === "DIBATALKAN") return "destructive";
+  return "secondary";
+}
 
 function PageHeader({ label, title, description, children }) {
   return (
@@ -85,12 +108,22 @@ export default function DashboardView({ section, initialTab }) {
   const { user } = useRequireRole("organizer");
   const ownerId = user?.penyelenggaraId;
 
-  const [events, setEvents] = useState(() => getEventsSnapshot(ownerId));
-  const [attendees, setAttendees] = useState(() =>
+  const [localEvents, setLocalEvents] = useState(() => getEventsSnapshot(ownerId));
+  const [localAttendees, setLocalAttendees] = useState(() =>
     getAttendeesSnapshot().filter((row) =>
-      events.some((ev) => ev.id === row.eventId)
+      getEventsSnapshot(ownerId).some((ev) => ev.id === row.eventId)
     )
   );
+  const [reloadTick, setReloadTick] = useState(0);
+  const [checkingInId, setCheckingInId] = useState(null);
+  const [apiState, setApiState] = useState({
+    loadedKey: "",
+    events: [],
+    orderRows: [],
+    dailySales: [],
+    error: "",
+  });
+
   const [searchQuery, setSearchQuery] = useState("");
   const [eventQuery, setEventQuery] = useState("");
   const [orderStatus, setOrderStatus] = useState("all");
@@ -98,26 +131,116 @@ export default function DashboardView({ section, initialTab }) {
   const [orderDate, setOrderDate] = useState("");
   const [tasks, setTasks] = useState(EO_TASKS);
 
-  const totalSold = events.reduce((acc, ev) => acc + ev.sold, 0);
-  const totalQuota = events.reduce((acc, ev) => acc + ev.quota, 0);
-  const totalRevenue = events.reduce((acc, ev) => acc + ev.sold * ev.price, 0);
+  const needsApi = NEEDS_EO_API_SECTIONS.has(section);
+  const targetKey = ownerId && needsApi ? `${ownerId}:${reloadTick}` : "";
+
+  useEffect(() => {
+    if (!targetKey) return;
+    let active = true;
+    getEoDashboardOverviewData()
+      .then((data) => {
+        if (!active) return;
+        setApiState({
+          loadedKey: targetKey,
+          events: data.events,
+          orderRows: data.orderRows,
+          dailySales: data.dailySales,
+          error: "",
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setApiState((prev) => ({
+          ...prev,
+          loadedKey: targetKey,
+          error: err?.message || "Gagal memuat data acara & pesanan dari server.",
+        }));
+      });
+    return () => {
+      active = false;
+    };
+  }, [targetKey]);
+
+  const isLoadingApi = Boolean(targetKey && apiState.loadedKey !== targetKey);
+
+  const events = useMemo(() => {
+    const seen = new Set();
+    const merged = [];
+    for (const ev of [...apiState.events, ...localEvents]) {
+      if (!ev || seen.has(ev.id)) continue;
+      seen.add(ev.id);
+      merged.push(ev);
+    }
+    return merged;
+  }, [apiState.events, localEvents]);
+
+  const attendees = useMemo(() => {
+    const seen = new Set();
+    const merged = [];
+    for (const row of [...apiState.orderRows, ...localAttendees]) {
+      if (!row || seen.has(row.id)) continue;
+      seen.add(row.id);
+      merged.push(row);
+    }
+    return merged;
+  }, [apiState.orderRows, localAttendees]);
+
+  const totalSold = events.reduce((acc, ev) => acc + Number(ev.sold || 0), 0);
+  const totalQuota = events.reduce((acc, ev) => acc + Number(ev.quota || 0), 0);
+  const totalRevenue = events.reduce(
+    (acc, ev) => acc + Number(ev.revenue ?? Number(ev.sold || 0) * Number(ev.price || 0)),
+    0
+  );
   const activeCount = events.filter((ev) => ev.status === "aktif").length;
-  const totalBalance = events.reduce((acc, ev) => acc + (ev.balance || 0), 0);
+  const totalBalance = events.reduce((acc, ev) => acc + Number(ev.balance || 0), 0);
+  const paidOrderCount = attendees.filter((row) => resolveOrderStatus(row) === "DIBAYAR").length;
 
   const eventTitleById = new Map(events.map((ev) => [ev.id, ev.title]));
 
-  const refreshAttendees = () =>
-    setAttendees(
+  const refreshLocalAttendees = () =>
+    setLocalAttendees(
       getAttendeesSnapshot().filter((row) =>
-        events.some((ev) => ev.id === row.eventId)
+        localEvents.some((ev) => ev.id === row.eventId)
       )
     );
 
-  const handleToggleCheckIn = (orderId) => {
+  const handleToggleCheckIn = async (orderId) => {
     const row = attendees.find((item) => item.id === orderId);
     if (!row) return;
+
+    if (row.isServerOrder) {
+      const status = resolveOrderStatus(row);
+      if (status !== "DIBAYAR") {
+        notify.info("Check-in hanya tersedia untuk pesanan dengan status DIBAYAR.");
+        return;
+      }
+      if (row.checkedIn) {
+        notify.info("Seluruh tiket pada pesanan ini sudah tercatat hadir di server.");
+        return;
+      }
+      if (!row.firstTicketCode) {
+        notify.info("Kode tiket belum tersedia. Buka detail acara untuk memeriksa daftar peserta.");
+        return;
+      }
+
+      setCheckingInId(orderId);
+      try {
+        await validateEoTicketCheckIn({
+          kodeQr: row.firstTicketCode,
+          metode: "MANUAL",
+        });
+        setReloadTick((t) => t + 1);
+        notify.toast(`Check-in ${row.firstTicketCode} berhasil dicatat.`);
+      } catch (err) {
+        notify.error(err?.message || "Gagal mencatat check-in peserta.");
+      } finally {
+        setCheckingInId(null);
+      }
+      return;
+    }
+
     setAttendeeCheckedIn(orderId, !row.checkedIn);
-    refreshAttendees();
+    refreshLocalAttendees();
     notify.toast(`Status check-in ${orderId} diperbarui`);
   };
 
@@ -138,12 +261,12 @@ export default function DashboardView({ section, initialTab }) {
 
     if (confirmed) {
       updateEvent(event.id, { balance: 0 });
-      setEvents(getEventsSnapshot(ownerId));
+      setLocalEvents(getEventsSnapshot(ownerId));
       notify.success(`Pencairan dana event "${event.title}" diajukan.`);
     }
   };
 
-  const refreshEvents = () => setEvents(getEventsSnapshot(ownerId));
+  const refreshEvents = () => setLocalEvents(getEventsSnapshot(ownerId));
 
   const visibleEvents = events.filter((ev) => {
     const q = eventQuery.trim().toLowerCase();
@@ -157,14 +280,15 @@ export default function DashboardView({ section, initialTab }) {
 
   const orderRows = attendees.filter((row) => {
     const q = searchQuery.trim().toLowerCase();
+    const evTitle = eventTitleById.get(row.eventId) ?? row.eventTitle ?? "";
     const searchOk =
       !q ||
       row.name.toLowerCase().includes(q) ||
       row.id.toLowerCase().includes(q) ||
       row.email.toLowerCase().includes(q) ||
-      (eventTitleById.get(row.eventId) ?? "").toLowerCase().includes(q);
+      evTitle.toLowerCase().includes(q);
     const statusOk =
-      orderStatus === "all" || getOrderStatus(row) === orderStatus;
+      orderStatus === "all" || resolveOrderStatus(row) === orderStatus;
     const eventOk = orderEvent === "all" || row.eventId === orderEvent;
     const dateOk =
       !orderDate || row.orderDate.toLowerCase().includes(orderDate.toLowerCase());
@@ -199,10 +323,10 @@ export default function DashboardView({ section, initialTab }) {
       row.orderDate,
       row.name,
       row.email,
-      eventTitleById.get(row.eventId) ?? "-",
+      eventTitleById.get(row.eventId) ?? row.eventTitle ?? "-",
       row.qty,
       row.total,
-      getOrderStatus(row),
+      resolveOrderStatus(row),
     ]);
     const csv = [header, ...rows]
       .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
@@ -231,8 +355,8 @@ export default function DashboardView({ section, initialTab }) {
     {
       title: "Total Pendapatan Tiket",
       value: formatRupiah(totalRevenue),
-      badge: "+18.4%",
-      subtext: "dari seluruh penjualan",
+      badge: `${paidOrderCount} lunas`,
+      subtext: "dari pesanan terbayar",
       icon: "creditCard",
       iconBg: "bg-emerald-100 text-emerald-700",
     },
@@ -255,7 +379,7 @@ export default function DashboardView({ section, initialTab }) {
     {
       title: "Total Saldo Semua Event",
       value: formatRupiah(totalBalance),
-      badge: totalBalance > 0 ? "Siap Cair" : "Diproses",
+      badge: totalBalance > 0 ? "Siap Cair" : "Belum Ada",
       subtext: "pencairan dilakukan per event",
       icon: "building",
       iconBg: "bg-amber-100 text-amber-700",
@@ -276,6 +400,20 @@ export default function DashboardView({ section, initialTab }) {
           </Button>
           {createButton}
         </PageHeader>
+
+        {apiState.error && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+            <span>{apiState.error}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              rounded="lg"
+              onClick={() => setReloadTick((t) => t + 1)}
+            >
+              Coba lagi
+            </Button>
+          </div>
+        )}
 
         <MetricCards metrics={metrics} />
 
@@ -321,7 +459,7 @@ export default function DashboardView({ section, initialTab }) {
               Lihat laporan
             </Button>
           </div>
-          <SalesChart data={EO_DASHBOARD_SALES} />
+          <SalesChart data={apiState.dailySales} />
         </section>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -329,17 +467,28 @@ export default function DashboardView({ section, initialTab }) {
             <h3 className="text-lg font-extrabold text-slate-900">Pesanan Terbaru</h3>
             <p className="text-xs text-slate-500">Pesanan masuk dari seluruh acara.</p>
             <div className="mt-4 divide-y divide-slate-100">
-              {attendees.slice(0, 4).map((row) => (
-                <div key={row.id} className="flex items-center justify-between py-3 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-900">{row.name}</p>
-                    <p className="truncate text-[11px] text-slate-400">
-                      {row.id} • {eventTitleById.get(row.eventId) ?? "-"}
-                    </p>
+              {attendees.slice(0, 4).map((row) => {
+                const status = resolveOrderStatus(row);
+                return (
+                  <div key={row.id} className="flex items-center justify-between gap-3 py-3 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold text-slate-900">{row.name}</p>
+                      <p className="truncate text-[11px] text-slate-400">
+                        {row.id} • {eventTitleById.get(row.eventId) ?? row.eventTitle ?? "-"}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge variant={getOrderStatusBadgeVariant(status)}>{status}</Badge>
+                      <span className="font-bold text-slate-800">{formatRupiah(row.total)}</span>
+                    </div>
                   </div>
-                  <span className="font-bold text-slate-800">{formatRupiah(row.total)}</span>
-                </div>
-              ))}
+                );
+              })}
+              {attendees.length === 0 && (
+                <p className="py-4 text-xs text-slate-400">
+                  {isLoadingApi ? "Memuat pesanan dari server..." : "Belum ada pesanan masuk."}
+                </p>
+              )}
             </div>
             <Button variant="link" size="sm" rounded="lg" href="/dashboard-eo/transaksi" className="mt-2">
               Semua pesanan
@@ -500,7 +649,34 @@ export default function DashboardView({ section, initialTab }) {
           label="Pesanan"
           title="Semua Pesanan"
           description="Pesanan dari seluruh acara, lengkap dengan filter status, tanggal, dan acara."
-        />
+        >
+          <Button
+            variant="outline"
+            size="md"
+            rounded="xl"
+            onClick={() => setReloadTick((t) => t + 1)}
+            disabled={isLoadingApi}
+          >
+            {isLoadingApi ? "Memuat..." : "Segarkan"}
+          </Button>
+          <Button variant="outline" size="md" rounded="xl" onClick={exportOrdersCSV}>
+            Ekspor CSV
+          </Button>
+        </PageHeader>
+
+        {apiState.error && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+            <span>{apiState.error}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              rounded="lg"
+              onClick={() => setReloadTick((t) => t + 1)}
+            >
+              Coba lagi
+            </Button>
+          </div>
+        )}
 
         <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
           <div className="mb-5 space-y-3">
@@ -529,6 +705,7 @@ export default function DashboardView({ section, initialTab }) {
                   <SelectItem value="DIBAYAR" className="text-xs">Dibayar</SelectItem>
                   <SelectItem value="MENUNGGU" className="text-xs">Menunggu</SelectItem>
                   <SelectItem value="DIBATALKAN" className="text-xs">Dibatalkan</SelectItem>
+                  <SelectItem value="KEDALUWARSA" className="text-xs">Kedaluwarsa</SelectItem>
                 </SelectContent>
               </Select>
               <Select value={orderEvent} onValueChange={setOrderEvent}>
@@ -573,59 +750,91 @@ export default function DashboardView({ section, initialTab }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {orderRows.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 pr-4 font-mono font-bold text-slate-700">{row.id}</td>
-                    <td className="py-3.5 pr-4">
-                      <div className="font-bold text-slate-900">{row.name}</div>
-                      <div className="text-[11px] text-slate-400">{row.email}</div>
-                    </td>
-                    <td className="py-3.5 pr-4">
-                      <Link
-                        href={`/dashboard-eo/event/${row.eventId}`}
-                        className="text-slate-600 hover:text-brand-700 hover:underline"
-                      >
-                        {eventTitleById.get(row.eventId) ?? "-"}
-                      </Link>
-                    </td>
-                    <td className="py-3.5 pr-4 font-semibold text-slate-700">{row.qty} tiket</td>
-                    <td className="py-3.5 pr-4 font-bold text-slate-900">
-                      {formatRupiah(row.total)}
-                    </td>
-                    <td className="py-3.5 pr-4">
-                      <Badge
-                        variant={
-                          getOrderStatus(row) === "DIBAYAR"
-                            ? "success"
-                            : getOrderStatus(row) === "MENUNGGU"
-                              ? "warning"
-                              : "secondary"
-                        }
-                      >
-                        {getOrderStatus(row)}
-                      </Badge>
-                    </td>
-                    <td className="py-3.5 pr-4">
-                      <Badge variant={row.checkedIn ? "success" : "warning"}>
-                        {row.checkedIn ? "Sudah Hadir" : "Belum Check-in"}
-                      </Badge>
-                    </td>
-                    <td className="py-3.5 text-right">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        rounded="lg"
-                        onClick={() => handleToggleCheckIn(row.id)}
-                      >
-                        {row.checkedIn ? "Batalkan" : "Tandai Hadir"}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                {orderRows.map((row) => {
+                  const status = resolveOrderStatus(row);
+                  const isPaid = status === "DIBAYAR";
+                  const isBusy = checkingInId === row.id;
+                  const eventName = eventTitleById.get(row.eventId) ?? row.eventTitle ?? "-";
+                  return (
+                    <tr key={row.id} className="hover:bg-slate-50/70">
+                      <td className="py-3.5 pr-4 font-mono font-bold text-slate-700">{row.id}</td>
+                      <td className="py-3.5 pr-4">
+                        <div className="font-bold text-slate-900">{row.name}</div>
+                        <div className="text-[11px] text-slate-400">{row.email}</div>
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        <Link
+                          href={`/dashboard-eo/event/${row.eventId}`}
+                          className="text-slate-600 hover:text-brand-700 hover:underline"
+                        >
+                          {eventName}
+                        </Link>
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        <div className="font-semibold text-slate-700">{row.qty} tiket</div>
+                        {row.ticketType && (
+                          <div className="text-[11px] text-slate-400">{row.ticketType}</div>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4 font-bold text-slate-900">
+                        {formatRupiah(row.total)}
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        <Badge variant={getOrderStatusBadgeVariant(status)}>{status}</Badge>
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        {isPaid ? (
+                          <Badge variant={row.checkedIn ? "success" : "warning"}>
+                            {row.checkedIn ? "Sudah Hadir" : "Belum Check-in"}
+                          </Badge>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">-</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 text-right">
+                        {row.isServerOrder ? (
+                          isPaid && !row.checkedIn && row.firstTicketCode ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              rounded="lg"
+                              disabled={isBusy}
+                              onClick={() => handleToggleCheckIn(row.id)}
+                            >
+                              {isBusy ? "Memproses..." : "Tandai Hadir"}
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              rounded="lg"
+                              href={`/dashboard-eo/event/${row.eventId}/peserta`}
+                            >
+                              Peserta
+                            </Button>
+                          )
+                        ) : (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            rounded="lg"
+                            onClick={() => handleToggleCheckIn(row.id)}
+                          >
+                            {row.checkedIn ? "Batalkan" : "Tandai Hadir"}
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
                 {orderRows.length === 0 && (
                   <tr>
                     <td colSpan={8} className="py-8 text-center text-xs text-slate-400">
-                      Tidak ada pesanan yang cocok dengan filter Anda.
+                      {isLoadingApi
+                        ? "Memuat daftar pesanan dari server..."
+                        : attendees.length === 0
+                          ? "Belum ada pesanan masuk untuk acara Anda."
+                          : "Tidak ada pesanan yang cocok dengan filter Anda."}
                     </td>
                   </tr>
                 )}
@@ -792,7 +1001,7 @@ export default function DashboardView({ section, initialTab }) {
           <h3 className="text-lg font-extrabold text-slate-900">Grafik Penjualan Lintas Acara</h3>
           <p className="text-xs text-slate-500">Penjualan tiket dan pendapatan harian.</p>
           <div className="mt-4">
-            <SalesChart data={EO_DASHBOARD_SALES} />
+            <SalesChart data={apiState.dailySales} />
           </div>
         </section>
 

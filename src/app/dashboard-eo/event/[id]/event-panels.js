@@ -342,6 +342,12 @@ export function InfoPanel({ event, isWizard = false, bankVerified = false, user 
     .split(/\n+/)
     .map((p) => p.trim())
     .filter(Boolean);
+  const termsList = Array.isArray(event.terms)
+    ? event.terms.map((t) => String(t || "").trim()).filter(Boolean)
+    : String(event.terms || "")
+        .split(/\n+/)
+        .map((t) => t.trim())
+        .filter(Boolean);
 
   const hasValidDates = Boolean(
     (event.startAt &&
@@ -353,7 +359,7 @@ export function InfoPanel({ event, isWizard = false, bankVerified = false, user 
   const readinessItems = [
     { label: "Poster", done: event.hasPoster ?? Boolean(event.poster), href: editStepHref(1) },
     { label: "Deskripsi", done: paragraphs.length > 0, href: editStepHref(1) },
-    { label: "S&K", done: (event.terms || []).length > 0, href: editStepHref(4) },
+    { label: "S&K", done: termsList.length > 0, href: editStepHref(4) },
     { label: "Minimal satu tiket", done: (event.ticketTypes || []).length > 0, href: editStepHref(3) },
     { label: "Tanggal valid", done: hasValidDates, href: editStepHref(2) },
     { label: "Kebijakan refund", done: Boolean(refundLabel), href: editStepHref(4) },
@@ -689,9 +695,9 @@ export function InfoPanel({ event, isWizard = false, bankVerified = false, user 
         <div className="space-y-5 text-xs">
           <div>
             <p className="font-bold text-slate-800">Syarat &amp; Ketentuan</p>
-            {(event.terms || []).length > 0 ? (
+            {termsList.length > 0 ? (
               <ol className="mt-2 space-y-1.5 leading-relaxed text-slate-600">
-                {event.terms.map((term, idx) => (
+                {termsList.map((term, idx) => (
                   <li key={`${idx}-${term}`} className="flex gap-2">
                     <span className="font-bold text-brand-700">{idx + 1}.</span>
                     <span>{term}</span>
@@ -841,7 +847,7 @@ export function TiketPanel({ event }) {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {event.ticketTypes.map((ticket) => {
+            {(event.ticketTypes || []).map((ticket) => {
               const pct = Math.min(100, Math.round((ticket.sold / Math.max(ticket.quota, 1)) * 100));
               return (
                 <tr key={ticket.id} className="hover:bg-slate-50/70">
@@ -853,8 +859,17 @@ export function TiketPanel({ event }) {
                     {ticket.sold} / {ticket.quota}
                   </td>
                   <td className="py-3.5 pr-4 text-slate-600">
-                    <span className="block">{ticket.saleStart}</span>
-                    <span className="text-[11px] text-slate-400">s/d {ticket.saleEnd}</span>
+                    <span className="block">
+                      {ticket.saleStart
+                        ? formatDateTimeId(ticket.saleStart, event.timezone)
+                        : "-"}
+                    </span>
+                    <span className="text-[11px] text-slate-400">
+                      s/d{" "}
+                      {ticket.saleEnd
+                        ? formatDateTimeId(ticket.saleEnd, event.timezone)
+                        : "-"}
+                    </span>
                   </td>
                   <td className="py-3.5">
                     <div className="flex items-center gap-2">
@@ -870,6 +885,13 @@ export function TiketPanel({ event }) {
                 </tr>
               );
             })}
+            {(event.ticketTypes || []).length === 0 && (
+              <tr>
+                <td colSpan={5} className="py-8 text-center text-xs text-slate-400">
+                  Belum ada kategori tiket untuk acara ini.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -877,18 +899,29 @@ export function TiketPanel({ event }) {
   );
 }
 
-export function PesananPanel({ event, attendees }) {
+const ORDER_STATUS_BADGE = {
+  DIBAYAR: { label: "Dibayar", variant: "success" },
+  MENUNGGU: { label: "Menunggu", variant: "warning" },
+  DIBATALKAN: { label: "Dibatalkan", variant: "secondary" },
+  KEDALUWARSA: { label: "Kedaluwarsa", variant: "secondary" },
+};
+
+export function PesananPanel({ event, attendees, orders }) {
   const [query, setQuery] = useState("");
+  const sourceRows = useMemo(
+    () => (Array.isArray(orders) && orders.length > 0 ? orders : attendees),
+    [attendees, orders]
+  );
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return attendees;
-    return attendees.filter(
+    if (!q) return sourceRows;
+    return sourceRows.filter(
       (row) =>
-        row.id.toLowerCase().includes(q) ||
-        row.name.toLowerCase().includes(q) ||
-        row.email.toLowerCase().includes(q)
+        String(row.id || "").toLowerCase().includes(q) ||
+        String(row.name || "").toLowerCase().includes(q) ||
+        String(row.email || "").toLowerCase().includes(q)
     );
-  }, [attendees, query]);
+  }, [sourceRows, query]);
 
   return (
     <SectionCard
@@ -932,7 +965,14 @@ export function PesananPanel({ event, attendees }) {
                   {formatRupiah(row.total)}
                 </td>
                 <td className="py-3.5">
-                  <Badge variant="success">Dibayar</Badge>
+                  {(() => {
+                    const statusKey = String(row.orderStatus || "DIBAYAR").toUpperCase();
+                    const meta = ORDER_STATUS_BADGE[statusKey] || {
+                      label: statusKey,
+                      variant: "secondary",
+                    };
+                    return <Badge variant={meta.variant}>{meta.label}</Badge>;
+                  })()}
                 </td>
               </tr>
             ))}

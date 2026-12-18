@@ -330,11 +330,7 @@ export default function EventsView() {
               : event.date || "Jadwal belum diisi";
             const isWizard = String(event.id).startsWith("evt-w-");
             const isPublished = ["PUBLISHED", "PUBLISH", "aktif"].includes(event.status);
-            const primaryHref = isWizard
-              ? `/dashboard-eo/event/${event.id}`
-              : isPublished && event.slug
-                ? `/event/${event.slug}`
-                : editHref(event);
+            const primaryHref = `/dashboard-eo/event/${event.id}`;
 
             return (
               <article
@@ -344,7 +340,7 @@ export default function EventsView() {
                 <Link
                   href={primaryHref}
                   className="group flex items-start justify-between gap-3 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                  aria-label={`Buka ${event.title || "acara"}`}
+                  aria-label={`Kelola ${event.title || "acara"}`}
                 >
                   <div className="min-w-0">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
@@ -358,7 +354,7 @@ export default function EventsView() {
                       {event.city ? `, ${event.city}` : ""}
                     </p>
                     <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-brand-700">
-                      {isWizard ? "Kelola acara" : "Lihat halaman publik"}
+                      Kelola acara &amp; peserta
                       <Icon
                         name="arrowRight"
                         className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"

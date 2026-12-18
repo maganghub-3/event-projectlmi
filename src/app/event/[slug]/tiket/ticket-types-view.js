@@ -13,6 +13,8 @@ import SizeGuideModal, {
   SizeGuideInlineNote,
   SizeGuideTrigger,
 } from "@/components/booking/size-guide-modal";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
+import { formatEventDateRange } from "@/features/events/api";
 import { availableTickets, createDraft, soldAddonsCount } from "@/lib/booking-store";
 
 const MONTH_NAMES = {
@@ -190,8 +192,19 @@ export default function TicketTypesView({ event }) {
 
       {/* Ringkasan event */}
       <div className="mt-6 flex items-center gap-4 rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-5">
-        <div className="relative h-20 w-28 shrink-0 overflow-hidden rounded-2xl bg-slate-100">
-          <Image src={event.image} alt={event.alt} fill sizes="112px" className="object-cover" />
+        <div className="relative flex h-20 w-28 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500 text-white/80">
+          {event.image ? (
+            <Image
+              src={event.image}
+              alt={event.alt || event.title}
+              fill
+              sizes="112px"
+              unoptimized={!isOptimizableImageSrc(event.image)}
+              className="object-cover"
+            />
+          ) : (
+            <Icon name="ticket" className="h-7 w-7" />
+          )}
         </div>
         <div className="min-w-0">
           <p className="text-[11px] font-bold uppercase tracking-wider text-brand-600">
@@ -201,7 +214,7 @@ export default function TicketTypesView({ event }) {
             {event.title}
           </h1>
           <p className="mt-1 text-xs text-slate-500">
-            {formattedDate} • {event.time} • {event.venue}
+            {formatEventDateRange(event)} • {event.time} • {event.venue}
           </p>
         </div>
       </div>

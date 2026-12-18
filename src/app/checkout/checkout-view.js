@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { HeartHandshake, Trash2 } from "lucide-react";
+import { HeartHandshake, Tag, Trash2 } from "lucide-react";
 import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
 import SiteFooter from "@/components/layout/site-footer";
@@ -14,7 +14,9 @@ import BookingSteps from "@/components/booking/booking-steps";
 import BookingCountdown from "@/components/booking/booking-countdown";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import BrandedLoader from "@/components/layout/branded-loader";
+import ServerPaymentPanel from "./_components/server-payment-panel";
 import Button from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { CheckoutSkeleton } from "@/components/ui/skeleton";
 import {
   Form,
@@ -25,6 +27,14 @@ import {
 } from "@/components/ui/form";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import notify from "@/lib/sweetalert";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
+import {
+  createPesananApi,
+  formatEventDateRange,
+  getPublicEventBySlug,
+  mapCheckoutPaymentMethod,
+  validatePromoCodeApi,
+} from "@/features/events/api";
 import { checkoutSchema } from "@/lib/schemas/checkout";
 import { resolveLandingEventBySlug } from "@/lib/public-event-store";
 import {
@@ -35,12 +45,18 @@ import {
   getLatestDraft,
   getOrder,
   updateOrderInfaq,
+  updateOrderPromo,
 } from "@/lib/booking-store";
 import { getSession } from "@/lib/session";
-import { authFetch, getToken } from "@/lib/authClient";
+import { getToken } from "@/lib/authClient";
 import { identityLabel } from "@/constants/identity";
 import { genderLabel } from "@/lib/schemas/pemesan";
-import { getBuyerOrders, getOrderStatus } from "@/app/dashboard-user/_data/orders";
+import {
+  getBuyerOrders,
+  getOrderStatus,
+  invalidateBuyerOrdersCache,
+  loadBuyerOrderDetail,
+} from "@/app/dashboard-user/_data/orders";
 
 const MONTH_NAMES = {
   JAN: "Januari", FEB: "Februari", MAR: "Maret", APR: "April",
@@ -69,10 +85,19 @@ export default function CheckoutView() {
   const [attendees, setAttendees] = useState([]);
   const [paidOrder, setPaidOrder] = useState(null);
   const [resumedOrder, setResumedOrder] = useState(null);
+  const [serverCreated, setServerCreated] = useState(null);
+  const [promoInput, setPromoInput] = useState("");
+  const [promoChecking, setPromoChecking] = useState(false);
+  const [promoError, setPromoError] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [loading, setLoading] = useState(true);
   const [paying, setPaying] = useState(false);
   const expiredHandledRef = useRef(false);
+
+  const sessionSnapshot = getSession();
+  const hasBuyerToken = Boolean(
+    getToken() && sessionSnapshot?.roles?.includes("buyer")
+  );
 
   const form = useForm({
     resolver: zodResolver(checkoutSchema),
@@ -105,11 +130,13 @@ export default function CheckoutView() {
       if (requestedOrderId) {
         if (!draft && getToken() && /^\d+$/.test(requestedOrderId)) {
           try {
-            const response = await authFetch(`/api/dashboard-user/pesanan/${requestedOrderId}`, { cache: "no-store" });
-            const result = await response.json();
-            const serverOrder = result.order;
-            const isExpired = !serverOrder || serverOrder.status !== "MENUNGGU" || new Date(serverOrder.expiresAt).getTime() <= new Date(serverOrder.serverTime).getTime();
-            if (!response.ok || isExpired) {
+            const serverOrder = await loadBuyerOrderDetail(requestedOrderId);
+            const isExpired =
+              !serverOrder ||
+              serverOrder.status !== "MENUNGGU" ||
+              (serverOrder.expiresAt &&
+                new Date(serverOrder.expiresAt).getTime() <= Date.now());
+            if (isExpired) {
               if (active) { setInvalid(true); setLoading(false); }
               return;
             }
@@ -140,7 +167,10 @@ export default function CheckoutView() {
 
       const ticketCount = Math.max(0, Number(draft.qty || 0)) * Number(draft.ticketCount || 1);
       const hasAddons = Array.isArray(draft.addons) && draft.addons.length > 0;
-      const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
+      const foundEvent =
+        resolveLandingEventBySlug(draft.eventSlug) ||
+        (await getPublicEventBySlug(draft.eventSlug).catch(() => null));
+      if (!active) return;
       const hasBuyer =
         Boolean(draft.buyer?.name) &&
         Boolean(draft.buyer?.phone) &&
@@ -170,7 +200,13 @@ export default function CheckoutView() {
         return;
       }
 
-      if (active) { setOrder(draft); setEvent(foundEvent); setAttendees(draft.attendees); setLoading(false); }
+      if (active) {
+        setOrder(draft);
+        setEvent(foundEvent);
+        setAttendees(draft.attendees);
+        setPromoInput(draft.promoCode || "");
+        setLoading(false);
+      }
     }
     initialize();
     return () => { active = false; };
@@ -184,6 +220,79 @@ export default function CheckoutView() {
     router.replace(`/event/${event.slug}`);
   };
 
+  const resolvedBackendIds = useMemo(() => {
+    const rawEventId = order?.eventId ?? event?.id;
+    const eventId = Number(rawEventId);
+    const matchedType =
+      (event?.ticketTypes || []).find((t) => t.id === order?.ticketTypeId) || null;
+    const rawKategoriId =
+      order?.kategoriTiketId ??
+      matchedType?.kategoriTiketId ??
+      (typeof order?.ticketTypeId === "string" && order.ticketTypeId.startsWith("kt-")
+        ? order.ticketTypeId.slice(3)
+        : null);
+    const rawBundlingId =
+      order?.paketBundlingId ??
+      matchedType?.paketBundlingId ??
+      (typeof order?.ticketTypeId === "string" && order.ticketTypeId.startsWith("pb-")
+        ? order.ticketTypeId.slice(3)
+        : null);
+    const kategoriTiketId = Number(rawKategoriId);
+    const paketBundlingId = Number(rawBundlingId);
+    const isBackendTicketOrder =
+      Number.isInteger(eventId) &&
+      eventId > 0 &&
+      Number(order?.qty || 0) > 0 &&
+      Number.isInteger(kategoriTiketId) &&
+      kategoriTiketId > 0;
+    return {
+      isBackendTicketOrder,
+      eventId: isBackendTicketOrder ? eventId : null,
+      kategoriTiketId: isBackendTicketOrder ? kategoriTiketId : null,
+      paketBundlingId:
+        Number.isInteger(paketBundlingId) && paketBundlingId > 0
+          ? paketBundlingId
+          : null,
+    };
+  }, [event, order]);
+
+  const handleApplyPromo = async () => {
+    if (!order || !resolvedBackendIds.eventId || promoChecking) return;
+    const code = promoInput.trim();
+    if (!code) {
+      setPromoError("Masukkan kode promo terlebih dahulu.");
+      return;
+    }
+    setPromoChecking(true);
+    setPromoError("");
+    try {
+      const res = await validatePromoCodeApi(
+        resolvedBackendIds.eventId,
+        code,
+        order.subtotal ?? Number(order.unitPrice || 0) * Number(order.qty || 1)
+      );
+      const discount = Number(res?.potongan || 0);
+      const updated = updateOrderPromo(order.id, {
+        promoCode: res?.kodePromo?.kode || code,
+        discount,
+      });
+      if (updated) setOrder(updated);
+      notify.success(`Kode promo "${res?.kodePromo?.kode || code}" diterapkan!`);
+    } catch (err) {
+      setPromoError(err?.message || "Kode promo tidak valid.");
+    } finally {
+      setPromoChecking(false);
+    }
+  };
+
+  const handleRemovePromo = () => {
+    if (!order) return;
+    const updated = updateOrderPromo(order.id, { promoCode: "", discount: 0 });
+    if (updated) setOrder(updated);
+    setPromoInput("");
+    setPromoError("");
+  };
+
   const onSubmit = async (values) => {
     if (!order || !event || paying) return;
 
@@ -191,6 +300,71 @@ export default function CheckoutView() {
     if (ticketCount > 0 && ticketCount > availableTickets(event)) {
       notify.error("Sisa tiket sudah berkurang. Silakan pesan ulang.");
       router.push(`/event/${event.slug}/tiket`);
+      return;
+    }
+
+    if (resolvedBackendIds.isBackendTicketOrder) {
+      if (!hasBuyerToken) {
+        const goLogin = await notify.confirm({
+          title: "Masuk Akun Pembeli Diperlukan",
+          text:
+            "Saat ini server mewajibkan akun Pembeli untuk memproses pembayaran dan menyimpan riwayat tiket. Masuk sekarang? (Pesananmu tetap tersimpan.)",
+          confirmText: "Masuk / Daftar",
+          cancelText: "Nanti",
+        });
+        if (goLogin) {
+          router.push("/authentication/login?redirect=/checkout");
+        }
+        return;
+      }
+
+      setPaying(true);
+      try {
+        const buyer = order.buyer || attendees[0] || {};
+        const payload = {
+          eventId: resolvedBackendIds.eventId,
+          items: [
+            {
+              kategoriTiketId: resolvedBackendIds.kategoriTiketId,
+              jumlah: Number(order.qty || 1),
+              paketBundlingId: resolvedBackendIds.paketBundlingId,
+            },
+          ],
+          metodePembayaran: mapCheckoutPaymentMethod(values.paymentMethod),
+          donasi: Number(order.infaq || 0),
+          ...(order.promoCode ? { kodePromo: order.promoCode } : {}),
+          namaPembeli: buyer.name,
+          emailPembeli: buyer.email,
+          teleponPembeli: buyer.phone,
+        };
+
+        const result = await createPesananApi(payload);
+        cancelOrder(order.id);
+        invalidateBuyerOrdersCache();
+
+        if (result?.payment?.redirectUrl) {
+          window.open(result.payment.redirectUrl, "_blank", "noopener,noreferrer");
+        }
+
+        setServerCreated({
+          pesanan: result.pesanan,
+          pembayaran: result.pembayaran,
+          payment: result.payment,
+          attendees,
+        });
+        notify.success("Pesanan berhasil dibuat! Selesaikan pembayaranmu.");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (err) {
+        if (err?.status === 401 || err?.status === 403) {
+          notify.error(
+            "Sesi pembeli belum aktif. Masuk dengan akun Pembeli terlebih dahulu."
+          );
+        } else {
+          notify.error(err?.message || "Gagal memproses pesanan ke server.");
+        }
+      } finally {
+        setPaying(false);
+      }
       return;
     }
 
@@ -222,11 +396,37 @@ export default function CheckoutView() {
       <main className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-5 sm:py-8 pb-36 lg:pb-16">
         {loading ? (
           <CheckoutSkeleton />
+        ) : serverCreated ? (
+          <ServerPaymentPanel
+            pesanan={serverCreated.pesanan}
+            payment={serverCreated.payment}
+            eventTitle={event?.title}
+            attendees={serverCreated.attendees}
+            onPaidSuccess={() => {
+              router.push("/dashboard-user/tiket");
+            }}
+            onCancelSuccess={() => {
+              router.push("/dashboard-user/pesanan");
+            }}
+          />
         ) : resumedOrder ? (
-          <section className="mt-7 overflow-hidden rounded-3xl border border-amber-200 bg-white">
-            <div className="bg-amber-50 px-6 py-5"><p className="text-xs font-bold uppercase tracking-wider text-amber-800">Sesi pembayaran tersimpan</p><h1 className="mt-1 text-xl font-black text-slate-900">Lanjutkan pembayaran</h1><p className="mt-1 text-sm text-slate-600">Pesanan {resumedOrder.number} tetap menggunakan sesi pembayaran yang sama.</p></div>
-            <div className="space-y-3 p-6 text-sm"><div className="flex justify-between gap-4"><span className="text-slate-500">Total</span><strong>{formatRupiah(resumedOrder.total)}</strong></div><div className="flex justify-between gap-4"><span className="text-slate-500">Metode pembayaran</span><strong>{resumedOrder.payment?.metode === "VA" ? "Virtual account" : resumedOrder.payment?.metode || "Pembayaran"}</strong></div><div className="flex justify-between gap-4"><span className="text-slate-500">Batas pembayaran</span><strong>{new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(new Date(resumedOrder.expiresAt))} WIB</strong></div>{resumedOrder.payment?.referensiGateway && <div className="rounded-xl bg-slate-50 p-4"><p className="text-xs text-slate-500">Referensi pembayaran</p><p className="mt-1 break-all font-mono font-bold">{resumedOrder.payment.referensiGateway}</p></div>}<p className="text-xs text-slate-500">Selesaikan pembayaran menggunakan instruksi yang telah dibuat untuk pesanan ini.</p><Link href="/dashboard-user/pesanan" className="inline-flex rounded-full border border-slate-200 px-4 py-2 font-bold text-slate-700">Kembali ke Pesanan</Link></div>
-          </section>
+          <ServerPaymentPanel
+            pesanan={resumedOrder}
+            payment={{
+              reference: resumedOrder.payment?.referensiGateway || null,
+              expiresAt: resumedOrder.expiresAt,
+              instructions: [
+                "Klik tombol Bayar via Midtrans untuk melanjutkan pembayaran pesanan ini.",
+              ],
+            }}
+            eventTitle={resumedOrder.event?.title}
+            onPaidSuccess={() => {
+              router.push("/dashboard-user/tiket");
+            }}
+            onCancelSuccess={() => {
+              router.push("/dashboard-user/pesanan");
+            }}
+          />
         ) : paidOrder && event ? (
           /* ---------- SUKSES ---------- */
           <>
@@ -601,7 +801,15 @@ export default function CheckoutView() {
                         >
                           {Number(order.infaq) > 0 ? "Ubah" : "Tambah Infaq"}
                         </Link>
-                        {Number(order.infaq) > 0 && (
+                        {Number(order.promoDiscount || 0) > 0 && (
+                        <div className="flex justify-between text-emerald-700">
+                          <span>Promo ({order.promoCode})</span>
+                          <span className="font-bold tabular-nums">
+                            -{formatRupiah(order.promoDiscount)}
+                          </span>
+                        </div>
+                      )}
+                      {Number(order.infaq) > 0 && (
                           <button
                             type="button"
                             onClick={() => {
@@ -622,9 +830,102 @@ export default function CheckoutView() {
                     </div>
                   </section>
 
-                  <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-[11px] leading-relaxed text-amber-800">
-                    <strong>Catatan simulasi:</strong> tidak ada pembayaran sungguhan yang diproses. Pesanan hanya disimpan di browser ini dan siap dihubungkan ke API/payment gateway nanti.
-                  </div>
+                  {/* Kode Promo (tersambung ke POST /api/kode-promo/validate) */}
+                  {resolvedBackendIds.isBackendTicketOrder && (
+                    <section className="rounded-3xl border border-slate-200/80 bg-white p-5">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+                          <Tag className="h-4 w-4" aria-hidden="true" />
+                        </span>
+                        <div>
+                          <h2 className="text-sm font-extrabold text-slate-900">
+                            Kode Promo
+                          </h2>
+                          <p className="text-[11px] text-slate-500">
+                            Masukkan kode voucher jika ada untuk mendapatkan potongan harga.
+                          </p>
+                        </div>
+                      </div>
+
+                      {order.promoCode ? (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-800">
+                          <div>
+                            <span className="font-mono font-extrabold">
+                              {order.promoCode}
+                            </span>{" "}
+                            diterapkan · Potongan{" "}
+                            <strong>-{formatRupiah(order.promoDiscount || 0)}</strong>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleRemovePromo}
+                            className="font-bold text-rose-600 hover:underline cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="mt-3 flex flex-wrap items-center gap-2">
+                          <Input
+                            value={promoInput}
+                            onChange={(e) => {
+                              setPromoInput(e.target.value.toUpperCase());
+                              if (promoError) setPromoError("");
+                            }}
+                            placeholder="Contoh: HEMAT20"
+                            className="h-10 flex-1 min-w-44 rounded-xl text-xs font-mono uppercase"
+                            aria-label="Kode promo"
+                          />
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            rounded="xl"
+                            isLoading={promoChecking}
+                            onClick={handleApplyPromo}
+                            className="h-10"
+                          >
+                            Terapkan
+                          </Button>
+                        </div>
+                      )}
+                      {promoError && (
+                        <p role="alert" className="mt-2 text-xs font-semibold text-rose-600">
+                          {promoError}
+                        </p>
+                      )}
+                    </section>
+                  )}
+
+                  {resolvedBackendIds.isBackendTicketOrder ? (
+                    !hasBuyerToken ? (
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                        <p className="flex-1 min-w-52 leading-relaxed">
+                          <strong>Masuk sebagai Pembeli diperlukan:</strong> untuk menyimpan
+                          riwayat pesanan &amp; e-ticket QR ke akun Anda, masuk terlebih dahulu
+                          sebelum membayar.
+                        </p>
+                        <Button
+                          href="/authentication/login?redirect=/checkout"
+                          variant="primary"
+                          size="sm"
+                          rounded="xl"
+                        >
+                          Masuk / Daftar
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="rounded-3xl border border-brand-200 bg-brand-50/70 p-4 text-[11px] leading-relaxed text-brand-900">
+                        <strong>Pembayaran Terintegrasi:</strong> pesanan dan e-ticket QR akan
+                        langsung tersimpan di akun Anda dan diproses melalui Midtrans.
+                      </div>
+                    )
+                  ) : (
+                    <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-[11px] leading-relaxed text-amber-800">
+                      <strong>Catatan simulasi:</strong> pesanan khusus merchandise atau acara
+                      lokal belum tersimpan ke server dan hanya tercatat di browser ini.
+                    </div>
+                  )}
                 </form>
               </Form>
 
@@ -635,12 +936,25 @@ export default function CheckoutView() {
                     <p className="mt-0.5 font-mono text-[11px] text-slate-400">{order.id}</p>
 
                     <div className="mt-4 flex gap-3">
-                      <div className="relative h-20 w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-                        <Image src={event.image} alt={event.alt} fill sizes="96px" className="object-cover" />
+                      <div className="relative flex h-20 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500 text-white/80">
+                        {event.image ? (
+                          <Image
+                            src={event.image}
+                            alt={event.alt || event.title}
+                            fill
+                            sizes="96px"
+                            unoptimized={!isOptimizableImageSrc(event.image)}
+                            className="object-cover"
+                          />
+                        ) : (
+                          <Icon name="ticket" className="h-6 w-6" />
+                        )}
                       </div>
                       <div className="min-w-0">
                         <p className="text-sm font-extrabold leading-snug text-slate-900">{event.title}</p>
-                        <p className="mt-1 text-[11px] text-slate-500">{formatDate(event)} • {event.time}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {formatEventDateRange(event)} • {event.time}
+                        </p>
                         <p className="mt-0.5 truncate text-[11px] text-slate-500">{event.venue}</p>
                         <p className="mt-1 inline-flex rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
                           {Number(order.qty || 0) > 0
@@ -686,6 +1000,14 @@ export default function CheckoutView() {
                           </ul>
                         </div>
                       )}
+                      {Number(order.promoDiscount || 0) > 0 && (
+                        <div className="flex justify-between text-emerald-700">
+                          <span>Promo ({order.promoCode})</span>
+                          <span className="font-bold tabular-nums">
+                            -{formatRupiah(order.promoDiscount)}
+                          </span>
+                        </div>
+                      )}
                       {Number(order.infaq) > 0 && (
                         <div className="flex items-start justify-between gap-2 text-emerald-700">
                           <div className="min-w-0">
@@ -703,7 +1025,11 @@ export default function CheckoutView() {
                       )}
                       <div className="flex justify-between text-slate-500">
                         <span>Biaya layanan</span>
-                        <span className="font-bold text-emerald-600">Gratis</span>
+                        <span className="font-bold text-emerald-600">
+                          {resolvedBackendIds.isBackendTicketOrder
+                            ? "Sesuai platform"
+                            : "Gratis"}
+                        </span>
                       </div>
                     </div>
 

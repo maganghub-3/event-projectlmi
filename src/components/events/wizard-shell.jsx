@@ -149,27 +149,35 @@ export default function WizardShell({
       </section>
 
       {/* Bar aksi menempel sejajar dengan kartu */}
-      <div className="sticky bottom-3 z-20 rounded-2xl border border-slate-200/90 bg-white/95 px-4 py-3 shadow-lg shadow-slate-900/5 backdrop-blur-md sm:bottom-4 sm:px-5 sm:py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
+      <div className="sticky bottom-3 z-20 rounded-2xl border border-slate-200/90 bg-white/95 p-2.5 shadow-lg shadow-slate-900/5 backdrop-blur-md sm:bottom-4 sm:px-5 sm:py-3.5">
+        <div className="flex items-center justify-between gap-2 sm:gap-3">
           {current === 1 ? (
             <Button
               href="/dashboard-eo/events"
               variant="outline"
               rounded="xl"
-              className="min-h-10.5"
-              leftIcon={<Icon name="arrowLeft" className="h-4 w-4" />}
+              aria-label="Kembali ke Acara Saya"
+              title="Kembali ke Acara Saya"
+              className="h-10.5 w-10.5 shrink-0 px-0 sm:w-auto sm:px-4"
             >
-              Kembali
+              <span className="inline-flex items-center justify-center sm:gap-2">
+                <Icon name="arrowLeft" className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">Kembali</span>
+              </span>
             </Button>
           ) : (
             <Button
               variant="outline"
               rounded="xl"
-              className="min-h-10.5"
-              leftIcon={<Icon name="arrowLeft" className="h-4 w-4" />}
+              aria-label="Kembali ke langkah sebelumnya"
+              title="Kembali"
+              className="h-10.5 w-10.5 shrink-0 px-0 sm:w-auto sm:px-4"
               onClick={() => onStepChange?.(Math.max(1, current - 1))}
             >
-              Kembali
+              <span className="inline-flex items-center justify-center sm:gap-2">
+                <Icon name="arrowLeft" className="h-4 w-4 shrink-0" />
+                <span className="hidden sm:inline">Kembali</span>
+              </span>
             </Button>
           )}
 
@@ -178,24 +186,25 @@ export default function WizardShell({
             {WIZARD_STEPS[current - 1]?.label}
           </p>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-1 items-center gap-2 sm:flex-none">
             <Button
               variant="outline"
               rounded="xl"
-              className="min-h-10.5"
+              className="h-10.5 flex-1 whitespace-nowrap px-3 text-xs sm:flex-none sm:px-4 sm:text-sm"
               onClick={onSaveDraft}
               isLoading={saveLoading}
             >
-              {saveLabel}
+              <span className="hidden sm:inline">{saveLabel}</span>
+              <span className="sm:hidden">Simpan</span>
             </Button>
             {current < 5 ? (
               <Button
                 variant="primary"
                 rounded="xl"
-                className="min-h-10.5"
+                className="h-10.5 flex-1 whitespace-nowrap px-3 text-xs sm:flex-none sm:px-4 sm:text-sm"
                 onClick={onNext}
                 disabled={nextDisabled}
-                rightIcon={<Icon name="arrowRight" className="h-4 w-4" />}
+                rightIcon={<Icon name="arrowRight" className="h-4 w-4 shrink-0" />}
               >
                 {nextLabel}
               </Button>
@@ -203,9 +212,9 @@ export default function WizardShell({
               <Button
                 variant="primary"
                 rounded="xl"
-                className="min-h-10.5"
+                className="h-10.5 flex-1 whitespace-nowrap px-3 text-xs sm:flex-none sm:px-4 sm:text-sm"
                 onClick={onPreview}
-                leftIcon={<Icon name="eye" className="h-4 w-4" />}
+                leftIcon={<Icon name="eye" className="h-4 w-4 shrink-0" />}
               >
                 <span className="hidden sm:inline">Lihat pratinjau</span>
                 <span className="sm:hidden">Pratinjau</span>
