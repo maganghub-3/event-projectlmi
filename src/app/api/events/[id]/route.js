@@ -6,7 +6,7 @@ import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 const VISIBILITAS = ["PUBLIK", "PRIVAT"];
 const STATUS = ["DRAFT", "PUBLISH", "DIHAPUS"];
 const FORMAT = ["OFFLINE", "ONLINE", "HYBRID"];
-const STRING_FIELDS = ["nama", "poster", "lokasi", "alamat", "googleMapsLink", "kota", "timezone", "batasUsia", "slug"];
+const STRING_FIELDS = ["nama", "lokasi", "alamat", "googleMapsLink", "kota", "timezone", "batasUsia", "slug"];
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -86,6 +86,12 @@ async function resolveKategoriPatch(body, existing) {
 }
 
 function validateBody(body) {
+  if (Object.prototype.hasOwnProperty.call(body, "poster")) {
+    return {
+      error:
+        "poster tidak dapat diubah lewat endpoint ini; unggah melalui POST /api/events/{id}/poster",
+    };
+  }
   const data = {};
   for (const field of [...STRING_FIELDS, "mulaiPada", "selesaiPada", "visibilitas", "status", "format", "capacity", "deskripsi"]) {
     if (body[field] !== undefined) data[field] = body[field];
