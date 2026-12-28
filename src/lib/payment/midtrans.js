@@ -134,7 +134,7 @@ export class MidtransSnapGateway {
     }
 
     const enabled = ENABLED_PAYMENTS[method];
-    if (enabled) body.enabled_payments = enabled;
+    // if (enabled) body.enabled_payments = enabled;
 
     const response = await fetch(getSnapUrl(), {
       method: "POST",
@@ -176,14 +176,17 @@ export class MidtransSnapGateway {
 
   // Mengambil status transaksi langsung dari Midtrans.
   async getTransactionStatus(orderId) {
-    const response = await fetch(`${getApiBase()}/${encodeURIComponent(orderId)}/status`, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: authHeader(),
+    const response = await fetch(
+      `${getApiBase()}/${encodeURIComponent(orderId)}/status`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: authHeader(),
+        },
+        cache: "no-store",
       },
-      cache: "no-store",
-    });
+    );
 
     const data = await response.json().catch(() => ({}));
 

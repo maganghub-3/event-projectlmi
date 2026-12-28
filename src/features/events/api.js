@@ -591,15 +591,6 @@ export function buildBackendEventPayload(
   draft,
   { status = "PUBLISH", categories = [] } = {}
 ) {
-  const posterRaw = typeof draft?.posterUrl === "string" ? draft.posterUrl.trim() : "";
-  const posterDataRaw =
-    typeof draft?.posterData === "string" ? draft.posterData.trim() : "";
-  const isPendingDataPoster =
-    posterDataRaw.startsWith("data:") || posterRaw.startsWith("data:");
-  const safePoster =
-    posterRaw && !posterRaw.startsWith("data:") && posterRaw.length <= 255
-      ? posterRaw
-      : null;
 
   const rawFormat = String(draft?.format || "OFFLINE").toUpperCase();
   const format = ["OFFLINE", "ONLINE", "HYBRID"].includes(rawFormat)
@@ -689,7 +680,6 @@ export function buildBackendEventPayload(
   const payload = {
     nama: String(draft?.title || "").trim().slice(0, 200),
     ...(cleanSlug ? { slug: cleanSlug } : {}),
-    ...(!isPendingDataPoster ? { poster: safePoster } : {}),
     format,
     lokasi,
     alamat,

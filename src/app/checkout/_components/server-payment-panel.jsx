@@ -5,6 +5,7 @@ import Link from "next/link";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
 import notify from "@/lib/sweetalert";
+import { payWithSnap } from "@/lib/payment/snap-client";
 import {
   createMidtransPaymentApi,
   getMidtransStatusApi,
@@ -77,25 +78,58 @@ export default function ServerPaymentPanel({
   onPaidSuccess,
   onCancelSuccess,
 }) {
-  const [payment, setPayment] = useState(initialPayment || null);
+  const [paymentOverride, setPaymentOverride] = useState(null);
   const [creatingPayment, setCreatingPayment] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [liveStatus, setLiveStatus] = useState(pesanan?.status || "MENUNGGU");
 
+  const payment = paymentOverride ?? initialPayment ?? null;
   const pesananId = pesanan?.rawId ?? pesanan?.id;
   const orderNumber = pesanan?.nomorPesanan || pesanan?.number || `#${pesananId}`;
   const expiresAt = pesanan?.kedaluwarsaPada || pesanan?.expiresAt || payment?.expiresAt;
   const instructions = Array.isArray(payment?.instructions) ? payment.instructions : [];
   const redirectUrl = payment?.redirectUrl || null;
+  const token = payment?.token || null;
   const reference =
     payment?.reference ||
     pesanan?.payment?.referensiGateway ||
     null;
 
+  const openPayment = async (paymentData) => {
+    const snapToken = paymentData?.token || null;
+    const snapRedirectUrl = paymentData?.redirectUrl || null;
+
+    if (snapToken) {
+      const opened = payWithSnap(snapToken, {
+        onSuccess: () => {
+          void handleCheckStatus();
+        },
+        onPending: () => {
+          notify.info("Pembayaran masih diproses. Status akan diperbarui.");
+          void handleCheckStatus();
+        },
+        onError: () => {
+          notify.error("Pembayaran gagal diproses. Silakan coba lagi.");
+        },
+        onClose: () => {
+          void handleCheckStatus();
+        },
+      });
+      if (opened) return;
+    }
+
+    if (snapRedirectUrl) {
+      window.open(snapRedirectUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+
+    notify.info("Token pembayaran belum tersedia. Coba buat transaksi lagi.");
+  };
+
   const handleOpenOrCreateMidtrans = async () => {
-    if (redirectUrl) {
-      window.open(redirectUrl, "_blank", "noopener,noreferrer");
+    if (token || redirectUrl) {
+      await openPayment(payment);
       return;
     }
     if (!pesananId || creatingPayment) return;
@@ -103,15 +137,11 @@ export default function ServerPaymentPanel({
     try {
       const res = await createMidtransPaymentApi(pesananId);
       if (res?.payment) {
-        setPayment(res.payment);
-        if (res.payment.redirectUrl) {
-          window.open(res.payment.redirectUrl, "_blank", "noopener,noreferrer");
-        } else {
-          notify.info("Referensi pembayaran diperbarui.");
-        }
+        setPaymentOverride(res.payment);
+        await openPayment(res.payment);
       }
     } catch (err) {
-      notify.error(err?.message || "Gagal membuka halaman pembayaran Midtrans.");
+      notify.error(err?.message || "Gagal membuka pembayaran Midtrans.");
     } finally {
       setCreatingPayment(false);
     }
@@ -121,13 +151,15 @@ export default function ServerPaymentPanel({
     if (!pesananId || checkingStatus) return;
     setCheckingStatus(true);
     try {
-      const [gatewayRes, detailRes] = await Promise.all([
-        getMidtransStatusApi(pesananId).catch(() => null),
-        loadBuyerOrderDetail(pesananId).catch(() => null),
-      ]);
+      const gatewayRes = await getMidtransStatusApi(pesananId).catch(() => null);
+      const detailRes = await loadBuyerOrderDetail(pesananId).catch(() => null);
 
+      const gatewayStatus = gatewayRes?.status;
+      const detailStatus = detailRes?.status;
       const nextStatus =
-        detailRes?.status || gatewayRes?.status || liveStatus || "MENUNGGU";
+        gatewayStatus === "DIBAYAR"
+          ? "DIBAYAR"
+          : detailStatus || gatewayStatus || liveStatus || "MENUNGGU";
       setLiveStatus(nextStatus);
       invalidateBuyerOrdersCache();
 
@@ -295,7 +327,7 @@ export default function ServerPaymentPanel({
                 onClick={handleOpenOrCreateMidtrans}
                 leftIcon={<Icon name="creditCard" className="h-4 w-4" />}
               >
-                {redirectUrl ? "Buka Halaman Pembayaran Midtrans" : "Bayar via Midtrans"}
+                {token || redirectUrl ? "Lanjutkan Pembayaran Midtrans" : "Bayar via Midtrans"}
               </Button>
               <Button
                 type="button"
