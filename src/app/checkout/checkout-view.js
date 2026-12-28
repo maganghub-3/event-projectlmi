@@ -342,17 +342,13 @@ export default function CheckoutView() {
         cancelOrder(order.id);
         invalidateBuyerOrdersCache();
 
-        if (result?.payment?.redirectUrl) {
-          window.open(result.payment.redirectUrl, "_blank", "noopener,noreferrer");
-        }
-
         setServerCreated({
           pesanan: result.pesanan,
           pembayaran: result.pembayaran,
           payment: result.payment,
           attendees,
         });
-        notify.success("Pesanan berhasil dibuat! Selesaikan pembayaranmu.");
+        notify.success("Pesanan berhasil dibuat! Lanjutkan pembayaran lewat Midtrans.");
         window.scrollTo({ top: 0, behavior: "smooth" });
       } catch (err) {
         if (err?.status === 401 || err?.status === 403) {
