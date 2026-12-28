@@ -22,6 +22,7 @@ import {
 import BookingSteps from "@/components/booking/booking-steps";
 import Button from "@/components/ui/button";
 import notify from "@/lib/sweetalert";
+import { payWithSnap } from "@/lib/payment/snap-client";
 import {
   createMidtransPaymentApi,
   formatEventDateRange,
@@ -219,8 +220,8 @@ export default function ServerPaymentPanel({
     const snapToken = paymentData?.token || null;
     const snapRedirectUrl = paymentData?.redirectUrl || null;
 
-    if (snapToken && typeof window !== "undefined" && typeof window.snap?.pay === "function") {
-      window.snap.pay(snapToken, {
+    if (snapToken) {
+      const opened = payWithSnap(snapToken, {
         onSuccess: () => {
           void handleCheckStatus();
         },
@@ -235,7 +236,7 @@ export default function ServerPaymentPanel({
           void handleCheckStatus();
         },
       });
-      return;
+      if (opened) return;
     }
 
     if (snapRedirectUrl) {
@@ -243,7 +244,7 @@ export default function ServerPaymentPanel({
       return;
     }
 
-    notify.info("Referensi pembayaran belum tersedia. Coba klik lagi beberapa saat.");
+    notify.info("Token pembayaran belum tersedia. Coba buat transaksi lagi.");
   };
 
   const handleOpenOrCreateMidtrans = async () => {

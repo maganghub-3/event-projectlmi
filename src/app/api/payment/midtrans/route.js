@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/authMiddleware";
 import { MidtransSnapGateway } from "@/lib/payment/midtrans";
+import { validateStatusTransition } from "@/lib/pesanan/status";
+import { applyPromoCompensation } from "@/lib/pesanan/status-service";
+import { issueTicketsForPesanan } from "@/lib/tiket/issuance";
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -11,6 +14,13 @@ function parseId(value) {
   const id = Number(value);
   return Number.isInteger(id) && id > 0 ? id : null;
 }
+
+const STATUS_PEMBAYARAN = {
+  MENUNGGU: "MENUNGGU",
+  DIBAYAR: "BERHASIL",
+  DIBATALKAN: "GAGAL",
+  KEDALUWARSA: "KEDALUWARSA",
+};
 
 async function findAuthorizedPesanan(user, pesananId) {
   const pesanan = await prisma.pesanan.findUnique({
@@ -45,8 +55,70 @@ async function findAuthorizedPesanan(user, pesananId) {
   return { pesanan };
 }
 
+async function syncPesananFromMidtransStatus(pesanan, statusResult) {
+  const target = statusResult?.status;
+  if (!target) return { synced: false, status: pesanan.status };
+
+  const gross = Number(statusResult?.raw?.gross_amount);
+  if (
+    Number.isFinite(gross) &&
+    Math.round(gross) !== Math.round(Number(pesanan.total))
+  ) {
+    return { synced: false, status: pesanan.status, error: "Nominal tidak sesuai" };
+  }
+
+  const statusPembayaran = STATUS_PEMBAYARAN[target] ?? "MENUNGGU";
+  const referensi = statusResult?.transactionId ?? undefined;
+
+  if (pesanan.status === target) {
+    await prisma.$transaction(async (tx) => {
+      await tx.pembayaran.updateMany({
+        where: { pesananId: pesanan.id },
+        data: {
+          status: statusPembayaran,
+          referensiGateway: referensi,
+          ...(target === "DIBAYAR" ? { dibayarPada: new Date() } : {}),
+        },
+      });
+      if (target === "DIBAYAR") {
+        await issueTicketsForPesanan(tx, pesanan.id);
+      }
+    });
+    return { synced: true, status: target };
+  }
+
+  const transitionError = validateStatusTransition(pesanan.status, target);
+  if (transitionError) {
+    return { synced: false, status: pesanan.status, ignored: transitionError };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    const changed = await tx.pesanan.updateMany({
+      where: { id: pesanan.id, status: pesanan.status },
+      data: { status: target },
+    });
+    if (changed.count === 0) return;
+
+    await tx.pembayaran.updateMany({
+      where: { pesananId: pesanan.id },
+      data: {
+        status: statusPembayaran,
+        referensiGateway: referensi,
+        ...(target === "DIBAYAR" ? { dibayarPada: new Date() } : {}),
+      },
+    });
+
+    await applyPromoCompensation(tx, pesanan.kodePromoId, pesanan.status, target);
+    if (target === "DIBAYAR") {
+      await issueTicketsForPesanan(tx, pesanan.id);
+    }
+  });
+
+  return { synced: true, status: target };
+}
+
 // GET /api/payment/midtrans?pesananId=123
-// Mengambil status transaksi terkini langsung dari Midtrans.
+// Mengambil status transaksi terkini langsung dari Midtrans lalu menyinkronkan DB.
 export async function GET(request) {
   const { user, response } = requireRole(request, [
     "PEMBELI",
@@ -68,7 +140,14 @@ export async function GET(request) {
     const status = await gateway.getTransactionStatus(
       found.pesanan.nomorPesanan,
     );
-    return NextResponse.json(status);
+    const sync = await syncPesananFromMidtransStatus(found.pesanan, status);
+    return NextResponse.json({
+      ...status,
+      status: sync.status || status.status,
+      synced: !!sync.synced,
+      ...(sync.error ? { syncError: sync.error } : {}),
+      ...(sync.ignored ? { syncIgnored: sync.ignored } : {}),
+    });
   } catch (err) {
     return NextResponse.json(
       { error: err.message || "Gagal mengambil status pembayaran" },
