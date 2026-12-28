@@ -56,7 +56,7 @@ export default function StepPublish({
                 type="button"
                 onClick={() => setPreviewMode(id)}
                 aria-pressed={previewMode === id}
-                className={`min-h-[40px] rounded-lg px-3 text-[11px] font-bold transition ${
+                className={`min-h-10 rounded-lg px-3 text-[11px] font-bold transition ${
                   previewMode === id ? "bg-brand-600 text-white" : "text-slate-500"
                 }`}
               >
@@ -73,7 +73,7 @@ export default function StepPublish({
       <PublishChecklist form={form} profile={profile} user={user} onJump={onJump} />
 
       <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4">
-        <label htmlFor="agree-terms" className="flex min-h-[44px] items-start gap-3 text-xs text-slate-700">
+        <label htmlFor="agree-terms" className="flex min-h-11 items-start gap-3 text-xs text-slate-700">
           <input
             id="agree-terms"
             type="checkbox"
@@ -148,7 +148,7 @@ export default function StepPublish({
           <Button
             variant="outline"
             rounded="xl"
-            className="min-h-[44px]"
+            className="min-h-11"
             onClick={onSaveDraft}
             isLoading={saveLoading}
           >
@@ -157,7 +157,7 @@ export default function StepPublish({
           <Button
             variant="primary"
             rounded="xl"
-            className="min-h-[44px]"
+            className="min-h-11"
             disabled={publishDisabled}
             isLoading={publishLoading}
             aria-describedby={reasons.length ? "publish-reasons" : undefined}
