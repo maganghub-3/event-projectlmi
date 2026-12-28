@@ -46,6 +46,7 @@ import {
 import { deleteBackendEvent } from "@/features/events/api";
 import { unpublishPublicEvent } from "@/lib/public-event-store";
 import {
+  buildDailySalesSeries,
   extractNumericRemoteEventId,
   getEoEventWorkspaceData,
   getEoOrders,
@@ -156,6 +157,9 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     event: null,
     orders: [],
     attendees: [],
+    dailySales: [],
+    paidSold: 0,
+    paidRevenue: 0,
     done: false,
   });
   const [reloadTick, setReloadTick] = useState(0);
@@ -192,11 +196,18 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
           : null;
         if (!active) return;
 
+        const dailySales = buildDailySalesSeries(matchingOrders);
+        const paidSold = dailySales.reduce((sum, d) => sum + Number(d.sold || 0), 0);
+        const paidRevenue = dailySales.reduce((sum, d) => sum + Number(d.revenue || 0), 0);
+
         setRemoteState({
           key: remoteKey,
           event: remoteWorkspace,
           orders: mapApiPesananToEoOrderRows(matchingOrders, matchingTickets),
           attendees: mapApiTicketsToAttendeeRows(matchingTickets),
+          dailySales,
+          paidSold,
+          paidRevenue,
           done: true,
         });
       })
@@ -212,11 +223,33 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
   const remoteEvent =
     remoteState.key === remoteKey ? remoteState.event : null;
+  const remoteDailySales =
+    remoteState.key === remoteKey ? remoteState.dailySales : [];
+  const remotePaidSold =
+    remoteState.key === remoteKey ? remoteState.paidSold : 0;
+  const remotePaidRevenue =
+    remoteState.key === remoteKey ? remoteState.paidRevenue : 0;
   const remoteLoading = Boolean(
     !hasLocalSource && remoteNumericId && remoteState.key !== remoteKey
   );
-  const source = localSource ?? remoteEvent;
-  const event = localEvent ?? source;
+  const baseEvent = localEvent ?? localSource ?? remoteEvent;
+  const event =
+    baseEvent && (remoteDailySales.length > 0 || remotePaidSold > 0)
+      ? {
+          ...baseEvent,
+          dailySales:
+            remoteDailySales.length > 0
+              ? remoteDailySales
+              : baseEvent.dailySales || [],
+          salesDaily:
+            remoteDailySales.length > 0
+              ? remoteDailySales
+              : baseEvent.salesDaily || [],
+          sold: Math.max(Number(baseEvent.sold || 0), remotePaidSold),
+          revenue: Math.max(Number(baseEvent.revenue || 0), remotePaidRevenue),
+          balance: Math.max(Number(baseEvent.balance || 0), remotePaidRevenue),
+        }
+      : baseEvent;
 
   useEffect(() => {
     let active = true;

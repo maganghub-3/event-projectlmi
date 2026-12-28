@@ -5,7 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import Icon from "@/app/landing/Icon";
 import { isOptimizableImageSrc } from "@/lib/image-utils";
-import { formatEventDateRange } from "@/features/events/api";
+import {
+  formatEventDateRange,
+  isEventEnded,
+  sortActiveEventsFirst,
+} from "@/features/events/api";
 import { availableTickets } from "@/lib/booking-store";
 import { INITIAL_EVENTS } from "@/app/landing/data";
 import { BRAND } from "@/constants/brand";
@@ -107,15 +111,14 @@ export default function EventDetailView({ event }) {
       ...publishedAll.map((record) => toLandingEvent(record)).filter(Boolean),
     ];
     const seen = new Set();
-    return pool
-      .filter((item) => {
-        if (String(item.id) === String(event.id)) return false;
-        if (item.slug && item.slug === event.slug) return false;
-        if (item.slug && seen.has(item.slug)) return false;
-        if (item.slug) seen.add(item.slug);
-        return true;
-      })
-      .slice(0, 3);
+    const filtered = pool.filter((item) => {
+      if (String(item.id) === String(event.id)) return false;
+      if (item.slug && item.slug === event.slug) return false;
+      if (item.slug && seen.has(item.slug)) return false;
+      if (item.slug) seen.add(item.slug);
+      return true;
+    });
+    return sortActiveEventsFirst(filtered, nowMs).slice(0, 3);
   })();
   const formattedDate = formatEventDateRange(event, { short: false });
   const formattedTime = formatEventTimeWithTimezone(event.time, event.timezone);
@@ -170,7 +173,9 @@ export default function EventDetailView({ event }) {
   const eventEnded =
     adminEventMatch?.status === "ENDED" ||
     adminEventMatch?.status === "CANCELLED" ||
-    (event.endAt && nowMs > 0 ? new Date(event.endAt).getTime() < nowMs : false);
+    (nowMs > 0
+      ? isEventEnded(event, nowMs)
+      : String(event.status || "").toUpperCase() === "ENDED");
   const adminHidContact =
     Boolean(event.contactHiddenByAdmin) || Boolean(adminEventMatch?.contactHidden);
   const contactHidden = eventEnded || adminHidContact;
@@ -221,7 +226,13 @@ export default function EventDetailView({ event }) {
       </nav>
 
       {/* Hero image */}
-      <div className="relative mt-4 aspect-video sm:aspect-21/8 overflow-hidden rounded-3xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500">
+      <div
+        className={`relative mt-4 aspect-video sm:aspect-21/8 overflow-hidden rounded-3xl ${
+          eventEnded
+            ? "bg-linear-to-tr from-slate-700 via-slate-600 to-slate-500"
+            : "bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500"
+        }`}
+      >
         {event.image && (
           <Image
             src={event.image}
@@ -231,19 +242,32 @@ export default function EventDetailView({ event }) {
             fetchPriority="high"
             sizes="(max-width: 1024px) 100vw, 1152px"
             unoptimized={!isOptimizableImageSrc(event.image)}
-            className="object-cover"
+            className={`object-cover ${eventEnded ? "grayscale opacity-75" : ""}`}
           />
         )}
         <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-slate-950/75 via-slate-950/10 to-transparent" />
 
         <div className="absolute left-4 top-4 flex flex-wrap gap-2">
+          {eventEnded ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/85 px-3 py-1 text-[11px] font-bold text-white shadow-sm backdrop-blur">
+              <span className="h-1.5 w-1.5 rounded-full bg-slate-300" aria-hidden="true" />
+              Acara Telah Berakhir
+            </span>
+          ) : (
+            <span
+              className={`rounded-full border px-3 py-1 text-[11px] font-bold shadow-sm ${event.categoryColor}`}
+            >
+              {event.category}
+            </span>
+          )}
           <span
-            className={`rounded-full border px-3 py-1 text-[11px] font-bold shadow-sm ${event.categoryColor}`}
+            className={`rounded-full px-3 py-1 text-[11px] font-bold shadow-sm backdrop-blur ${
+              eventEnded
+                ? "bg-slate-100/90 text-slate-600"
+                : "bg-white/90 text-brand-700"
+            }`}
           >
-            {event.category}
-          </span>
-          <span className="rounded-full bg-white/90 px-3 py-1 text-[11px] font-bold text-brand-700 shadow-sm backdrop-blur">
-            {event.badge}
+            {eventEnded ? event.category : event.badge}
           </span>
         </div>
 
@@ -465,7 +489,12 @@ export default function EventDetailView({ event }) {
                 <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">
                   Harga mulai dari
                 </span>
-                {available > 0 ? (
+                {eventEnded ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-600 ring-1 ring-slate-200">
+                    <span className="h-1.5 w-1.5 rounded-full bg-slate-400" aria-hidden="true" />
+                    Berakhir
+                  </span>
+                ) : available > 0 ? (
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-extrabold text-emerald-700 ring-1 ring-emerald-200">
                     <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
                     On Sale
@@ -476,11 +505,28 @@ export default function EventDetailView({ event }) {
                   </span>
                 )}
               </div>
-              <p className="mt-1 text-3xl font-black text-slate-900">
+              <p
+                className={`mt-1 text-3xl font-black ${
+                  eventEnded ? "text-slate-400 line-through" : "text-slate-900"
+                }`}
+              >
                 {formatRupiah(startingPrice)}
               </p>
 
-              {available <= 0 ? (
+              {eventEnded ? (
+                <>
+                  <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                    Acara ini sudah selesai dilaksanakan. Pemesanan tiket telah ditutup.
+                  </p>
+                  <button
+                    type="button"
+                    disabled
+                    className="mt-4 hidden lg:flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-2xl bg-slate-200 py-3.5 text-sm font-bold text-slate-500"
+                  >
+                    Acara Telah Berakhir
+                  </button>
+                </>
+              ) : available <= 0 ? (
                 <button
                   type="button"
                   disabled
@@ -546,46 +592,91 @@ export default function EventDetailView({ event }) {
         </div>
 
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {relatedEvents.map((item) => (
-            <Link
-              key={item.id}
-              href={`/event/${item.slug}`}
-              className="group overflow-hidden rounded-2xl border border-slate-200/80 bg-white transition hover:border-brand-300 hover:shadow-lg"
-            >
-              <div className="relative aspect-16/10 overflow-hidden bg-linear-to-tr from-brand-700 via-brand-500 to-indigo-500">
-                {item.image && (
-                  <Image
-                    src={item.image}
-                    alt={item.alt || item.title}
-                    fill
-                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"
-                    unoptimized={!isOptimizableImageSrc(item.image)}
-                    className="object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                )}
-                <span
-                  className={`absolute left-3 top-3 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${item.categoryColor}`}
+          {relatedEvents.map((item) => {
+            const itemEnded =
+              nowMs > 0
+                ? isEventEnded(item, nowMs)
+                : String(item.status || "").toUpperCase() === "ENDED";
+            return (
+              <Link
+                key={item.id}
+                href={`/event/${item.slug}`}
+                className={`group overflow-hidden rounded-2xl border transition hover:shadow-lg ${
+                  itemEnded
+                    ? "border-slate-200 bg-slate-50/70 hover:border-slate-300"
+                    : "border-slate-200/80 bg-white hover:border-brand-300"
+                }`}
+              >
+                <div
+                  className={`relative aspect-16/10 overflow-hidden ${
+                    itemEnded
+                      ? "bg-linear-to-tr from-slate-600 via-slate-500 to-slate-400"
+                      : "bg-linear-to-tr from-brand-700 via-brand-500 to-indigo-500"
+                  }`}
                 >
-                  {item.category}
-                </span>
-              </div>
-              <div className="p-4">
-                <p className="text-[11px] font-bold text-brand-600">
-                  {item.day} {MONTH_NAMES[item.month] || item.month} {item.year} • {item.city}
-                </p>
-                <h3 className="mt-1 text-sm font-extrabold leading-snug text-slate-900 group-hover:text-brand-700">
-                  {item.title}
-                </h3>
-                <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
-                  <Icon name="mapPin" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                  <span className="truncate">{item.venue}</span>
-                </p>
-                <p className="mt-2 text-sm font-black text-slate-900">
-                  {formatRupiah(item.price)}
-                </p>
-              </div>
-            </Link>
-          ))}
+                  {item.image && (
+                    <Image
+                      src={item.image}
+                      alt={item.alt || item.title}
+                      fill
+                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 360px"
+                      unoptimized={!isOptimizableImageSrc(item.image)}
+                      className={`object-cover transition-transform duration-500 group-hover:scale-105 ${
+                        itemEnded ? "grayscale opacity-75" : ""
+                      }`}
+                    />
+                  )}
+                  {itemEnded ? (
+                    <span className="absolute left-3 top-3 rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[10px] font-bold text-white backdrop-blur">
+                      Berakhir
+                    </span>
+                  ) : (
+                    <span
+                      className={`absolute left-3 top-3 rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${item.categoryColor}`}
+                    >
+                      {item.category}
+                    </span>
+                  )}
+                </div>
+                <div className="p-4">
+                  <p
+                    className={`text-[11px] font-bold ${
+                      itemEnded ? "text-slate-400" : "text-brand-600"
+                    }`}
+                  >
+                    {item.day} {MONTH_NAMES[item.month] || item.month} {item.year} • {item.city}
+                  </p>
+                  <h3
+                    className={`mt-1 text-sm font-extrabold leading-snug ${
+                      itemEnded
+                        ? "text-slate-600 group-hover:text-slate-800"
+                        : "text-slate-900 group-hover:text-brand-700"
+                    }`}
+                  >
+                    {item.title}
+                  </h3>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                    <Icon name="mapPin" className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    <span className="truncate">{item.venue}</span>
+                  </p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <p
+                      className={`text-sm font-black ${
+                        itemEnded ? "text-slate-400 line-through" : "text-slate-900"
+                      }`}
+                    >
+                      {formatRupiah(item.price)}
+                    </p>
+                    {itemEnded && (
+                      <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                        Selesai
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </section>
       {/* Tombol kecil Laporkan Acara di bagian bawah halaman */}
@@ -623,9 +714,15 @@ export default function EventDetailView({ event }) {
       <MobileBottomBar
         priceLabel="Harga mulai dari"
         priceValue={formatRupiah(startingPrice)}
-        ctaLabel={available <= 0 ? "Tiket Habis" : "Pesan sekarang"}
+        ctaLabel={
+          eventEnded
+            ? "Acara Berakhir"
+            : available <= 0
+              ? "Tiket Habis"
+              : "Pesan sekarang"
+        }
         href={`/event/${event.slug}/tiket`}
-        disabled={available <= 0}
+        disabled={eventEnded || available <= 0}
       />
     </main>
   );

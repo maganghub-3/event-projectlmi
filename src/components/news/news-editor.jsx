@@ -15,7 +15,9 @@ import {
   slugifyNewsTitle,
   stripHtmlToPlainText,
   updateNews,
+  uploadNewsCover,
 } from "@/features/news/api";
+import NewsCoverUploader from "./news-cover-uploader";
 
 const EMPTY_FORM = {
   title: "",
@@ -143,41 +145,50 @@ export default function NewsEditor({ basePath }) {
     }
 
     const cleanPhoto = form.photo.trim();
-    if (cleanPhoto.length > 255) {
-      notify.error(
-        "URL gambar sampul maksimal 255 karakter. Gunakan tautan gambar yang lebih ringkas."
-      );
-      return;
-    }
-
+    const isPendingUpload = cleanPhoto.startsWith("data:");
     const cleanSlug = slugifyNewsTitle(form.slug || title);
     const apiStatus = nextStatus === "published" ? "PUBLISH" : "DRAFT";
 
     setSubmitting(true);
     try {
-      if (originalSlug) {
-        await updateNews(originalSlug, {
-          judul: title,
-          isi: form.content,
-          gambar: cleanPhoto || null,
-          slug: cleanSlug || undefined,
-          status: apiStatus,
-        });
-      } else {
-        await createNews({
-          judul: title,
-          isi: form.content,
-          gambar: cleanPhoto || null,
-          slug: cleanSlug || undefined,
-          status: apiStatus,
-        });
+      const saved = originalSlug
+        ? await updateNews(originalSlug, {
+            judul: title,
+            isi: form.content,
+            ...(isPendingUpload ? {} : { gambar: cleanPhoto || null }),
+            slug: cleanSlug || undefined,
+            status: apiStatus,
+          })
+        : await createNews({
+            judul: title,
+            isi: form.content,
+            ...(isPendingUpload ? {} : { gambar: cleanPhoto || null }),
+            slug: cleanSlug || undefined,
+            status: apiStatus,
+          });
+
+      let coverWarning = "";
+      if (isPendingUpload && saved?.slug) {
+        try {
+          await uploadNewsCover(saved.slug, cleanPhoto);
+        } catch (uploadErr) {
+          coverWarning =
+            uploadErr?.status === 404
+              ? "Berita tersimpan, namun endpoint unggah gambar berita (POST /api/berita/[slug]/gambar) belum tersedia di server."
+              : uploadErr?.message ||
+                "Berita tersimpan, namun gambar sampul belum berhasil diunggah ke server.";
+        }
       }
 
-      notify.toast(
-        apiStatus === "PUBLISH"
-          ? "Berita berhasil dipublikasikan."
-          : "Berita disimpan sebagai draft."
-      );
+      if (coverWarning) {
+        notify.warning(coverWarning);
+      } else {
+        notify.toast(
+          apiStatus === "PUBLISH"
+            ? "Berita berhasil dipublikasikan."
+            : "Berita disimpan sebagai draft."
+        );
+      }
       router.push(basePath);
     } catch (err) {
       notify.error(err?.message || "Berita gagal disimpan ke server.");
@@ -262,30 +273,13 @@ export default function NewsEditor({ basePath }) {
             </article>
           ) : (
             <div className="mx-auto max-w-2xl">
-              {/* Pratinjau & Input URL Gambar Sampul (sesuai batas backend 255 karakter) */}
-              <div className="space-y-3">
-                {form.photo && (
-                  <div className="relative h-44 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 sm:h-52">
-                    <img
-                      src={form.photo}
-                      alt="Pratinjau sampul"
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                )}
-                <Field
-                  label="URL Gambar Sampul (opsional)"
-                  hint="Masukkan alamat gambar (maks. 255 karakter), mis. https://... atau /images/..."
-                >
-                  <Input
-                    value={form.photo}
-                    maxLength={255}
-                    onChange={(event) => setField("photo", event.target.value)}
-                    placeholder="https://contoh.com/gambar-event.jpg"
-                    className={fieldClass}
-                  />
-                </Field>
-              </div>
+              {/* Unggah Gambar Sampul Berita (file upload, bukan input link) */}
+              <NewsCoverUploader
+                value={form.photo}
+                disabled={submitting}
+                onChange={(val) => setField("photo", val)}
+                onError={(msg) => notify.error(msg)}
+              />
 
               <input
                 value={form.title}
@@ -381,7 +375,7 @@ export default function NewsEditor({ basePath }) {
                 aria-label="Isi berita"
                 data-placeholder="Tulis cerita kemitraan atau kilas event di sini..."
                 onInput={handleEditorInput}
-                className="min-h-[320px] py-5 text-sm leading-7 text-slate-700 outline-none empty:before:text-slate-300 empty:before:content-[attr(data-placeholder)] [&_a]:text-brand-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-brand-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-slate-500 [&_h2]:mt-5 [&_h2]:text-xl [&_h2]:font-black [&_h2]:text-slate-900 [&_h3]:mt-4 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-slate-900 [&_li]:ml-5 [&_li]:list-disc [&_ol_li]:list-decimal [&_p]:mb-3"
+                className="min-h-80 py-5 text-sm leading-7 text-slate-700 outline-none empty:before:text-slate-300 empty:before:content-[attr(data-placeholder)] [&_a]:text-brand-600 [&_a]:underline [&_blockquote]:border-l-4 [&_blockquote]:border-brand-300 [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-slate-500 [&_h2]:mt-5 [&_h2]:text-xl [&_h2]:font-black [&_h2]:text-slate-900 [&_h3]:mt-4 [&_h3]:text-lg [&_h3]:font-bold [&_h3]:text-slate-900 [&_li]:ml-5 [&_li]:list-disc [&_ol_li]:list-decimal [&_p]:mb-3"
               />
 
               <p className="border-t border-slate-100 pt-3 text-[11px] text-slate-400">

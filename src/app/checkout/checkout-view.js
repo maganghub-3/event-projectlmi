@@ -400,6 +400,7 @@ export default function CheckoutView() {
           <ServerPaymentPanel
             pesanan={serverCreated.pesanan}
             payment={serverCreated.payment}
+            event={event}
             eventTitle={event?.title}
             attendees={serverCreated.attendees}
             onPaidSuccess={() => {
@@ -419,6 +420,7 @@ export default function CheckoutView() {
                 "Klik tombol Bayar via Midtrans untuk melanjutkan pembayaran pesanan ini.",
               ],
             }}
+            event={resumedOrder.event}
             eventTitle={resumedOrder.event?.title}
             onPaidSuccess={() => {
               router.push("/dashboard-user/tiket");

@@ -17,7 +17,6 @@ import notify from "@/lib/sweetalert";
 import { escapeHtml } from "@/lib/auth-utils";
 import { useRequireRole } from "@/lib/useRequireRole";
 import {
-  EO_DEMOGRAPHICS,
   EO_FINANCE_SUMMARY,
   EO_PAYOUT_HISTORY,
   EO_TASKS,
@@ -59,6 +58,35 @@ function getOrderStatusBadgeVariant(status) {
   if (status === "DIBATALKAN") return "destructive";
   return "secondary";
 }
+
+function buildDistribution(rows, getLabel, getWeight = () => 1) {
+  const counts = new Map();
+  let total = 0;
+  for (const row of rows) {
+    const label = String(getLabel(row) || "").trim();
+    if (!label || label === "-") continue;
+    const weight = Math.max(0, Number(getWeight(row) || 0));
+    if (weight <= 0) continue;
+    counts.set(label, (counts.get(label) || 0) + weight);
+    total += weight;
+  }
+  if (total <= 0) return [];
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([label, count]) => ({
+      label,
+      count,
+      value: Math.round((count / total) * 100),
+    }));
+}
+
+const ORDER_STATUS_DISPLAY = {
+  DIBAYAR: "Dibayar",
+  MENUNGGU: "Menunggu",
+  DIBATALKAN: "Dibatalkan",
+  KEDALUWARSA: "Kedaluwarsa",
+};
 
 function PageHeader({ label, title, description, children }) {
   return (
@@ -584,7 +612,7 @@ export default function DashboardView({ section, initialTab }) {
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-brand-600 to-brand-500"
+                        className="h-full rounded-full bg-linear-to-r from-brand-600 to-brand-500"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -1006,30 +1034,64 @@ export default function DashboardView({ section, initialTab }) {
         </section>
 
         <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
-          <h3 className="text-lg font-extrabold text-slate-900">Demografi Pembeli</h3>
-          <p className="text-xs text-slate-500">Distribusi pembeli berdasarkan data contoh.</p>
+          <h3 className="text-lg font-extrabold text-slate-900">Ringkasan Distribusi Transaksi</h3>
+          <p className="text-xs text-slate-500">
+            Dihitung langsung dari pesanan masuk lintas acara Anda.
+          </p>
           <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-3">
             {[
-              { title: "Kota", data: EO_DEMOGRAPHICS.cities },
-              { title: "Usia", data: EO_DEMOGRAPHICS.ages },
-              { title: "Metode Bayar", data: EO_DEMOGRAPHICS.payments },
+              {
+                title: "Metode Bayar (Lunas)",
+                unit: "pesanan",
+                data: buildDistribution(
+                  attendees.filter((row) => resolveOrderStatus(row) === "DIBAYAR"),
+                  (row) => row.payment || "Lainnya"
+                ),
+              },
+              {
+                title: "Tiket Terjual per Acara",
+                unit: "tiket",
+                data: buildDistribution(
+                  attendees.filter((row) => resolveOrderStatus(row) === "DIBAYAR"),
+                  (row) => eventTitleById.get(row.eventId) ?? row.eventTitle ?? "Acara",
+                  (row) => Number(row.qty || 1)
+                ),
+              },
+              {
+                title: "Status Pesanan",
+                unit: "pesanan",
+                data: buildDistribution(
+                  attendees,
+                  (row) =>
+                    ORDER_STATUS_DISPLAY[resolveOrderStatus(row)] ||
+                    resolveOrderStatus(row)
+                ),
+              },
             ].map((group) => (
               <div key={group.title} className="space-y-3">
                 <p className="text-xs font-bold text-slate-700">{group.title}</p>
-                {group.data.map((item) => (
-                  <div key={item.label} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-600">{item.label}</span>
-                      <span className="font-bold text-slate-800">{item.value}%</span>
+                {group.data.length > 0 ? (
+                  group.data.map((item) => (
+                    <div key={item.label} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate text-slate-600">{item.label}</span>
+                        <span className="shrink-0 font-bold text-slate-800">
+                          {item.value}% ({item.count} {group.unit})
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className="h-full rounded-full bg-brand-600"
+                          style={{ width: `${item.value}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className="h-full rounded-full bg-brand-600"
-                        style={{ width: `${item.value}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-[11px] text-slate-400">
+                    Belum ada data transaksi.
+                  </p>
+                )}
               </div>
             ))}
           </div>

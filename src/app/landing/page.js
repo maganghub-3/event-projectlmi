@@ -9,7 +9,8 @@ import KategoriSection from "./kategori";
 import EventSection from "./event";
 import BlogSection from "./blog";
 import SiteFooter from "@/components/layout/site-footer";
-import { getPublicEvents } from "@/features/events/api";
+import { getPublicEvents, sortActiveEventsFirst } from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
@@ -24,6 +25,7 @@ export default function LandingPage() {
   const [activeCategory, setActiveCategory] = useState("all");
   const [remoteEvents, setRemoteEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(true);
+  const nowMs = useClientNow();
   const router = useRouter();
 
   useEffect(() => {
@@ -60,8 +62,8 @@ export default function LandingPage() {
           bySlug.set(event.slug, { ...existing, image: event.image });
         }
       });
-    return [...bySlug.values()];
-  }, [remoteEvents, published]);
+    return sortActiveEventsFirst([...bySlug.values()], nowMs);
+  }, [remoteEvents, published, nowMs]);
 
   const scrollToResults = () => {
     const section = document.getElementById("event");

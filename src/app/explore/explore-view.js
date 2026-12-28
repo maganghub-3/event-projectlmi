@@ -17,7 +17,8 @@ import {
 import EventCard from "@/components/events/event-card";
 import { FormSelect } from "@/components/ui/form-select";
 import { EVENT_CATEGORIES } from "@/constants/event-categories";
-import { getPublicEvents } from "@/features/events/api";
+import { getPublicEvents, sortActiveEventsFirst } from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
@@ -161,6 +162,7 @@ export default function ExploreView() {
   }, [filterOpen]);
 
   const [remoteEvents, setRemoteEvents] = useState([]);
+  const nowMs = useClientNow();
 
   useEffect(() => {
     let active = true;
@@ -208,8 +210,8 @@ export default function ExploreView() {
           bySlug.set(evt.slug, { ...existing, image: evt.image });
         }
       });
-    return [...bySlug.values()];
-  }, [remoteEvents, published]);
+    return sortActiveEventsFirst([...bySlug.values()], nowMs);
+  }, [remoteEvents, published, nowMs]);
 
   const locationOptions = useMemo(() => {
     const unique = Array.from(
@@ -256,7 +258,7 @@ export default function ExploreView() {
       return matchSearch && matchLocation && matchCategory && matchTime && matchPrice;
     });
 
-    return matched.slice().sort((a, b) => {
+    const sorted = matched.slice().sort((a, b) => {
       if (sortBy === "upcoming") {
         return getEventStartTimestamp(a) - getEventStartTimestamp(b);
       }
@@ -271,7 +273,8 @@ export default function ExploreView() {
         getPublishedTimestamp(b, b._order) - getPublishedTimestamp(a, a._order)
       );
     });
-  }, [allEvents, category, location, priceType, search, sortBy, timeFilter]);
+    return sortActiveEventsFirst(sorted, nowMs);
+  }, [allEvents, category, location, nowMs, priceType, search, sortBy, timeFilter]);
 
   const activeFilterCount =
     (location !== "ALL" ? 1 : 0) +

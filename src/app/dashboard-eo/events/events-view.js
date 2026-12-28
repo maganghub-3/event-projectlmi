@@ -24,7 +24,9 @@ import {
   buildEventSlug,
   deleteBackendEvent,
   getMyEvents,
+  isEventEnded,
 } from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import { unpublishPublicEvent } from "@/lib/public-event-store";
 
 const STATUS_META = {
@@ -50,10 +52,19 @@ const FILTERS = [
   { id: "CANCELLED", label: "Dibatalkan" },
 ];
 
-function statusOf(event) {
+function effectiveStatusOf(event, nowMs = 0) {
+  const raw = String(event?.status || "");
+  if (["PUBLISHED", "PUBLISH", "aktif"].includes(raw) && isEventEnded(event, nowMs)) {
+    return "ENDED";
+  }
+  return raw;
+}
+
+function statusOf(event, nowMs = 0) {
+  const status = effectiveStatusOf(event, nowMs);
   return (
-    STATUS_META[event.status] ?? {
-      label: String(event.status || "-"),
+    STATUS_META[status] ?? {
+      label: String(status || "-"),
       variant: "secondary",
     }
   );
@@ -70,7 +81,8 @@ function mapRemoteEoEvent(apiEvent) {
     venueName: apiEvent.lokasi || "",
     city: apiEvent.kota || "",
     startAt: apiEvent.mulaiPada || "",
-    timezone: "Asia/Jakarta",
+    endAt: apiEvent.selesaiPada || "",
+    timezone: apiEvent.timezone || "Asia/Jakarta",
     status: apiEvent.status === "PUBLISH" ? "PUBLISHED" : apiEvent.status || "DRAFT",
     isRemoteOnly: true,
   };
@@ -78,6 +90,7 @@ function mapRemoteEoEvent(apiEvent) {
 
 export default function EventsView() {
   const { user, loading } = useRequireRole("organizer");
+  const nowMs = useClientNow();
   const ownerId = user?.penyelenggaraId;
   const [filter, setFilter] = useState("semua");
   const [query, setQuery] = useState("");
@@ -150,12 +163,16 @@ export default function EventsView() {
       })
       .filter((event) => {
         if (filter === "semua") return true;
+        const effective = effectiveStatusOf(event, nowMs);
         if (filter === "PUBLISHED") {
-          return ["PUBLISHED", "PUBLISH", "aktif"].includes(event.status);
+          return ["PUBLISHED", "PUBLISH", "aktif"].includes(effective);
+        }
+        if (filter === "ENDED") {
+          return ["ENDED", "ditutup", "selesai"].includes(effective);
         }
         return (
-          event.status === filter ||
-          String(event.status).toLowerCase() === filter.toLowerCase()
+          effective === filter ||
+          String(effective).toLowerCase() === filter.toLowerCase()
         );
       })
       .filter((event) => {
@@ -164,10 +181,10 @@ export default function EventsView() {
         return (
           String(event.title || "").toLowerCase().includes(needle) ||
           String(event.city || "").toLowerCase().includes(needle) ||
-          statusOf(event).label.toLowerCase().includes(needle)
+          statusOf(event, nowMs).label.toLowerCase().includes(needle)
         );
       });
-  }, [filter, legacyEvents, query, remoteEvents, wizardEvents]);
+  }, [filter, legacyEvents, nowMs, query, remoteEvents, wizardEvents]);
 
   const handleDuplicate = (event) => {
     const result = String(event.id).startsWith("evt-w-")
@@ -334,7 +351,7 @@ export default function EventsView() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {events.map((event) => {
-            const status = statusOf(event);
+            const status = statusOf(event, nowMs);
             const when = event.startAt
               ? formatDateTimeId(event.startAt, event.timezone || "Asia/Jakarta")
               : event.date || "Jadwal belum diisi";

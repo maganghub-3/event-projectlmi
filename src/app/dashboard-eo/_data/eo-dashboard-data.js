@@ -205,24 +205,7 @@ export const EO_PAYOUT_HISTORY = [
   { id: "WD-2026-012", date: "18 Nov 2026", amount: 4500000, status: "MENUNGGU", event: "Workshop Manajemen Panggung" },
 ];
 
-export const EO_DEMOGRAPHICS = {
-  cities: [
-    { label: "Jakarta", value: 42 },
-    { label: "Bandung", value: 24 },
-    { label: "Surabaya", value: 18 },
-    { label: "Lainnya", value: 16 },
-  ],
-  ages: [
-    { label: "18-24", value: 38 },
-    { label: "25-34", value: 44 },
-    { label: "35+", value: 18 },
-  ],
-  payments: [
-    { label: "QRIS", value: 46 },
-    { label: "Virtual Account", value: 32 },
-    { label: "E-Wallet", value: 22 },
-  ],
-};
+
 
 // Daftar status dokumen dan bank dipindah ke satu sumber konfigurasi:
 // src/lib/organizer-profile-config.js
