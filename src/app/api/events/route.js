@@ -175,8 +175,11 @@ export async function POST(request) {
       if (slug.length > 220) return badRequest("slug maksimal 220 karakter");
     }
 
-    const posterR = parseString(body.poster, "poster", { max: 255 });
-    if (posterR.error) return badRequest(posterR.error);
+    if (Object.prototype.hasOwnProperty.call(body, "poster")) {
+      return badRequest(
+        "poster tidak dapat dikirim lewat endpoint ini; unggah melalui POST /api/events/{id}/poster",
+      );
+    }
     const lokasiR = parseString(body.lokasi, "lokasi", { max: 200 });
     if (lokasiR.error) return badRequest(lokasiR.error);
     const alamatR = parseString(body.alamat, "alamat", { max: 255 });
@@ -225,7 +228,7 @@ export async function POST(request) {
         penyelenggaraId: pengguna.penyelenggaraId,
         nama: namaR.value,
         slug,
-        poster: posterR.value ?? null,
+        poster: null,
         format,
         lokasi: lokasiR.value ?? null,
         alamat: alamatR.value ?? null,
