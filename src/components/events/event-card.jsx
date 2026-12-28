@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Calendar, MapPin } from "lucide-react";
 import { isOptimizableImageSrc } from "@/lib/image-utils";
+import { formatEventDateRange } from "@/features/events/api";
 
 /**
  * Kartu event standar (digunakan di halaman Landing dan Explore).
@@ -29,14 +30,20 @@ export default function EventCard({ event, className = "", ...props }) {
     >
       {/* Poster bersih tanpa badge */}
       <div className="relative aspect-video overflow-hidden bg-slate-100">
-        <Image
-          src={event.image}
-          alt={event.alt || event.title}
-          fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-          unoptimized={!isOptimizableImageSrc(event.image)}
-          className="object-cover transition duration-500 group-hover:scale-105"
-        />
+        {event.image ? (
+          <Image
+            src={event.image}
+            alt={event.alt || event.title}
+            fill
+            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+            unoptimized={!isOptimizableImageSrc(event.image)}
+            className="object-cover transition duration-500 group-hover:scale-105"
+          />
+        ) : (
+          <div className="flex h-full w-full items-center justify-center bg-linear-to-tr from-brand-700 via-brand-600 to-indigo-500 p-4 text-center text-xs font-extrabold text-white/90">
+            <span className="line-clamp-2">{event.title}</span>
+          </div>
+        )}
       </div>
 
       {/* Konten Kartu: Logo & Nama EO, Nama Acara, Lokasi & Tanggal, Harga */}
@@ -73,7 +80,7 @@ export default function EventCard({ event, className = "", ...props }) {
           <p className="flex items-center gap-1.5 truncate">
             <Calendar className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
             <span className="truncate">
-              {event.day} {event.month} {event.year}
+              {formatEventDateRange(event, { short: true })}
             </span>
           </p>
         </div>

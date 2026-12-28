@@ -12,7 +12,8 @@ import { INITIAL_EVENTS } from "@/app/landing/data";
 import { organizerSlug } from "@/lib/slug";
 import { getVerificationBadge } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
-const STORAGE_KEY = "lmi_public_events_v1";
+// Versi key baru agar data uji coba/dummy lama di localStorage otomatis bersih.
+const STORAGE_KEY = "lmi_public_events_v2";
 const EMPTY_EVENTS = [];
 const listeners = new Set();
 let snapshotCache = null;
@@ -148,13 +149,40 @@ export function isShortMapLink(url) {
   return /maps\.app\.goo\.gl|goo\.gl\/maps/i.test(String(url || ""));
 }
 
+export function extractMapUrlFromInput(raw = "") {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  const iframeSrc = text.match(/<iframe[^>]+src=["']([^"']+)["']/i);
+  return iframeSrc ? iframeSrc[1].trim() : text;
+}
+
 export function parseMapCoordinates(url) {
-  const text = String(url || "");
-  const match =
-    text.match(/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/) ||
-    text.match(/!3d(-?\d+(?:\.\d+)?).*!4d(-?\d+(?:\.\d+)?)/) ||
+  const text = extractMapUrlFromInput(url);
+  if (!text) return null;
+
+  const latLngMatch =
+    text.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) ||
+    text.match(/[?&](?:q|ll|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)(-?\d+(?:\.\d+)?)/i) ||
     text.match(/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/);
-  return match ? { lat: Number(match[1]), lng: Number(match[2]) } : null;
+  if (latLngMatch) {
+    const lat = Number(latLngMatch[1]);
+    const lng = Number(latLngMatch[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      return { lat, lng };
+    }
+  }
+
+  // Format embed Google Maps (/maps/embed?pb=...): !2d adalah longitude, !3d adalah latitude
+  const embedMatch = text.match(/!2d(-?\d+(?:\.\d+)?)!3d(-?\d+(?:\.\d+)?)/);
+  if (embedMatch) {
+    const lng = Number(embedMatch[1]);
+    const lat = Number(embedMatch[2]);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+      return { lat, lng };
+    }
+  }
+
+  return null;
 }
 
 function safeLocation(mapUrl, city = "", coords = {}) {
@@ -205,6 +233,7 @@ export function toPublicRecord(event, profile) {
 
   return {
     id: event.id,
+    remoteId: event.remoteId ?? null,
     slug: event.slug,
     penyelenggaraId: event.penyelenggaraId,
     organizerSlug: profile?.slug || organizerSlug(profile?.name || ""),
@@ -236,6 +265,9 @@ export function toPublicRecord(event, profile) {
     format: event.format,
     poster: event.posterData || event.posterUrl || "/images/lmi-logo.png",
     description: event.description || "",
+    benefits: Array.isArray(event.benefits)
+      ? event.benefits.map((item) => String(item || "").trim()).filter(Boolean)
+      : [],
     terms: event.terms || "",
     startAt: event.startAt,
     endAt: event.endAt,
@@ -284,6 +316,47 @@ export function publishPublicEvent(event, profile) {
   return record;
 }
 
+export function unpublishPublicEvent({ id, remoteId, slug } = {}) {
+  const current = readAll();
+  if (!current.length) return;
+  const next = current.filter((item) => {
+    if (id != null && String(item.id) === String(id)) return false;
+    if (remoteId != null && item.remoteId != null && String(item.remoteId) === String(remoteId)) {
+      return false;
+    }
+    if (slug && String(item.slug || "").toLowerCase() === String(slug).toLowerCase()) {
+      return false;
+    }
+    return true;
+  });
+  if (next.length !== current.length) {
+    writeAll(next);
+  }
+}
+
+export function prunePublicEventsAgainstServer(serverEvents = []) {
+  if (!Array.isArray(serverEvents)) return;
+  const current = readAll();
+  if (!current.length) return;
+
+  const activeSlugs = new Set(
+    serverEvents.map((ev) => String(ev?.slug || "").toLowerCase()).filter(Boolean)
+  );
+  const activeIds = new Set(
+    serverEvents.map((ev) => (ev?.id != null ? String(ev.id) : "")).filter(Boolean)
+  );
+
+  const next = current.filter((item) => {
+    const slugMatch = activeSlugs.has(String(item.slug || "").toLowerCase());
+    const idMatch = item.remoteId != null && activeIds.has(String(item.remoteId));
+    return slugMatch || idMatch;
+  });
+
+  if (next.length !== current.length) {
+    writeAll(next);
+  }
+}
+
 // Event publik hasil EO -> bentuk yang dipakai EventDetailView / tiket view.
 export function toLandingEvent(record, now = new Date()) {
   if (!record) return null;
@@ -302,10 +375,24 @@ export function toLandingEvent(record, now = new Date()) {
     .split(/\n+/)
     .map((line) => line.trim())
     .filter(Boolean);
-  const terms = String(record.terms || "")
-    .split(/\n+/)
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const terms = Array.isArray(record.terms)
+    ? record.terms.map((line) => String(line || "").trim()).filter(Boolean)
+    : String(record.terms || "")
+        .split(/\n+/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+  const explicitBenefits = Array.isArray(record.benefits)
+    ? record.benefits.map((item) => String(item || "").trim()).filter(Boolean)
+    : [];
+  const ticketBenefits = Array.from(
+    new Set(
+      allTickets
+        .flatMap((ticket) => (Array.isArray(ticket.benefits) ? ticket.benefits : []))
+        .map((item) => String(item || "").trim())
+        .filter(Boolean)
+    )
+  );
+  const highlights = explicitBenefits.length > 0 ? explicitBenefits : ticketBenefits;
   return {
     id: record.id,
     slug: record.slug,
@@ -342,7 +429,7 @@ export function toLandingEvent(record, now = new Date()) {
     attendeesCount: sold ? `${sold}` : "0",
     host: record.organizerName,
     description: description.length ? description : ["Deskripsi belum tersedia."],
-    highlights: [],
+    highlights,
     terms,
     ticketTypes: sellable.map((ticket) => ({
       id: ticket.id,

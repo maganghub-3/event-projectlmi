@@ -2,26 +2,12 @@ import { Suspense } from "react";
 import Navbar from "@/app/landing/Navbar";
 import SiteFooter from "@/components/layout/site-footer";
 import { BRAND } from "@/constants/brand";
-import { getEventBySlug, INITIAL_EVENTS } from "@/app/landing/data";
 import TicketResolver from "./ticket-resolver";
 
-export function generateStaticParams() {
-  return INITIAL_EVENTS.map((event) => ({ slug: event.slug }));
-}
-
-export async function generateMetadata({ params }) {
-  const { slug } = await params;
-  const event = getEventBySlug(slug);
-
-  if (!event) {
-    return { title: `Pilih Tiket - ${BRAND.name}` };
-  }
-
-  return {
-    title: `Pilih Tiket - ${event.title} | ${BRAND.name}`,
-    description: `Pilih kategori tiket Early Bird, Reguler, atau Bundling untuk ${event.title}.`,
-  };
-}
+export const metadata = {
+  title: `Pilih Tiket - ${BRAND.name}`,
+  description: `Pilih kategori tiket dan paket bundling resmi di ${BRAND.name}.`,
+};
 
 async function Resolver({ paramsPromise }) {
   const { slug } = await paramsPromise;

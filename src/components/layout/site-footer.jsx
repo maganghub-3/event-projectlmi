@@ -19,7 +19,7 @@ const EXPLORE_LINKS = [
 const ABOUT_LINKS = [
   { label: "Tentang LMI Event", href: "/tentang-kami" },
   { label: "Daftar Jadi EO", href: "/penyelenggara/daftar" },
-  { label: "Berita & Liputan", href: "/#blog" },
+  { label: "Berita & Liputan", href: "/blog" },
   { label: "Kemitraan & Kolaborasi", href: "/hubungi-kami" },
 ];
 

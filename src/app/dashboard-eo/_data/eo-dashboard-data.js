@@ -11,143 +11,10 @@ import { slugifyOrganizer } from "@/lib/organizer-profile-validation";
 
 export { BANK_OPTIONS } from "@/lib/organizer-profile-config";
 
-export const EO_EVENTS = [
-  {
-    id: "evt-1",
-    penyelenggaraId: "pen-1",
-    // slug yang sama dengan event publik di src/app/landing/data.js
-    slug: "jakarta-indie-music-vibes-2026",
-    title: "Jakarta Indie Music Vibes 2026",
-    category: "Musik & Konser",
-    date: "14 Des 2026",
-    city: "Jakarta Selatan",
-    venue: "Bengkel Space SCBD",
-    address: "Bengkel Space, SCBD, Jakarta Selatan",
-    price: 185000,
-    sold: 840,
-    quota: 1000,
-    status: "aktif",
-    balance: 18500000,
-    poster:
-      "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80",
-    description:
-      "Festival musik indie tahunan yang menampilkan 12 band lokal, area kuliner, dan panggung akustik.",
-    terms: [
-      "Tiket resmi hanya dijual melalui LMI Event dan mitra resmi penyelenggara.",
-      "Satu tiket berlaku untuk satu orang dan tidak dapat dipakai bergantian.",
-      "Datang 30 menit sebelum jadwal mulai untuk pengambilan wristband.",
-      "Penyelenggara berhak menolak masuk peserta yang melanggar ketentuan.",
-    ],
-    saleStart: "01 Nov 2026",
-    saleEnd: "14 Des 2026",
-    dailySales: [
-      { date: "08 Des", sold: 96, revenue: 17760000 },
-      { date: "09 Des", sold: 128, revenue: 23680000 },
-      { date: "10 Des", sold: 154, revenue: 28490000 },
-      { date: "11 Des", sold: 132, revenue: 24420000 },
-      { date: "12 Des", sold: 176, revenue: 32560000 },
-      { date: "13 Des", sold: 148, revenue: 27380000 },
-      { date: "14 Des", sold: 106, revenue: 19610000 },
-    ],
-    ticketTypes: [
-      {
-        id: "tt-1-1",
-        name: "Presale 1",
-        price: 150000,
-        quota: 300,
-        sold: 300,
-        saleStart: "01 Nov 2026",
-        saleEnd: "20 Nov 2026",
-      },
-      {
-        id: "tt-1-2",
-        name: "Presale 2",
-        price: 185000,
-        quota: 500,
-        sold: 420,
-        saleStart: "21 Nov 2026",
-        saleEnd: "10 Des 2026",
-      },
-      {
-        id: "tt-1-3",
-        name: "On The Spot",
-        price: 225000,
-        quota: 200,
-        sold: 120,
-        saleStart: "11 Des 2026",
-        saleEnd: "14 Des 2026",
-      },
-    ],
-  },
-];
+// Data event & peserta dashboard EO (tanpa data dummy contoh).
+export const EO_EVENTS = [];
 
-export const EO_ATTENDEES = [
-  {
-    id: "ORD-8821",
-    eventId: "evt-1",
-    name: "Ananda Putri",
-    email: "ananda.putri@gmail.com",
-    qty: 2,
-    total: 370000,
-    payment: "QRIS GoPay",
-    ticketType: "Presale 2",
-    ticketStatus: "valid",
-    orderDate: "08 Des 2026",
-    checkedIn: true,
-  },
-  {
-    id: "ORD-8819",
-    eventId: "evt-1",
-    name: "Siti Nurhaliza",
-    email: "siti.n@gmail.com",
-    qty: 1,
-    total: 185000,
-    payment: "ShopeePay",
-    ticketType: "Presale 2",
-    ticketStatus: "ditukar",
-    orderDate: "09 Des 2026",
-    checkedIn: false,
-  },
-  {
-    id: "ORD-8817",
-    eventId: "evt-1",
-    name: "Dimas Saputra",
-    email: "dimas.saputra@gmail.com",
-    qty: 2,
-    total: 370000,
-    payment: "BCA Virtual Account",
-    ticketType: "On The Spot",
-    ticketStatus: "valid",
-    orderDate: "11 Des 2026",
-    checkedIn: false,
-  },
-  {
-    id: "ORD-8816",
-    eventId: "evt-1",
-    name: "Clara Wijaya",
-    email: "clara.wijaya@mail.com",
-    qty: 1,
-    total: 185000,
-    payment: "QRIS GoPay",
-    ticketType: "Presale 2",
-    ticketStatus: "valid",
-    orderDate: "12 Des 2026",
-    checkedIn: true,
-  },
-  {
-    id: "ORD-8815",
-    eventId: "evt-1",
-    name: "Bayu Anggara",
-    email: "bayu.anggara@gmail.com",
-    qty: 4,
-    total: 740000,
-    payment: "Kartu Kredit",
-    ticketType: "Presale 1",
-    ticketStatus: "ditukar",
-    orderDate: "12 Des 2026",
-    checkedIn: false,
-  },
-];
+export const EO_ATTENDEES = [];
 
 export function formatRupiah(value) {
   return `Rp ${Number(value || 0).toLocaleString("id-ID")}`;
@@ -181,7 +48,8 @@ let eventsStore = EO_EVENTS;
 let attendeesStore = EO_ATTENDEES;
 let nextEventId =
   Math.max(
-    ...EO_EVENTS.map((event) => Number(event.id.replace("evt-", "")))
+    0,
+    ...EO_EVENTS.map((event) => Number(String(event.id || "").replace("evt-", "")) || 0)
   ) + 1;
 
 export function getEventsSnapshot(penyelenggaraId) {
@@ -466,7 +334,7 @@ function baseProfile() {
     slug: "",
     picName: "",
     description: "",
-    logo: "/images/lmi-logo.png",
+    logo: "",
     logoData: "",
     banner: "",
     bannerData: "",
@@ -503,9 +371,13 @@ function buildOrganization(penyelenggaraId, saved) {
   const base = DEFAULT_PROFILE[penyelenggaraId] ?? baseProfile();
   if (!saved) return { ...base, documents: cleanDocuments(base.documents) };
 
+  const isLegacyDefaultLogo =
+    !DEFAULT_PROFILE[penyelenggaraId] && saved.logo === "/images/lmi-logo.png";
+
   return {
     ...base,
     ...saved,
+    logo: isLegacyDefaultLogo ? "" : (saved.logo ?? base.logo),
     slug: saved.slug ?? (base.slug || slugifyOrganizer(saved.name || base.name)),
     socials: { ...base.socials, ...(saved.socials || {}) },
     bank: { ...base.bank, ...(saved.bank || {}) },
@@ -611,6 +483,8 @@ export function isVerifiedOrganizer(profile) {
 export function buildDocumentList(profile) {
   const required = requiredDocumentsFor(profile?.eoType);
   const stored = profile?.documents || [];
+  const isApprovedAccount =
+    profile?.verificationStatus === VERIFICATION_STATUS.TERVERIFIKASI;
   const list = required.map((req) => {
     const found = stored.find((doc) => doc.id === req.id);
     return {
@@ -618,11 +492,11 @@ export function buildDocumentList(profile) {
       label: found?.label || req.label,
       hint: req.hint,
       required: true,
-      status: found?.status || "Belum diunggah",
+      status: found?.status || (isApprovedAccount ? "Terverifikasi" : "Belum diunggah"),
       uploadedAt: found?.uploadedAt || "",
       reason: found?.reason || "",
-      hasFile: Boolean(found?.hasFile),
-      fromRegistration: Boolean(found?.fromRegistration),
+      hasFile: Boolean(found?.hasFile || isApprovedAccount),
+      fromRegistration: Boolean(found?.fromRegistration || (!found && isApprovedAccount)),
       verifikasiId: found?.verifikasiId ?? null,
       remoteJenis: found?.remoteJenis ?? null,
     };
@@ -661,22 +535,38 @@ export function toPublicProfile(profile) {
 
 export const PROFILE_OWNER_IDS = Object.keys(DEFAULT_PROFILE);
 
+function getAllProfileOwnerIds(storedMap = null) {
+  const stored = storedMap ?? readProfiles();
+  const ids = new Set([
+    ...Object.keys(stored || {}),
+    ...PROFILE_OWNER_IDS,
+  ]);
+  return Array.from(ids);
+}
+
 // Cache stabil supaya useSyncExternalStore tidak loop (snapshot harus referensial stabil).
 const bySlugCache = new Map();
 
 export function getOrganizationBySlug(slug, excludeOwnerId = null) {
   if (!slug) return null;
-  const wanted = String(slug).toLowerCase();
+  const wanted = decodeURIComponent(String(slug)).trim().toLowerCase();
   const raw = readProfilesRaw();
   const cacheKey = `${wanted}||${raw ?? "default"}||${excludeOwnerId || ""}`;
   if (bySlugCache.has(cacheKey)) return bySlugCache.get(cacheKey);
 
+  const stored = raw ? readProfiles() : {};
+  const excludeKey = excludeOwnerId != null ? String(excludeOwnerId) : null;
   let result = null;
-  for (const ownerId of PROFILE_OWNER_IDS) {
-    if (ownerId === excludeOwnerId) continue;
+  for (const ownerId of getAllProfileOwnerIds(stored)) {
+    if (excludeKey !== null && String(ownerId) === excludeKey) continue;
     const profile = getOrganizationSnapshot(ownerId);
     const profileSlug = (profile.slug || slugifyOrganizer(profile.name || "")).toLowerCase();
-    if (ownerId.toLowerCase() === wanted || profileSlug === wanted) {
+    const derivedFromName = slugifyOrganizer(profile.name || "").toLowerCase();
+    if (
+      String(ownerId).toLowerCase() === wanted ||
+      profileSlug === wanted ||
+      (derivedFromName && derivedFromName === wanted)
+    ) {
       result = { ownerId, profile };
       break;
     }
@@ -691,7 +581,9 @@ export function getOrganizationServerSnapshotBySlug() {
 
 // Slug yang sudah dipakai penyelenggara lain (untuk validasi unik).
 export function takenOrganizerSlugs(excludeOwnerId = null) {
-  return PROFILE_OWNER_IDS.filter((id) => id !== excludeOwnerId)
+  const excludeKey = excludeOwnerId != null ? String(excludeOwnerId) : null;
+  return getAllProfileOwnerIds()
+    .filter((id) => excludeKey === null || String(id) !== excludeKey)
     .map((id) => {
       const profile = getOrganizationSnapshot(id);
       return (profile.slug || slugifyOrganizer(profile.name || "")).toLowerCase();

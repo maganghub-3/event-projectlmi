@@ -115,11 +115,33 @@ export function createDraft(
     0
   );
   const safeInfaq = Math.max(0, Math.round(Number(infaq) || 0));
+  const parsedEventId = Number(event?.id);
+  const parsedKategoriId = Number(
+    ticketType?.kategoriTiketId ??
+      (typeof ticketType?.id === "string" && ticketType.id.startsWith("kt-")
+        ? ticketType.id.slice(3)
+        : NaN)
+  );
+  const parsedBundlingId = Number(
+    ticketType?.paketBundlingId ??
+      (typeof ticketType?.id === "string" && ticketType.id.startsWith("pb-")
+        ? ticketType.id.slice(3)
+        : NaN)
+  );
   const draft = {
     id: `LMI-${Date.now().toString(36).toUpperCase()}`,
+    eventId: Number.isInteger(parsedEventId) && parsedEventId > 0 ? parsedEventId : null,
     eventSlug: event.slug,
     qty: safeQty,
     ticketTypeId: isMerchOnly ? null : ticketType.id,
+    kategoriTiketId:
+      !isMerchOnly && Number.isInteger(parsedKategoriId) && parsedKategoriId > 0
+        ? parsedKategoriId
+        : null,
+    paketBundlingId:
+      !isMerchOnly && Number.isInteger(parsedBundlingId) && parsedBundlingId > 0
+        ? parsedBundlingId
+        : null,
     ticketTypeName: isMerchOnly ? "Merchandise Saja" : ticketType.name,
     ticketCount,
     includedItems:
@@ -134,6 +156,8 @@ export function createDraft(
     addonsSubtotal,
     unitPrice,
     subtotal,
+    promoCode: "",
+    promoDiscount: 0,
     infaq: safeInfaq,
     infaqProgram: safeInfaq > 0 && infaqProgram ? infaqProgram : null,
     total: subtotal + addonsSubtotal + safeInfaq,
@@ -206,6 +230,7 @@ export function updateOrderInfaq(id, infaq = 0, infaqProgram = undefined) {
         (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0),
         0
       );
+    const discount = Math.max(0, Math.round(Number(order.promoDiscount || 0)));
     const resolvedProgram =
       safeInfaq <= 0
         ? null
@@ -218,7 +243,36 @@ export function updateOrderInfaq(id, infaq = 0, infaqProgram = undefined) {
       addonsSubtotal,
       infaq: safeInfaq,
       infaqProgram: resolvedProgram,
-      total: subtotal + addonsSubtotal + safeInfaq,
+      total: Math.max(0, subtotal - discount + addonsSubtotal + safeInfaq),
+    };
+    return updated;
+  });
+  if (updated) writeOrders(orders);
+  return updated;
+}
+
+export function updateOrderPromo(id, { promoCode = "", discount = 0 } = {}) {
+  let updated = null;
+  const cleanCode = String(promoCode || "").trim();
+  const safeDiscount = cleanCode
+    ? Math.max(0, Math.round(Number(discount) || 0))
+    : 0;
+  const orders = readOrders().map((order) => {
+    if (order.id !== id) return order;
+    const subtotal =
+      order.subtotal ?? Number(order.unitPrice || 0) * Number(order.qty || 1);
+    const addonsSubtotal =
+      order.addonsSubtotal ??
+      (order.addons || []).reduce(
+        (sum, item) => sum + Number(item.price || 0) * Number(item.qty || 0),
+        0
+      );
+    const infaq = Math.max(0, Math.round(Number(order.infaq || 0)));
+    updated = {
+      ...order,
+      promoCode: cleanCode,
+      promoDiscount: safeDiscount,
+      total: Math.max(0, subtotal - safeDiscount + addonsSubtotal + infaq),
     };
     return updated;
   });

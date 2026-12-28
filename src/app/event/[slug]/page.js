@@ -2,28 +2,11 @@ import { Suspense } from "react";
 import Navbar from "@/app/landing/Navbar";
 import SiteFooter from "@/components/layout/site-footer";
 import { BRAND } from "@/constants/brand";
-import { getEventBySlug, INITIAL_EVENTS } from "@/app/landing/data";
 import EventResolver from "./event-resolver";
 
-export function generateStaticParams() {
-  return INITIAL_EVENTS.map((event) => ({ slug: event.slug }));
-}
-
-export async function generateMetadata({ params }) {
-  const { slug } = await params;
-  const event = getEventBySlug(slug);
-
-  // Event hasil EO hanya ada di localStorage, jadi tidak bisa dibaca saat
-  // generateMetadata. Tetap pakai judul netral; resolver klien yang memutuskan.
-  if (!event) {
-    return { title: `Event - ${BRAND.name}` };
-  }
-
-  return {
-    title: `${event.title} - ${BRAND.name}`,
-    description: `${event.description[0].slice(0, 155)}...`,
-  };
-}
+export const metadata = {
+  title: `Detail Event - ${BRAND.name}`,
+};
 
 async function Resolver({ paramsPromise }) {
   const { slug } = await paramsPromise;

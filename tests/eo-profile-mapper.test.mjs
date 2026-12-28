@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  mapCategoryIdsToBackendLabel,
+  mapEoTypeToBackendJenis,
   mapRemoteCategoryToIds,
   mapRemotePenyelenggaraToProfile,
   normalizeRemoteEoType,
@@ -55,6 +57,7 @@ test("mapRemotePenyelenggaraToProfile populates basic approved EO data even with
   const merged = mapRemotePenyelenggaraToProfile(remote, {
     name: "Penyelenggara Event",
     slug: "",
+    logo: "/images/lmi-logo.png",
     kota: "",
     documents: [],
     bank: { name: "", number: "", holder: "" },
@@ -63,12 +66,21 @@ test("mapRemotePenyelenggaraToProfile populates basic approved EO data even with
 
   assert.equal(merged.name, "LMI Dakwah Center");
   assert.equal(merged.slug, "lmi-dakwah-center");
+  assert.equal(merged.logo, "");
   assert.equal(merged.description, "Penyelenggara kajian rutin.");
   assert.equal(merged.publicEmail, "dakwah@lmizakat.id");
   assert.equal(merged.whatsapp, "+6281234567890");
   assert.equal(merged.kota, "Surabaya");
   assert.equal(merged.picName, "Ahmad PIC");
   assert.equal(merged.verificationStatus, "TERVERIFIKASI");
+  assert.equal(merged.bankVerification, "Terverifikasi");
+  assert.equal(merged.payoutLocked, false);
+  assert.equal(merged.documents.length, 3);
+  assert.ok(
+    merged.documents.every(
+      (doc) => doc.status === "Terverifikasi" && doc.hasFile && doc.fromRegistration
+    )
+  );
 });
 
 test("mapRemotePenyelenggaraToProfile populates documents, bank, eoType, and website when verifikasi is returned", () => {
@@ -117,4 +129,50 @@ test("mapRemotePenyelenggaraToProfile populates documents, bank, eoType, and web
   assert.equal(merged.documents.length, 3);
   assert.ok(merged.documents.every((doc) => doc.status === "Terverifikasi" && doc.hasFile));
   assert.equal(merged.documents[0].verifikasiId, 41);
+});
+
+test("mapRemotePenyelenggaraToProfile reads all 7 new root Penyelenggara fields from PR #11", () => {
+  const remote = {
+    id: 22,
+    nama: "Komunitas Cahaya Muda",
+    logo: null,
+    deskripsi: "Komunitas event sosial dan kajian.",
+    emailKontak: "halo@cahayamuda.id",
+    teleponKontak: "081355556666",
+    website: "https://cahayamuda.id",
+    jenisPenyelenggara: "KOMUNITAS",
+    kategoriAcaraUtama: "Kajian & Amal",
+    kota: "Yogyakarta",
+    namaBank: "BSI",
+    nomorRekening: "7082604191",
+    namaPemilikRekening: "Komunitas Cahaya Muda",
+    status: "AKTIF",
+    dibuatPada: "2026-12-15T06:00:00.000Z",
+  };
+
+  const merged = mapRemotePenyelenggaraToProfile(remote, {
+    name: "Penyelenggara Event",
+    slug: "",
+    documents: [],
+    bank: { name: "", number: "", holder: "" },
+    socials: { instagram: "", tiktok: "", website: "" },
+  });
+
+  assert.equal(merged.kota, "Yogyakarta");
+  assert.equal(merged.socials.website, "https://cahayamuda.id");
+  assert.equal(merged.eoType, "komunitas");
+  assert.deepEqual(merged.kategori, ["kajian"]);
+  assert.equal(merged.bank.name, "BSI");
+  assert.equal(merged.bank.number, "7082604191");
+  assert.equal(merged.bank.holder, "Komunitas Cahaya Muda");
+  assert.equal(merged.bankVerification, "Terverifikasi");
+  assert.equal(merged.payoutLocked, false);
+});
+
+test("mapEoTypeToBackendJenis and mapCategoryIdsToBackendLabel format payloads for PUT /api/penyelenggara/[id]", () => {
+  assert.equal(mapEoTypeToBackendJenis("perusahaan"), "PT");
+  assert.equal(mapEoTypeToBackendJenis("perorangan"), "PERORANGAN");
+  assert.equal(mapEoTypeToBackendJenis("komunitas"), "KOMUNITAS");
+  assert.equal(mapCategoryIdsToBackendLabel(["kajian", "musik"]), "Kajian & Amal, Musik & Konser");
+  assert.equal(mapCategoryIdsToBackendLabel([]), null);
 });

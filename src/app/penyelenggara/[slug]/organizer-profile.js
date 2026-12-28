@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
@@ -12,6 +12,9 @@ import { INITIAL_EVENTS } from "@/app/landing/data";
 import { organizerSlug } from "@/lib/slug";
 import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
 import { CONTACT_ORGANIZER_CONFIG } from "@/constants/contact-organizer";
+import { getPublicPenyelenggaraBySlug } from "@/features/organizers/api";
+import { getPublicEvents } from "@/features/events/api";
+import { mapRemotePenyelenggaraToProfile } from "@/features/organizers/profile-mapper";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
@@ -90,10 +93,59 @@ export default function OrganizerProfile({ slug }) {
     getPublicEventsSnapshot,
     getPublicEventsServerSnapshot
   );
+  const [remoteState, setRemoteState] = useState({
+    slug: "",
+    data: null,
+    events: [],
+    done: false,
+  });
 
-  const landingOrganizer = matched ? null : landingOrganizerBySlug(slug);
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      getPublicPenyelenggaraBySlug(slug).catch(() => null),
+      getPublicEvents().catch(() => []),
+    ]).then(([found, remoteEvents]) => {
+      if (active) {
+        setRemoteState({
+          slug,
+          data: found || null,
+          events: Array.isArray(remoteEvents) ? remoteEvents : [],
+          done: true,
+        });
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [slug]);
 
-  if (!matched && !landingOrganizer) {
+  const remoteOrg = remoteState.slug === slug ? remoteState.data : null;
+  const remoteCatalogEvents = remoteState.slug === slug ? remoteState.events : [];
+  const remoteLoading = remoteState.slug !== slug || !remoteState.done;
+
+  const landingOrganizer = matched || remoteOrg ? null : landingOrganizerBySlug(slug);
+
+  if (!matched && !remoteOrg && !landingOrganizer && remoteLoading) {
+    return (
+      <div className="min-h-screen bg-[#F7F8FC] flex flex-col">
+        <Navbar />
+        <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
+          <div className="mb-6 h-32 w-full animate-pulse rounded-3xl bg-slate-200 sm:h-44" />
+          <div className="flex flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-6 sm:flex-row sm:items-center sm:p-8">
+            <div className="h-28 w-28 shrink-0 animate-pulse rounded-2xl bg-slate-200 sm:h-36 sm:w-36" />
+            <div className="flex-1 space-y-3">
+              <div className="h-7 w-56 animate-pulse rounded-lg bg-slate-200" />
+              <div className="h-4 w-full max-w-md animate-pulse rounded-lg bg-slate-100" />
+              <div className="h-4 w-40 animate-pulse rounded-lg bg-slate-100" />
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (!matched && !remoteOrg && !landingOrganizer) {
     return (
       <div className="min-h-screen bg-[#F7F8FC] flex flex-col">
         <Navbar />
@@ -111,8 +163,13 @@ export default function OrganizerProfile({ slug }) {
   }
 
   // Paket data publik aman — tidak pernah memuat PIC, email akun, rekening, dokumen.
-  const profile = matched
-    ? toPublicProfile(matched.profile)
+  const mergedOrganizer = remoteOrg
+    ? mapRemotePenyelenggaraToProfile(remoteOrg, matched?.profile || {})
+    : matched?.profile || null;
+  const resolvedOwnerId = matched?.ownerId ?? (remoteOrg?.id != null ? String(remoteOrg.id) : null);
+
+  const profile = mergedOrganizer
+    ? toPublicProfile(mergedOrganizer)
     : {
         name: landingOrganizer.name,
         slug: organizerSlug(landingOrganizer.name || ""),
@@ -127,7 +184,7 @@ export default function OrganizerProfile({ slug }) {
         verification: VERIFICATION_BADGES.TERVERIFIKASI,
       };
 
-  const socialLinks = matched
+  const socialLinks = mergedOrganizer
     ? socialLinksFromHandles(profile.socials)
     : (landingOrganizer.socials || []).map((social) => ({
         label: social.name,
@@ -143,7 +200,7 @@ export default function OrganizerProfile({ slug }) {
       (item) =>
         organizerSlug(item.organizerName || "") === organizerKey ||
         item.organizerSlug === profile.slug ||
-        (matched && item.penyelenggaraId === matched.ownerId)
+        (resolvedOwnerId != null && String(item.penyelenggaraId) === String(resolvedOwnerId))
     )
     .map((item) => {
       const prices = (item.tickets || []).map((ticket) => Number(ticket.price || 0));
@@ -161,10 +218,35 @@ export default function OrganizerProfile({ slug }) {
       };
     });
 
+  const remoteMatchedEvents = remoteCatalogEvents
+    .filter(
+      (event) =>
+        (resolvedOwnerId != null &&
+          event.penyelenggaraId != null &&
+          String(event.penyelenggaraId) === String(resolvedOwnerId)) ||
+        organizerSlug(event.organizer?.name || "") === organizerKey
+    )
+    .map((event) => ({
+      id: `api-${event.id}`,
+      slug: event.slug,
+      title: event.title,
+      category: event.category,
+      date: `${event.day} ${event.month} ${event.year}`.trim(),
+      venue: event.venue,
+      city: event.city,
+      price: event.price,
+      soldLabel: `${event.attendeesCount || 0} tiket terjual`,
+    }));
+
+  const seenSlugs = new Set();
   const events = [
+    ...remoteMatchedEvents,
     ...publishedEvents,
-    ...(matched
-      ? EO_EVENTS.filter((event) => event.penyelenggaraId === matched.ownerId).map((event) => ({
+    ...(mergedOrganizer
+      ? EO_EVENTS.filter(
+          (event) =>
+            resolvedOwnerId != null && String(event.penyelenggaraId) === String(resolvedOwnerId)
+        ).map((event) => ({
           id: event.id,
           slug: event.slug,
           title: event.title,
@@ -176,7 +258,12 @@ export default function OrganizerProfile({ slug }) {
           soldLabel: `${event.sold} tiket terjual`,
         }))
       : landingEventsFor(landingOrganizer.name)),
-  ];
+  ].filter((item) => {
+    const key = item.slug || String(item.id);
+    if (seenSlugs.has(key)) return false;
+    seenSlugs.add(key);
+    return true;
+  });
 
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans">

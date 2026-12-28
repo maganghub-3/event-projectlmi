@@ -7,7 +7,7 @@ import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import notify from "@/lib/sweetalert";
 
-const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_BYTES = 5 * 1024 * 1024;
 const ACCEPTED = ["image/jpeg", "image/png", "image/webp"];
 
 export default function PosterUploader({ value = "", onChange, onError, error }) {
@@ -21,7 +21,7 @@ export default function PosterUploader({ value = "", onChange, onError, error })
       return;
     }
     if (file.size > MAX_BYTES) {
-      onError?.("Ukuran poster maksimal 2 MB.");
+      onError?.("Ukuran poster maksimal 5 MB.");
       return;
     }
 
@@ -93,7 +93,7 @@ export default function PosterUploader({ value = "", onChange, onError, error })
               {processing ? "Memproses poster..." : "Belum ada poster"}
             </p>
             <p className="text-[11px] text-slate-400">
-              {"JPG/PNG/WebP \u00B7 maks. 2 MB \u00B7 16:9"}
+              {"JPG/PNG/WebP \u00B7 maks. 5 MB \u00B7 16:9"}
             </p>
           </div>
         )}

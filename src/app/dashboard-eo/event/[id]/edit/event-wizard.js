@@ -21,6 +21,7 @@ import {
 import {
   getEventDraftServerSnapshot,
   getEventDraftSnapshot,
+  hydrateRemoteEventDraft,
   listEventsServerSnapshot,
   listEventsSnapshot,
   patchEvent,
@@ -29,6 +30,10 @@ import {
   syncPublishedEvent,
   validateStep,
 } from "@/app/dashboard-eo/_data/event-wizard-store";
+import {
+  extractNumericRemoteEventId,
+  getEoEventWorkspaceData,
+} from "@/features/events/eo-api";
 import { formatDateTimeId, getWizardProgress } from "@/lib/schemas/event-wizard";
 
 // Sementara dinonaktifkan agar EO bisa langsung melompat/melewati langkah
@@ -48,6 +53,7 @@ const FIELD_LABELS = {
   posterData: "Poster",
   posterUrl: "Poster",
   description: "Deskripsi",
+  benefits: "Yang kamu dapatkan",
   terms: "Syarat & Ketentuan",
   tags: "Tag",
   ageLimit: "Batas usia",
@@ -86,6 +92,7 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
   const [savedAt, setSavedAt] = useState("");
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
+  const [hydratedKey, setHydratedKey] = useState("");
   const editedRef = useRef(new Set());
 
   const addEditedLabels = (patch, explicit) => {
@@ -117,6 +124,45 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
     subscribeProfiles,
     () => getOrganizationSnapshot(user?.penyelenggaraId),
     () => getOrganizationServerSnapshot(user?.penyelenggaraId)
+  );
+
+  const remoteNumericId = extractNumericRemoteEventId(eventId);
+  const needsRemoteHydration = Boolean(
+    !loading && !event && user?.penyelenggaraId && remoteNumericId
+  );
+  const remoteTargetKey = needsRemoteHydration
+    ? `${user.penyelenggaraId}:${eventId}`
+    : "";
+
+  useEffect(() => {
+    if (!remoteTargetKey) return undefined;
+    let active = true;
+    getEoEventWorkspaceData(eventId)
+      .then((remoteData) => {
+        if (!active) return;
+        if (remoteData) {
+          const hydrated = hydrateRemoteEventDraft(
+            remoteData,
+            user?.penyelenggaraId
+          );
+          if (hydrated && hydrated.id !== eventId) {
+            router.replace(
+              `/dashboard-eo/event/${hydrated.id}/edit?step=${step}`
+            );
+          }
+        }
+        setHydratedKey(remoteTargetKey);
+      })
+      .catch(() => {
+        if (active) setHydratedKey(remoteTargetKey);
+      });
+    return () => {
+      active = false;
+    };
+  }, [eventId, remoteTargetKey, router, step, user?.penyelenggaraId]);
+
+  const hydratingRemote = Boolean(
+    remoteTargetKey && hydratedKey !== remoteTargetKey
   );
 
   const form = draft ?? event;
@@ -212,17 +258,25 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
     setSavedAt(nowLabel());
 
     const isPublished = event?.status === "PUBLISHED";
-    if (isPublished && !syncPublishedEvent(eventId, profile)) {
-      setSaveState("error");
-      notify.error("Gagal menyimpan. Periksa koneksi dan coba lagi.");
-      setBusy(false);
-      return;
+    let syncedResult = null;
+    if (isPublished) {
+      syncedResult = await syncPublishedEvent(eventId, profile);
+      if (!syncedResult) {
+        setSaveState("error");
+        notify.error("Gagal menyimpan. Periksa koneksi dan coba lagi.");
+        setBusy(false);
+        return;
+      }
     }
     const labels = takeEditedLabels();
     const suffix = labels.length ? `: ${labels.join(", ")}` : "";
-    notify.toast(
-      `${isPublished ? "Perubahan tersimpan dan tampil di halaman publik" : "Draft tersimpan"}${suffix}.`
-    );
+    if (syncedResult?.posterWarning) {
+      notify.warning(syncedResult.posterWarning);
+    } else {
+      notify.toast(
+        `${isPublished ? "Perubahan tersimpan dan tampil di halaman publik" : "Draft tersimpan"}${suffix}.`
+      );
+    }
     setBusy(false);
   };
 
@@ -259,16 +313,29 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
     }
     setSaveState("saved");
     setSavedAt(nowLabel());
-    notify.toast(
-      result.status === "PENDING_REVIEW"
-        ? `Acara "${form.title}" diajukan untuk ditinjau.`
-        : `Acara "${form.title}" dipublikasikan.`
-    );
+    if (result.posterWarning) {
+      notify.warning(result.posterWarning);
+    } else {
+      notify.toast(
+        result.status === "PENDING_REVIEW"
+          ? `Acara "${form.title}" diajukan untuk ditinjau.`
+          : `Acara "${form.title}" dipublikasikan.`
+      );
+    }
     router.push("/dashboard-eo/events");
   };
 
-  if (loading) {
-    return <BrandedLoader mode="inline" label="Memuat wizard acara..." />;
+  if (loading || hydratingRemote) {
+    return (
+      <BrandedLoader
+        mode="inline"
+        label={
+          hydratingRemote
+            ? "Memuat data acara dari server..."
+            : "Memuat wizard acara..."
+        }
+      />
+    );
   }
 
   if (!event) {

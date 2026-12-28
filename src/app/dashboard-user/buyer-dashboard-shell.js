@@ -36,9 +36,10 @@ export default function BuyerDashboardShell({ children }) {
   });
 
   useEffect(() => {
+    if (!user) return undefined;
     let active = true;
     const refresh = () =>
-      loadBuyerOrders(user?.email)
+      loadBuyerOrders(user?.email, { includeDetails: true })
         .then((orders) => {
           if (!active) return;
           const pendingCount = orders.filter(
@@ -50,11 +51,19 @@ export default function BuyerDashboardShell({ children }) {
             if (statuses.length > 0) {
               return sum + statuses.filter((s) => s === "Aktif").length;
             }
-            return sum + (order.tickets?.length || order.ticketCount || 0);
+            return (
+              sum +
+              (order.tickets?.length ||
+                order.ticketCount ||
+                Number(order.qty || 0))
+            );
           }, 0);
           const totalInfaq = orders.reduce((sum, order) => {
             if (getOrderStatus(order) !== "Berhasil") return sum;
-            return sum + Number(order.infaq || order.infaqAmount || 0);
+            return (
+              sum +
+              Number(order.donation || order.infaq || order.infaqAmount || 0)
+            );
           }, 0);
           setStats({
             pendingCount,
@@ -70,7 +79,7 @@ export default function BuyerDashboardShell({ children }) {
       active = false;
       window.removeEventListener("storage", refresh);
     };
-  }, [user]);
+  }, [user, pathname]);
 
   if (loading) return <DashboardLoading label="Memuat akun pembeli..." />;
 

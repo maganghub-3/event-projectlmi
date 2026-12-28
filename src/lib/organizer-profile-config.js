@@ -7,6 +7,7 @@ export const PROFILE_TABS = [
   { id: "profil", label: "Profil Publik" },
   { id: "verifikasi", label: "Verifikasi & Dokumen" },
   { id: "rekening", label: "Rekening Bank" },
+  { id: "perubahan", label: "Pengajuan Perubahan" },
   { id: "keamanan", label: "Keamanan Akun" },
 ];
 

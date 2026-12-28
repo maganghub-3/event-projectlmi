@@ -22,6 +22,8 @@ import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import Button from "@/components/ui/button";
 import { CheckoutSkeleton } from "@/components/ui/skeleton";
 import notify from "@/lib/sweetalert";
+import { isOptimizableImageSrc } from "@/lib/image-utils";
+import { getPublicEventBySlug } from "@/features/events/api";
 import { resolveLandingEventBySlug } from "@/lib/public-event-store";
 import {
   availableTickets,
@@ -110,7 +112,7 @@ export default function InfaqView() {
 
   useEffect(() => {
     let active = true;
-    Promise.resolve().then(() => {
+    (async () => {
       if (!active) return;
       const latestCatalog = getInfaqCatalogSnapshot();
       const latestActivePrograms = latestCatalog.programs.filter(
@@ -135,7 +137,10 @@ export default function InfaqView() {
         return;
       }
 
-      const foundEvent = resolveLandingEventBySlug(draft.eventSlug);
+      const foundEvent =
+        resolveLandingEventBySlug(draft.eventSlug) ||
+        (await getPublicEventBySlug(draft.eventSlug).catch(() => null));
+      if (!active) return;
       const ticketCount = Math.max(0, Number(draft.qty || 0)) * Number(draft.ticketCount || 1);
       const hasAddons = Array.isArray(draft.addons) && draft.addons.length > 0;
       if (
@@ -173,7 +178,7 @@ export default function InfaqView() {
       setInfaqAmount(savedAmount);
       setSelectedProgramId(savedProgramId);
       setLoading(false);
-    });
+    })();
 
     return () => {
       active = false;
@@ -602,14 +607,19 @@ export default function InfaqView() {
                   </p>
 
                   <div className="mt-4 flex gap-3">
-                    <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded-xl bg-slate-100">
-                      <Image
-                        src={event.image}
-                        alt={event.alt}
-                        fill
-                        sizes="80px"
-                        className="object-cover"
-                      />
+                    <div className="relative flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500 text-white/80">
+                      {event.image ? (
+                        <Image
+                          src={event.image}
+                          alt={event.alt || event.title}
+                          fill
+                          sizes="80px"
+                          unoptimized={!isOptimizableImageSrc(event.image)}
+                          className="object-cover"
+                        />
+                      ) : (
+                        <Icon name="ticket" className="h-5 w-5" />
+                      )}
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-extrabold text-slate-900">

@@ -201,14 +201,18 @@ export default function EventSearch({
                     >
                       {/* Thumbnail Poster */}
                       <div className="relative h-14 w-22 sm:h-15 sm:w-24 shrink-0 overflow-hidden rounded-xl bg-slate-100 ring-1 ring-slate-900/5">
-                        <Image
-                          src={evt.image}
-                          alt={evt.alt || evt.title}
-                          fill
-                          sizes="96px"
-                          unoptimized={!isOptimizableImageSrc(evt.image)}
-                          className="object-cover transition duration-300 group-hover:scale-105"
-                        />
+                        {evt.image ? (
+                          <Image
+                            src={evt.image}
+                            alt={evt.alt || evt.title}
+                            fill
+                            sizes="96px"
+                            unoptimized={!isOptimizableImageSrc(evt.image)}
+                            className="object-cover transition duration-300 group-hover:scale-105"
+                          />
+                        ) : (
+                          <div className="h-full w-full bg-linear-to-br from-brand-700 to-brand-900" />
+                        )}
                       </div>
 
                       {/* Info Event */}

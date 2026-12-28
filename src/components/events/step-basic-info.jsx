@@ -23,11 +23,32 @@ export default function StepBasicInfo({
   takenSlugs = [],
 }) {
   const [slugTouched, setSlugTouched] = useState(Boolean(form.slug));
+  const [benefitDraft, setBenefitDraft] = useState("");
   const subCategories = SUB_CATEGORIES[form.categoryId] || [];
+  const benefits = Array.isArray(form.benefits) ? form.benefits : [];
 
   const set = (key, value) => {
     onChange({ [key]: value });
     onClearError?.(key);
+  };
+
+  const addBenefit = () => {
+    const clean = benefitDraft.trim();
+    if (!clean) return;
+    if (benefits.length >= 20) return;
+    if (benefits.some((item) => item.toLowerCase() === clean.toLowerCase())) {
+      setBenefitDraft("");
+      return;
+    }
+    set("benefits", [...benefits, clean.slice(0, 200)]);
+    setBenefitDraft("");
+  };
+
+  const removeBenefit = (index) => {
+    set(
+      "benefits",
+      benefits.filter((_, idx) => idx !== index)
+    );
   };
 
   const handleTitle = (value) => {
@@ -184,6 +205,79 @@ export default function StepBasicInfo({
             />
             <CharacterCounter value={form.description} min={50} max={5000} />
           </>
+        )}
+      </Field>
+
+      <Field
+        id="event-benefits"
+        label="Yang kamu dapatkan (Benefit Acara)"
+        hint="Opsional, maks 20 poin (maks 200 karakter/poin). Ditampilkan pada bagian 'Yang kamu dapatkan' di halaman acara."
+        error={errors.benefits}
+        className="sm:col-span-2"
+      >
+        {({ describedBy }) => (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id="event-benefits"
+                type="text"
+                value={benefitDraft}
+                maxLength={200}
+                placeholder="Contoh: E-Sertifikat resmi, Modul digital, Snack & makan siang"
+                aria-describedby={describedBy}
+                className={`${fieldClass(false)} flex-1 min-w-52`}
+                onChange={(event) => setBenefitDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addBenefit();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                rounded="xl"
+                className="min-h-11"
+                disabled={!benefitDraft.trim() || benefits.length >= 20}
+                onClick={addBenefit}
+                leftIcon={<Icon name="plus" className="h-4 w-4" />}
+              >
+                Tambah
+              </Button>
+            </div>
+
+            {benefits.length > 0 && (
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {benefits.map((item, idx) => (
+                  <li
+                    key={`${item}-${idx}`}
+                    className="flex items-start justify-between gap-2 rounded-xl border border-brand-100 bg-brand-50/60 px-3 py-2 text-xs font-semibold text-slate-700"
+                  >
+                    <span className="flex items-start gap-2">
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-brand-600 text-[9px] text-white">
+                        ✓
+                      </span>
+                      <span>{item}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => removeBenefit(idx)}
+                      aria-label={`Hapus benefit ${item}`}
+                      className="rounded-md p-0.5 text-slate-400 transition hover:bg-white hover:text-rose-600 cursor-pointer"
+                    >
+                      <Icon name="close" className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <p className="text-[11px] text-slate-400">
+              {benefits.length}/20 poin ditambahkan.
+            </p>
+          </div>
         )}
       </Field>
 

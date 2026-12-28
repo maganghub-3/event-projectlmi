@@ -15,6 +15,10 @@ test("isOptimizableImageSrc returns false for SVG, data URI, blob URI, and empty
   assert.equal(isOptimizableImageSrc(""), false);
   assert.equal(isOptimizableImageSrc(null), false);
   assert.equal(isOptimizableImageSrc("//cdn.example.com/a.jpg"), false);
+  assert.equal(
+    isOptimizableImageSrc("/api/events/1/poster/file?name=1765-abc.jpg"),
+    false
+  );
 });
 
 test("isOptimizableImageSrc allows configured remote hosts only", () => {

@@ -2,6 +2,10 @@
 
 import Icon from "@/app/landing/Icon";
 import { normalizeAdmits } from "@/lib/event-tickets";
+import {
+  isBankAccountVerified,
+  isOrganizerApproved,
+} from "@/app/dashboard-eo/_data/event-wizard-store";
 
 function makeItems(form, profile, user) {
   const tickets = form.tickets || [];
@@ -74,14 +78,14 @@ function makeItems(form, profile, user) {
     {
       id: "eo",
       label: "Status EO disetujui",
-      done: user?.organizer?.status === "approved",
+      done: isOrganizerApproved(user, profile),
       step: null,
       href: "/dashboard-eo/profil",
     },
     {
       id: "bank",
       label: "Rekening pencairan terverifikasi",
-      done: profile?.bankVerification === "Terverifikasi",
+      done: isBankAccountVerified(profile),
       step: null,
       href: "/dashboard-eo/profil#dokumen",
     },

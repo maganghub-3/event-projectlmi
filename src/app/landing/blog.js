@@ -189,6 +189,20 @@ export default function BlogSection() {
             </p>
           </div>
         )}
+
+        {!loading && stories.length > 0 && (
+          <div className="mt-10 text-center">
+            <Button
+              href="/blog"
+              variant="outline"
+              size="md"
+              rounded="full"
+              className="font-bold text-brand-700 border-brand-200 hover:bg-brand-50"
+            >
+              Lihat Semua Berita &amp; Liputan →
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );

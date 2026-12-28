@@ -859,6 +859,71 @@ export async function getPenyelenggaraList({
 }
 
 /**
+ * Cari profil publik Penyelenggara (status AKTIF) berdasarkan slug atau ID
+ * melalui endpoint publik GET /api/penyelenggara (tanpa perlu login).
+ */
+export async function getPublicPenyelenggaraBySlug(slug) {
+  const raw = decodeURIComponent(String(slug || "")).trim().toLowerCase();
+  if (!raw) return null;
+
+  const toSlug = (text) =>
+    String(text || "")
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^\w\s-]/g, "")
+      .trim()
+      .replace(/[\s_]+/g, "-")
+      .replace(/-+/g, "-");
+
+  // Bila parameter berupa ID numerik, coba ambil langsung dari GET /api/penyelenggara/[id].
+  if (/^\d+$/.test(raw)) {
+    try {
+      const directRes = await fetch(`/api/penyelenggara/${encodeURIComponent(raw)}`, {
+        credentials: "omit",
+        cache: "no-store",
+      });
+      if (directRes.ok) {
+        const directJson = await directRes.json().catch(() => null);
+        if (directJson?.id) return directJson;
+      }
+    } catch {
+      // Lanjut fallback pencarian daftar publik.
+    }
+  }
+
+  const MAX_PAGES = 5;
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    try {
+      const res = await fetch(`/api/penyelenggara?page=${page}&limit=100`, {
+        credentials: "omit",
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const json = await res.json().catch(() => ({}));
+      const items = Array.isArray(json.data) ? json.data : [];
+
+      const match = items.find((item) => {
+        const nameSlug = toSlug(item.nama);
+        const explicitSlug = String(item.slug || "").trim().toLowerCase();
+        return (
+          String(item.id) === raw ||
+          nameSlug === raw ||
+          (explicitSlug && explicitSlug === raw)
+        );
+      });
+      if (match) return match;
+
+      const totalPages = Number(json.meta?.totalPages || 1);
+      if (page >= totalPages || items.length === 0) break;
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
+/**
  * Ambil detail Penyelenggara dari GET /api/penyelenggara/[id].
  */
 export async function getPenyelenggaraById(id) {
@@ -878,15 +943,43 @@ export async function getPenyelenggaraById(id) {
  */
 export async function updatePenyelenggaraProfile(
   id,
-  { nama, logo, deskripsi, emailKontak, teleponKontak } = {}
+  {
+    nama,
+    logo,
+    deskripsi,
+    emailKontak,
+    teleponKontak,
+    website,
+    jenisPenyelenggara,
+    kategoriAcaraUtama,
+    kota,
+    namaBank,
+    nomorRekening,
+    namaPemilikRekening,
+  } = {}
 ) {
   const payload = {};
   if (nama !== undefined) payload.nama = nama;
   if (deskripsi !== undefined) payload.deskripsi = deskripsi;
   if (emailKontak !== undefined) payload.emailKontak = emailKontak || null;
   if (teleponKontak !== undefined) payload.teleponKontak = teleponKontak || null;
+  if (website !== undefined) payload.website = website || null;
+  if (jenisPenyelenggara !== undefined) {
+    payload.jenisPenyelenggara = jenisPenyelenggara || null;
+  }
+  if (kategoriAcaraUtama !== undefined) {
+    payload.kategoriAcaraUtama = kategoriAcaraUtama || null;
+  }
+  if (kota !== undefined) payload.kota = kota || null;
+  if (namaBank !== undefined) payload.namaBank = namaBank || null;
+  if (nomorRekening !== undefined) payload.nomorRekening = nomorRekening || null;
+  if (namaPemilikRekening !== undefined) {
+    payload.namaPemilikRekening = namaPemilikRekening || null;
+  }
   // Kolom `logo` di database bertipe VarChar(255), jadi hanya kirim URL/path pendek (bukan data URI).
-  if (
+  if (logo === "" || logo === null) {
+    payload.logo = null;
+  } else if (
     typeof logo === "string" &&
     logo.trim() &&
     !logo.startsWith("data:") &&
@@ -902,16 +995,80 @@ export async function updatePenyelenggaraProfile(
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(json.error || "Gagal menyimpan profil penyelenggara ke server.");
+    const err = new Error(
+      json.error || "Gagal menyimpan profil penyelenggara ke server."
+    );
+    err.status = res.status;
+    throw err;
   }
   return json;
 }
 
 /**
- * Sinkronkan metadata akun pengguna aktif (mis. kota & noHp) via PATCH /api/profile.
+ * Ambil daftar pengajuan perubahan data sensitif penyelenggara
+ * dari GET /api/penyelenggara/pengajuan (SUPER_ADMIN semua, ADMIN_EVENT milik sendiri).
  */
-export async function syncCurrentUserProfileMeta({ noHp, kota } = {}) {
+export async function getPengajuanPerubahanList({ status = "" } = {}) {
+  const params = new URLSearchParams();
+  if (status && status !== "SEMUA") {
+    params.set("status", status);
+  }
+  const qs = params.toString();
+  const res = await authFetch(
+    `/api/penyelenggara/pengajuan${qs ? `?${qs}` : ""}`,
+    { cache: "no-store" }
+  );
+  const json = await res.json().catch(() => []);
+  if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        "Sesi belum aktif atau tidak memiliki akses untuk melihat pengajuan perubahan."
+      );
+    }
+    throw new Error(
+      json?.error || "Gagal memuat daftar pengajuan perubahan penyelenggara."
+    );
+  }
+  return Array.isArray(json) ? json : Array.isArray(json?.data) ? json.data : [];
+}
+
+/**
+ * Setujui atau tolak pengajuan perubahan data sensitif penyelenggara
+ * via PATCH /api/penyelenggara/pengajuan/[id] (khusus SUPER_ADMIN).
+ */
+export async function reviewPengajuanPerubahan(
+  id,
+  { status, catatanAdmin = "" } = {}
+) {
+  const cleanNote = String(catatanAdmin || "").trim();
+  const res = await authFetch(
+    `/api/penyelenggara/pengajuan/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status,
+        ...(cleanNote ? { catatanAdmin: cleanNote } : {}),
+      }),
+    }
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(
+      json.error || "Gagal memproses pengajuan perubahan penyelenggara."
+    );
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+/**
+ * Sinkronkan metadata akun pengguna aktif (nama PIC, noHp, kota) via PATCH /api/profile.
+ */
+export async function syncCurrentUserProfileMeta({ nama, noHp, kota } = {}) {
   const payload = {};
+  if (nama !== undefined) payload.nama = String(nama || "").trim();
   if (noHp !== undefined) payload.noHp = noHp || null;
   if (kota !== undefined) payload.kota = kota || null;
   if (Object.keys(payload).length === 0) return null;

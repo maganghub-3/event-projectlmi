@@ -15,8 +15,8 @@ export const DEFAULT_BANNERS = [
   {
     id: 1,
     image: "/images/banner/lmi1.jpg",
-    alt: "Jakarta Indie Music Vibes 2026",
-    link: "/event/jakarta-indie-music-vibes-2026",
+    alt: "Bantu Penyintas Gempa NTT — LMI Event",
+    link: "/explore",
   },
   {
     id: 2,
@@ -223,7 +223,7 @@ export default function HeroBanner({
 
   return (
     <div
-      className="group relative w-full aspect-[1920/877] max-h-175 overflow-hidden bg-slate-900 select-none"
+      className="group relative w-full aspect-1920/877 max-h-175 overflow-hidden bg-slate-900 select-none"
       onMouseEnter={() => setIsPaused(true)}
       onMouseLeave={() => {
         setIsPaused(false);
@@ -251,6 +251,7 @@ export default function HeroBanner({
         {extendedBanners.map((item, slidePosition) => {
           const realIdx = item._realIdx;
           const isInitialLcp = slidePosition === (isLoopable ? 1 : 0);
+          const isPrimaryBanner = realIdx === 0;
           const unoptimized = !isOptimizableImageSrc(item.image);
           return (
             <div
@@ -272,9 +273,8 @@ export default function HeroBanner({
                 alt={item.alt || `Banner ${realIdx + 1}`}
                 fill
                 sizes="100vw"
-                preload={isInitialLcp || undefined}
-                loading={isInitialLcp ? undefined : "lazy"}
-                fetchPriority={isInitialLcp ? undefined : "low"}
+                loading={isPrimaryBanner ? "eager" : "lazy"}
+                fetchPriority={isInitialLcp ? "high" : "low"}
                 unoptimized={unoptimized}
                 draggable={false}
                 className="object-cover object-center select-none pointer-events-none"

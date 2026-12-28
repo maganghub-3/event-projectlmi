@@ -11,9 +11,61 @@ import {
 } from "@/lib/schemas/event-wizard";
 import {
   isShortMapLink,
-  parseMapCoordinates,
   publishPublicEvent,
+  unpublishPublicEvent,
 } from "@/lib/public-event-store";
+import { resolveGoogleMapsShortLink } from "@/app/dashboard-eo/event/resolve-map-action";
+import {
+  buildBackendEventPayload,
+  buildEventSlug,
+  createBackendEvent,
+  getEventCategoriesFromApi,
+  syncEventTicketsToBackend,
+  updateBackendEvent,
+  uploadEventPoster,
+} from "@/features/events/api";
+
+async function upsertRemoteEventWithSlugRetry(remoteId, payload) {
+  try {
+    return remoteId
+      ? await updateBackendEvent(remoteId, payload)
+      : await createBackendEvent(payload);
+  } catch (err) {
+    if (err?.status === 409 && payload?.slug) {
+      const suffix = Date.now().toString(36).slice(-4);
+      const retryPayload = {
+        ...payload,
+        slug: `${payload.slug.slice(0, 210)}-${suffix}`,
+      };
+      return remoteId
+        ? await updateBackendEvent(remoteId, retryPayload)
+        : await createBackendEvent(retryPayload);
+    }
+    throw err;
+  }
+}
+
+async function uploadPendingPosterIfNeeded(remoteEventId, posterUrl) {
+  if (
+    !remoteEventId ||
+    typeof posterUrl !== "string" ||
+    !posterUrl.startsWith("data:")
+  ) {
+    return { posterUrl: null, error: null };
+  }
+  try {
+    const uploaded = await uploadEventPoster(remoteEventId, posterUrl);
+    return { posterUrl: uploaded?.poster || null, error: null };
+  } catch (err) {
+    return {
+      posterUrl: null,
+      error:
+        err?.status === 404
+          ? "Endpoint unggah poster belum aktif di server (deploy PR #14 terlebih dahulu)."
+          : err?.message || "Poster belum berhasil diunggah ke server.",
+    };
+  }
+}
 
 const STORAGE_KEY = "lmi_event_wizard_v1";
 const EMPTY_EVENTS = [];
@@ -65,6 +117,7 @@ function createId() {
 export function emptyDraft(penyelenggaraId, title = "") {
   return {
     id: createId(),
+    remoteId: null,
     penyelenggaraId,
     title,
     slug: title ? makeEventSlug(title) : "",
@@ -74,6 +127,7 @@ export function emptyDraft(penyelenggaraId, title = "") {
     posterData: "",
     posterUrl: "",
     description: "",
+    benefits: [],
     terms: "",
     tags: [],
     ageLimit: "",
@@ -135,6 +189,108 @@ export function createEventDraft(penyelenggaraId, title = "") {
   const draft = emptyDraft(penyelenggaraId, title);
   writeAll([draft, ...readAll()]);
   return draft;
+}
+
+/**
+ * Hidrasi acara dari server (/dashboard-eo/event/api-[id]) ke store wizard lokal
+ * agar EO dapat mengedit acara yang sudah terbit (ganti poster, jadwal, tiket, dll.)
+ * lalu menyimpannya kembali ke server via syncPublishedEvent / publishEvent.
+ */
+export function hydrateRemoteEventDraft(remoteEvent, penyelenggaraId) {
+  if (!remoteEvent?.remoteId) return null;
+  const all = readAll();
+  const targetId = remoteEvent.id || `api-${remoteEvent.remoteId}`;
+  const existing = all.find(
+    (item) =>
+      String(item.id) === String(targetId) ||
+      (item.remoteId != null && String(item.remoteId) === String(remoteEvent.remoteId))
+  );
+
+  const mappedTickets = (Array.isArray(remoteEvent.ticketTypes) ? remoteEvent.ticketTypes : [])
+    .filter((t) => String(t.id || "").startsWith("kt-"))
+    .map((t, index) => ({
+      id: t.id || `tt-${createId()}`,
+      remoteId: t.remoteId ?? null,
+      name: t.name || "Reguler",
+      description: "",
+      benefits: [],
+      includedItems: [],
+      attendeeFields: [],
+      price: Number(t.price || 0),
+      quota: Math.max(1, Number(t.quota || 100)),
+      sold: Number(t.sold || 0),
+      paused: false,
+      admits: 1,
+      stageGroup: "",
+      saleStart: t.saleStart || "",
+      saleEnd: t.saleEnd || "",
+      maxPerOrder: 4,
+      sortOrder: index,
+    }));
+
+  const statusMap = {
+    aktif: "PUBLISHED",
+    draft: "DRAFT",
+    batal: "CANCELLED",
+  };
+
+  if (existing) {
+    const merged = {
+      ...existing,
+      remoteId: remoteEvent.remoteId,
+      title: remoteEvent.title || existing.title,
+      slug: remoteEvent.slug || existing.slug,
+      posterUrl: remoteEvent.poster || existing.posterUrl || "",
+      posterData: remoteEvent.poster ? "" : existing.posterData || "",
+      status: statusMap[remoteEvent.status] || existing.status || "PUBLISHED",
+      tickets: mappedTickets.length > 0 ? mappedTickets : existing.tickets,
+    };
+    writeAll(all.map((item) => (item.id === existing.id ? merged : item)));
+    return merged;
+  }
+
+  const base = emptyDraft(
+    penyelenggaraId || remoteEvent.penyelenggaraId,
+    remoteEvent.title || ""
+  );
+  const termsText = Array.isArray(remoteEvent.terms)
+    ? remoteEvent.terms.join("\n")
+    : String(remoteEvent.terms || "");
+
+  const hydrated = {
+    ...base,
+    id: targetId,
+    remoteId: remoteEvent.remoteId,
+    penyelenggaraId: penyelenggaraId || remoteEvent.penyelenggaraId,
+    title: remoteEvent.title || "",
+    slug: remoteEvent.slug || base.slug,
+    categoryId: remoteEvent.categoryId || "",
+    subCategoryId: remoteEvent.subCategory || "",
+    format: remoteEvent.format || "OFFLINE",
+    posterUrl: remoteEvent.poster || "",
+    description: remoteEvent.description || "",
+    benefits: Array.isArray(remoteEvent.benefits) ? remoteEvent.benefits : [],
+    terms: termsText,
+    tags: Array.isArray(remoteEvent.tags) ? remoteEvent.tags : [],
+    ageLimit: remoteEvent.ageLimit || "",
+    startAt: remoteEvent.startAt || "",
+    endAt: remoteEvent.endAt || "",
+    timezone: remoteEvent.timezone || "Asia/Jakarta",
+    venueName: remoteEvent.venue && remoteEvent.venue !== "-" ? remoteEvent.venue : "",
+    address: remoteEvent.address && remoteEvent.address !== "-" ? remoteEvent.address : "",
+    city: remoteEvent.city || "",
+    mapUrl: remoteEvent.mapUrl || "",
+    onlineUrl: remoteEvent.onlineUrl || "",
+    capacity: Math.max(1, Number(remoteEvent.capacity || remoteEvent.quota || 100)),
+    tickets: mappedTickets.length > 0 ? mappedTickets : base.tickets,
+    status: statusMap[remoteEvent.status] || "PUBLISHED",
+    publishedAt: remoteEvent.createdAt || new Date().toISOString(),
+    createdAt: remoteEvent.createdAt || base.createdAt,
+    updatedAt: remoteEvent.updatedAt || base.updatedAt,
+  };
+
+  writeAll([hydrated, ...all]);
+  return hydrated;
 }
 
 export function getEventDraft(id) {
@@ -258,7 +414,17 @@ export function patchEvent(id, patch) {
 }
 
 export function deleteEvent(id) {
+  const existing = readAll().find((event) => event.id === id);
   writeAll(readAll().filter((event) => event.id !== id));
+  if (existing) {
+    unpublishPublicEvent({
+      id: existing.id,
+      remoteId: existing.remoteId,
+      slug: existing.slug,
+    });
+  } else {
+    unpublishPublicEvent({ id });
+  }
 }
 
 export function duplicateEventForWizard(id) {
@@ -268,6 +434,7 @@ export function duplicateEventForWizard(id) {
   const copy = {
     ...source,
     id: createId(),
+    remoteId: null,
     title: `${source.title} (Salinan)`,
     slug: makeEventSlug(`${source.title} salinan`, readAll().map((e) => e.slug)),
     startAt: "",
@@ -309,20 +476,53 @@ export function validateStep(event, step) {
   }));
 }
 
+export function isOrganizerApproved(user, profile) {
+  if (!user) return false;
+  if (user.organizer?.status) {
+    return user.organizer.status === "approved";
+  }
+
+  const userStatus = String(user.status || "").toUpperCase();
+  if (userStatus === "NONAKTIF") return false;
+
+  const profileVerif = String(profile?.verificationStatus || "").toUpperCase();
+  if (
+    profileVerif === "DITANGGUHKAN" ||
+    profileVerif === "DITOLAK" ||
+    profileVerif === "NONAKTIF"
+  ) {
+    return false;
+  }
+  if (profileVerif === "TERVERIFIKASI") return true;
+
+  // Akun EO dari backend (ADMIN_EVENT / role organizer) hanya dibuat setelah
+  // pengajuan pendaftaran EO disetujui Super Admin.
+  const isEoRole =
+    String(user.peran || "").toUpperCase() === "ADMIN_EVENT" ||
+    (Array.isArray(user.roles) && user.roles.includes("organizer"));
+  return Boolean(isEoRole);
+}
+
+export function isBankAccountVerified(profile) {
+  return (
+    profile?.bankVerification === "Terverifikasi" ||
+    (!profile?.bankVerification &&
+      (profile?.documents || []).some((doc) => doc.status === "Terverifikasi"))
+  );
+}
+
 function publishBlockers(event, user, profile) {
   const blockers = [];
   if (!event) return ["Acara tidak ditemukan."];
   if (event.penyelenggaraId !== user?.penyelenggaraId) {
     blockers.push("Anda bukan pemilik acara ini.");
   }
-  if (user?.organizer?.status !== "approved") {
+  if (!isOrganizerApproved(user, profile)) {
     blockers.push("Status akun EO belum disetujui.");
   }
-  const bankVerified =
-    profile?.bankVerification === "Terverifikasi" ||
-    (!profile?.bankVerification &&
-      (profile?.documents || []).some((doc) => doc.status === "Terverifikasi"));
-  if (!bankVerified) blockers.push("Rekening pencairan belum terverifikasi.");
+  if (!isBankAccountVerified(profile)) {
+    blockers.push("Rekening pencairan belum terverifikasi.");
+  }
   const limit = profile?.maxActiveEvents;
   if (Number.isFinite(limit)) {
     const active = listEvents(user?.penyelenggaraId).filter((item) =>
@@ -365,46 +565,136 @@ export async function publishEvent(id, { user, profile }) {
   const publishedAt = status === "PUBLISHED" ? new Date().toISOString() : "";
   let updated = patchEvent(id, { status, publishedAt });
 
-  // Short link Google Maps harus di-resolve saat publish, bukan hanya saat
-  // kolom kehilangan fokus, supaya peta selalu memakai lokasi dari tautan.
-  if (updated?.mapUrl && isShortMapLink(updated.mapUrl)) {
+  // Urai short link Google Maps (mis. dari HP) lewat Server Action sebelum publish
+  // supaya koordinat titik lokasi tersimpan persis.
+  if (
+    updated?.mapUrl &&
+    isShortMapLink(updated.mapUrl) &&
+    (!updated.latitude || !updated.longitude)
+  ) {
     try {
-      const response = await fetch(
-        `/api/maps/resolve?url=${encodeURIComponent(updated.mapUrl)}`
-      );
-      const data = await response.json();
-      if (response.ok && data.url) {
-        const coords = parseMapCoordinates(data.url);
+      const resolved = await resolveGoogleMapsShortLink(updated.mapUrl);
+      if (resolved?.ok && Number.isFinite(resolved.lat) && Number.isFinite(resolved.lng)) {
         updated =
           patchEvent(id, {
-            mapUrl: data.url,
-            ...(coords
-              ? {
-                  latitude: String(coords.lat),
-                  longitude: String(coords.lng),
-                }
-              : {}),
+            mapUrl:
+              resolved.url && resolved.url.length <= 255
+                ? resolved.url
+                : `https://www.google.com/maps?q=${resolved.lat},${resolved.lng}`,
+            latitude: String(resolved.lat),
+            longitude: String(resolved.lng),
           }) || updated;
       }
     } catch {
-      // Gagal resolusi: fallback ke koordinat kota tetap berlaku.
+      // Abaikan bila gagal; fallback alamat/kota tetap dipakai.
     }
   }
 
+  let posterWarning = null;
+
   if (status === "PUBLISHED" && updated) {
-    // Jembatan ke halaman publik. Nanti diganti fetch API saat backend ada.
+    // Sinkronkan ke backend API riil (POST /api/events atau PUT /api/events/[id]) + kategori tiket.
+    try {
+      const categories = await getEventCategoriesFromApi();
+      const payload = buildBackendEventPayload(updated, {
+        status: "PUBLISH",
+        categories,
+      });
+      const remoteEvent = await upsertRemoteEventWithSlugRetry(
+        updated.remoteId,
+        payload
+      );
+
+      if (remoteEvent?.id) {
+        const pendingPosterSource = updated.posterData || updated.posterUrl;
+        const [posterResult, ticketSync] = await Promise.all([
+          uploadPendingPosterIfNeeded(remoteEvent.id, pendingPosterSource),
+          syncEventTicketsToBackend(remoteEvent.id, updated.tickets),
+        ]);
+        if (posterResult?.error) posterWarning = posterResult.error;
+        const syncedTickets = (updated.tickets || []).map((t) => {
+          const match = ticketSync.find((r) => r.localId === t.id);
+          return match ? { ...t, remoteId: match.remoteId } : t;
+        });
+        const canonicalSlug = buildEventSlug(remoteEvent);
+        updated =
+          patchEvent(id, {
+            remoteId: remoteEvent.id,
+            slug: canonicalSlug || updated.slug,
+            ...(posterResult?.posterUrl
+              ? { posterUrl: posterResult.posterUrl, posterData: "" }
+              : {}),
+            tickets: syncedTickets,
+          }) || updated;
+      }
+    } catch (err) {
+      // Kembalikan error server agar EO tahu bila backend menolak publikasi.
+      patchEvent(id, { status: "DRAFT", publishedAt: "" });
+      return {
+        ok: false,
+        blockers: [],
+        errors: [
+          {
+            field: "form",
+            message: err?.message || "Gagal mempublikasikan acara ke server.",
+          },
+        ],
+        message: err?.message || "Gagal mempublikasikan acara ke server.",
+      };
+    }
+
+    // Tetap cerminkan ke store lokal sebagai fallback pratinjau cepat.
     publishPublicEvent(updated, profile);
   }
-  return { ok: true, status, event: updated };
+  return { ok: true, status, event: updated, posterWarning };
 }
 
-// Menyimpan perubahan pada acara yang sudah publish: draft dan store publik
+// Menyimpan perubahan pada acara yang sudah publish: draft, backend API, dan store publik
 // ikut diperbarui tanpa mengubah status/publishedAt.
-export function syncPublishedEvent(id, profile) {
+export async function syncPublishedEvent(id, profile) {
   const event = getEventDraft(id);
   if (!event || event.status !== "PUBLISHED") return null;
-  publishPublicEvent(event, profile);
-  return event;
+
+  let current = event;
+  let posterWarning = null;
+  if (current.remoteId) {
+    try {
+      const categories = await getEventCategoriesFromApi();
+      const payload = buildBackendEventPayload(current, {
+        status: "PUBLISH",
+        categories,
+      });
+      const updatedRemote = await upsertRemoteEventWithSlugRetry(
+        current.remoteId,
+        payload
+      );
+      if (updatedRemote?.id) {
+        const pendingPosterSource = current.posterData || current.posterUrl;
+        const [posterResult, ticketSync] = await Promise.all([
+          uploadPendingPosterIfNeeded(updatedRemote.id, pendingPosterSource),
+          syncEventTicketsToBackend(updatedRemote.id, current.tickets),
+        ]);
+        if (posterResult?.error) posterWarning = posterResult.error;
+        const syncedTickets = (current.tickets || []).map((t) => {
+          const match = ticketSync.find((r) => r.localId === t.id);
+          return match ? { ...t, remoteId: match.remoteId } : t;
+        });
+        current =
+          patchEvent(id, {
+            slug: buildEventSlug(updatedRemote) || current.slug,
+            ...(posterResult?.posterUrl
+              ? { posterUrl: posterResult.posterUrl, posterData: "" }
+              : {}),
+            tickets: syncedTickets,
+          }) || current;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  publishPublicEvent(current, profile);
+  return { ...current, posterWarning };
 }
 
 const WORKSPACE_STATUS = {

@@ -17,10 +17,11 @@ import {
 import EventCard from "@/components/events/event-card";
 import { FormSelect } from "@/components/ui/form-select";
 import { EVENT_CATEGORIES } from "@/constants/event-categories";
-import { INITIAL_EVENTS } from "@/app/landing/data";
+import { getPublicEvents } from "@/features/events/api";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
+  prunePublicEventsAgainstServer,
   subscribePublicEvents,
   toLandingEvent,
 } from "@/lib/public-event-store";
@@ -159,36 +160,56 @@ export default function ExploreView() {
     };
   }, [filterOpen]);
 
+  const [remoteEvents, setRemoteEvents] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    getPublicEvents()
+      .then((items) => {
+        prunePublicEventsAgainstServer(items);
+        if (active) setRemoteEvents(items);
+      })
+      .catch(() => null);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const published = useSyncExternalStore(
     subscribePublicEvents,
     getPublicEventsSnapshot,
     getPublicEventsServerSnapshot
   );
 
-  // Gabungkan seluruh event (EO yang dipublikasikan + event awal), dengan metadata urutan terbaru.
+  // Gabungkan seluruh event riil dari API publik (/api/events) + cache publikasi lokal EO.
   const allEvents = useMemo(() => {
-    const fromEO = published
-      .map((record) => toLandingEvent(record))
-      .filter(Boolean);
     const bySlug = new Map();
-    INITIAL_EVENTS.forEach((evt, idx) => {
+    remoteEvents.forEach((evt, idx) => {
       bySlug.set(evt.slug, {
         ...evt,
         format: evt.format || "OFFLINE",
-        _order: idx + 1,
-        _isNew: false,
-      });
-    });
-    fromEO.forEach((evt, idx) => {
-      bySlug.set(evt.slug, {
-        ...evt,
-        format: evt.format || "OFFLINE",
-        _order: 1000 + fromEO.length - idx,
+        _order: 2000 + remoteEvents.length - idx,
         _isNew: true,
       });
     });
+    published
+      .map((record) => toLandingEvent(record))
+      .filter(Boolean)
+      .forEach((evt, idx) => {
+        const existing = bySlug.get(evt.slug);
+        if (!existing) {
+          bySlug.set(evt.slug, {
+            ...evt,
+            format: evt.format || "OFFLINE",
+            _order: 1000 + published.length - idx,
+            _isNew: true,
+          });
+        } else if (!existing.image && evt.image) {
+          bySlug.set(evt.slug, { ...existing, image: evt.image });
+        }
+      });
     return [...bySlug.values()];
-  }, [published]);
+  }, [remoteEvents, published]);
 
   const locationOptions = useMemo(() => {
     const unique = Array.from(

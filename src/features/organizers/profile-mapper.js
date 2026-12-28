@@ -37,6 +37,14 @@ export function normalizeRemoteEoType(jenis) {
   return "";
 }
 
+export function mapEoTypeToBackendJenis(eoType) {
+  const lower = String(eoType || "").trim().toLowerCase();
+  if (lower === "perusahaan" || lower === "pt") return "PT";
+  if (lower === "perorangan") return "PERORANGAN";
+  if (lower === "komunitas") return "KOMUNITAS";
+  return null;
+}
+
 export function mapRemoteCategoryToIds(kategoriAcaraUtama) {
   const raw = String(kategoriAcaraUtama || "").trim();
   if (!raw) return [];
@@ -62,16 +70,43 @@ export function mapRemoteCategoryToIds(kategoriAcaraUtama) {
   return matched;
 }
 
-export function parseRemoteBankAccount(verifikasi, fallbackHolder = "") {
-  if (!verifikasi) return null;
+export function mapCategoryIdsToBackendLabel(kategoriIds = []) {
+  if (!Array.isArray(kategoriIds) || kategoriIds.length === 0) return null;
+  const labels = kategoriIds
+    .map((id) => EVENT_CATEGORIES.find((cat) => cat.id === id)?.label || String(id || "").trim())
+    .filter(Boolean);
+  if (!labels.length) return null;
+  // Kolom `kategoriAcaraUtama` di database bertipe VarChar(100).
+  const joined = labels.join(", ");
+  return joined.length <= 100 ? joined : labels[0].slice(0, 100);
+}
 
-  const rawRekening = verifikasi.rekeningBank;
-  if (!rawRekening && !verifikasi.namaBank) return null;
+/**
+ * Ekstrak data rekening bank dari root objek `Penyelenggara` (`namaBank`,
+ * `nomorRekening`, `namaPemilikRekening`) atau relasi `verifikasi` (`rekeningBank`).
+ */
+export function parseRemoteBankAccount(source, fallbackHolder = "") {
+  if (!source || typeof source !== "object") return null;
+
+  const verifikasi = source.verifikasi || null;
+  const rawRekening =
+    source.nomorRekening ??
+    source.rekeningBank ??
+    verifikasi?.rekeningBank ??
+    "";
+  const explicitBankName = String(
+    source.namaBank ?? verifikasi?.namaBank ?? ""
+  ).trim();
+  const explicitHolder = String(
+    source.namaPemilikRekening ?? verifikasi?.namaPemilikRekening ?? ""
+  ).trim();
+
+  if (!rawRekening && !explicitBankName && !explicitHolder) return null;
 
   const rawText = String(rawRekening || "").trim();
   const digits = rawText.replace(/\D/g, "");
 
-  let bankName = String(verifikasi.namaBank || "").trim();
+  let bankName = explicitBankName;
   if (!bankName && rawText) {
     const upper = rawText.toUpperCase();
     const matchedBank = BANK_OPTIONS.find(
@@ -87,13 +122,16 @@ export function parseRemoteBankAccount(verifikasi, fallbackHolder = "") {
     }
   }
 
-  const holder = String(
-    verifikasi.namaPemilikRekening ||
-      verifikasi.namaPenyelenggara ||
-      verifikasi.namaPic ||
-      fallbackHolder ||
-      ""
-  ).trim();
+  const holder =
+    explicitHolder ||
+    String(
+      source.namaPenyelenggara ||
+        source.namaPic ||
+        verifikasi?.namaPenyelenggara ||
+        verifikasi?.namaPic ||
+        fallbackHolder ||
+        ""
+    ).trim();
 
   if (!bankName && !digits && !holder) return null;
   return {
@@ -108,7 +146,7 @@ function buildRemoteDocuments(verifikasi, eoType) {
 
   const statusUpper = String(verifikasi.status || "").toUpperCase();
   const docStatus =
-    statusUpper === "DISETUJUI"
+    statusUpper === "DISETUJUI" || statusUpper === "DISETUJUI_DENGAN_CATATAN"
       ? "Terverifikasi"
       : statusUpper === "DITOLAK"
         ? "Ditolak"
@@ -165,9 +203,32 @@ function buildRemoteDocuments(verifikasi, eoType) {
   return docs;
 }
 
+function buildApprovedFallbackDocuments(remote, eoType) {
+  const required = requiredDocumentsFor(eoType);
+  const slotJenisByType = {
+    perorangan: ["ktp", "npwp", "legal"],
+    komunitas: ["legal", "npwp", "ktp"],
+    perusahaan: ["legal", "npwp", "ktp"],
+  };
+  const jenisList = slotJenisByType[eoType] || slotJenisByType.komunitas;
+  const approvedAt = formatDateId(remote?.dibuatPada);
+
+  return required.map((req, idx) => ({
+    id: req.id,
+    label: req.label,
+    status: "Terverifikasi",
+    uploadedAt: approvedAt,
+    reason: "",
+    hasFile: true,
+    fromRegistration: true,
+    verifikasiId: null,
+    remoteJenis: jenisList[idx] || null,
+  }));
+}
+
 /**
- * Gabungkan respons `GET /api/penyelenggara/[id]` (beserta relasi `pengguna` dan
- * opsional `verifikasi` saat backend menyertakannya) ke format state ProfileView.
+ * Gabungkan respons `GET /api/penyelenggara/[id]` (beserta 7 field profil baru,
+ * relasi `pengguna`, dan opsional `verifikasi`) ke format state ProfileView.
  */
 export function mapRemotePenyelenggaraToProfile(remote, existing = {}) {
   if (!remote || typeof remote !== "object") return existing;
@@ -210,6 +271,7 @@ export function mapRemotePenyelenggaraToProfile(remote, existing = {}) {
   const whatsapp = rawPhone ? normalizeWhatsapp(rawPhone) : "";
 
   const kota =
+    String(remote.kota ?? "").trim() ||
     String(verifikasi?.kota ?? "").trim() ||
     String(pengguna?.kota ?? "").trim() ||
     existing.kota ||
@@ -221,35 +283,51 @@ export function mapRemotePenyelenggaraToProfile(remote, existing = {}) {
     existing.picName ||
     "";
 
-  const remoteEoType = normalizeRemoteEoType(verifikasi?.jenisPenyelenggara);
+  const remoteEoType = normalizeRemoteEoType(
+    remote.jenisPenyelenggara || verifikasi?.jenisPenyelenggara
+  );
   const eoType = remoteEoType || existing.eoType || "komunitas";
 
-  const remoteCategories = mapRemoteCategoryToIds(verifikasi?.kategoriAcaraUtama);
+  const remoteCategories = mapRemoteCategoryToIds(
+    remote.kategoriAcaraUtama || verifikasi?.kategoriAcaraUtama
+  );
   const kategori =
-    Array.isArray(existing.kategori) && existing.kategori.length > 0
-      ? existing.kategori
-      : remoteCategories;
+    remoteCategories.length > 0
+      ? remoteCategories
+      : Array.isArray(existing.kategori)
+        ? existing.kategori
+        : [];
 
-  const remoteWebsite = String(verifikasi?.website ?? "").trim();
+  const remoteWebsite =
+    String(remote.website ?? "").trim() ||
+    String(verifikasi?.website ?? "").trim();
   const socials = {
     instagram: existing.socials?.instagram || "",
     tiktok: existing.socials?.tiktok || "",
-    website: existing.socials?.website || remoteWebsite,
+    website: remoteWebsite || existing.socials?.website || "",
   };
 
   const remoteStatus = String(remote.status || "").toUpperCase();
   const verifikasiStatus = String(verifikasi?.status || "").toUpperCase();
+  const isVerifikasiApproved =
+    verifikasiStatus === "DISETUJUI" ||
+    verifikasiStatus === "DISETUJUI_DENGAN_CATATAN";
+
   let verificationStatus = existing.verificationStatus || VERIFICATION_STATUS.BELUM;
   if (remoteStatus === "NONAKTIF") {
     verificationStatus = VERIFICATION_STATUS.DITANGGUHKAN;
-  } else if (verifikasiStatus === "DISETUJUI" || remoteStatus === "AKTIF") {
+  } else if (isVerifikasiApproved || remoteStatus === "AKTIF") {
     verificationStatus = VERIFICATION_STATUS.TERVERIFIKASI;
   } else if (verifikasiStatus === "MENUNGGU") {
     verificationStatus = VERIFICATION_STATUS.MENUNGGU;
   }
 
   // Dokumen: gabungkan dokumen dari registrasi backend dengan unggahan lokal baru jika ada.
-  const remoteDocs = buildRemoteDocuments(verifikasi, eoType);
+  const remoteDocs = verifikasi
+    ? buildRemoteDocuments(verifikasi, eoType)
+    : remoteStatus === "AKTIF"
+      ? buildApprovedFallbackDocuments(remote, eoType)
+      : [];
   const existingDocs = Array.isArray(existing.documents) ? existing.documents : [];
   let documents = existingDocs;
   if (remoteDocs.length > 0) {
@@ -262,23 +340,24 @@ export function mapRemotePenyelenggaraToProfile(remote, existing = {}) {
     documents = Array.from(byId.values());
   }
 
-  // Rekening: pakai data verifikasi backend bila rekening lokal masih kosong.
-  const parsedBank = parseRemoteBankAccount(verifikasi, name);
+  // Rekening: utamakan data root Penyelenggara (namaBank, nomorRekening, namaPemilikRekening)
+  // atau relasi verifikasi, lalu lengkapi dengan cache lokal bila ada.
+  const parsedBank = parseRemoteBankAccount(remote, name);
   const hasExistingBank = Boolean(
     existing.bank?.name || existing.bank?.number || existing.bank?.holder
   );
-  const bank = hasExistingBank
+  const bank = parsedBank
     ? {
-        name: existing.bank.name || parsedBank?.name || "",
-        number: existing.bank.number || parsedBank?.number || "",
-        holder: existing.bank.holder || parsedBank?.holder || "",
+        name: parsedBank.name || existing.bank?.name || "",
+        number: parsedBank.number || existing.bank?.number || "",
+        holder: parsedBank.holder || existing.bank?.holder || "",
       }
-    : parsedBank || existing.bank || { name: "", number: "", holder: "" };
+    : existing.bank || { name: "", number: "", holder: "" };
 
+  const isApprovedRegistration = isVerifikasiApproved || remoteStatus === "AKTIF";
   const bankFromApprovedRegistration =
-    !hasExistingBank &&
-    Boolean(parsedBank?.number) &&
-    (verifikasiStatus === "DISETUJUI" || remoteStatus === "AKTIF");
+    (!hasExistingBank || existing.bankVerification === "Belum diverifikasi") &&
+    isApprovedRegistration;
 
   const bankVerification = bankFromApprovedRegistration
     ? BANK_VERIFICATION.TERVERIFIKASI
@@ -288,10 +367,9 @@ export function mapRemotePenyelenggaraToProfile(remote, existing = {}) {
     ? false
     : existing.payoutLocked ?? true;
 
-  const logo =
-    String(remote.logo ?? "").trim() ||
-    existing.logo ||
-    "/images/lmi-logo.png";
+  const existingLogo =
+    existing.logo === "/images/lmi-logo.png" ? "" : String(existing.logo ?? "").trim();
+  const logo = String(remote.logo ?? "").trim() || existingLogo;
 
   return {
     ...existing,

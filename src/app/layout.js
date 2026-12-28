@@ -1,18 +1,21 @@
 import { Suspense } from "react";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Inter, Poppins } from "next/font/google";
 import "./globals.css";
 import { BRAND } from "@/constants/brand";
 import { Toaster } from "@/components/ui/sonner";
 import RouteProgressBar from "@/components/layout/route-progress-bar";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
+  display: "swap",
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const poppins = Poppins({
+  variable: "--font-poppins",
   subsets: ["latin"],
+  weight: ["600", "700", "800"],
+  display: "swap",
 });
 
 export const metadata = {
@@ -31,7 +34,7 @@ export default function RootLayout({ children }) {
     <html
       lang="id"
       data-scroll-behavior="smooth"
-      className={`${geistSans.variable} ${geistMono.variable} antialiased`}
+      className={`${inter.variable} ${poppins.variable} antialiased`}
     >
       <body className="min-h-screen flex flex-col">
         <Suspense fallback={null}>
