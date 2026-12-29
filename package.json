@@ -22,6 +22,7 @@
     "lucide-react": "^1.78.0",
     "next": "16.4.6",
     "nodemailer": "^10.6.7",
+    "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4",
     "qrcode.react": "^4.2.0",
     "radix-ui": "^1.8.1",

@@ -109,8 +109,7 @@ export async function createPesanan({ user, input }) {
     });
   }
 
-  // Cek kuota: unit yang sudah terjual + unit yang diminta tidak boleh
-  // melebihi kuota kategori tiket.
+  // Cek kuota: unit yang sudah terjual + unit yang diminta tidak boleh melebihi kuota kategori tiket.
   for (const [kategoriId, unitDiminta] of unitPerKategori) {
     const kategori = kategoriById.get(kategoriId);
     const sudahTerjual = await sumTiketTerjual(kategoriId);

@@ -1,15 +1,14 @@
 ﻿import { randomUUID } from "node:crypto";
+import { buildTicketsPdf } from "./ticket-document.js";
+import { sendTicketEmail } from "../email.js";
 
-// Membuat kode QR unik untuk satu tiket.
 function buildKodeQr(nomorPesanan, itemPesananId, urutan) {
   const base = String(nomorPesanan || "TIKET").replace(/[^a-zA-Z0-9-]/g, "");
   return `${base}-${itemPesananId}-${urutan}-${randomUUID().slice(0, 8)}`;
 }
 
-// Menerbitkan tiket yang belum ada untuk sekumpulan item pesanan.
-// Idempoten: jumlah tiket dihitung dari jumlah item x isi paket bundling
-// dikurangi tiket yang sudah ada.
 export async function issueTicketsForItems(client, items) {
+  let created = 0;
   for (const item of items) {
     const totalTiket =
       Math.max(1, item.jumlah) *
@@ -31,11 +30,11 @@ export async function issueTicketsForItems(client, items) {
         noIdentitasPemegang: null,
       })),
     });
+    created += sisa;
   }
+  return created;
 }
 
-// Menerbitkan seluruh tiket untuk satu pesanan. Dipakai otomatis saat
-// pembayaran menjadi DIBAYAR, sehingga pembeli tidak perlu memanggil API.
 export async function issueTicketsForPesanan(client, pesananId) {
   const items = await client.itemPesanan.findMany({
     where: { pesananId },
@@ -48,5 +47,58 @@ export async function issueTicketsForPesanan(client, pesananId) {
     },
   });
 
-  await issueTicketsForItems(client, items);
+  return issueTicketsForItems(client, items);
+}
+
+export async function sendTicketEmailForPesanan(client, pesananId) {
+  const pesanan = await client.pesanan.findUnique({
+    where: { id: pesananId },
+    select: {
+      id: true,
+      nomorPesanan: true,
+      namaPembeli: true,
+      emailPembeli: true,
+      total: true,
+      event: { select: { nama: true, mulaiPada: true, lokasi: true, alamat: true } },
+      item: {
+        select: {
+          jumlah: true,
+          kategoriTiket: { select: { nama: true } },
+          paketBundling: { select: { nama: true, jumlah: true } },
+          tiket: { select: { id: true, kodeQr: true, status: true } },
+        },
+      },
+    },
+  });
+
+  if (!pesanan?.emailPembeli) return { sent: false, reason: "no_email" };
+  const totalTiket = (pesanan.item || []).reduce((n, it) => n + (it.tiket?.length || 0), 0);
+  if (totalTiket === 0) return { sent: false, reason: "no_tickets" };
+
+  const pdfBuffer = await buildTicketsPdf({ pesanan });
+  await sendTicketEmail({
+    to: pesanan.emailPembeli,
+    namaPembeli: pesanan.namaPembeli,
+    nomorPesanan: pesanan.nomorPesanan,
+    namaEvent: pesanan.event?.nama,
+    tanggalEvent: pesanan.event?.mulaiPada
+      ? new Date(pesanan.event.mulaiPada).toLocaleString("id-ID", { dateStyle: "full", timeStyle: "short", timeZone: "Asia/Jakarta" })
+      : "-",
+    lokasi: pesanan.event?.lokasi || pesanan.event?.alamat || "-",
+    totalTiket,
+    pdfBuffer,
+  });
+  return { sent: true };
+}
+
+export async function issueTicketsAndNotifyForPesanan(client, pesananId, { notify = true } = {}) {
+  const created = await issueTicketsForPesanan(client, pesananId);
+  if (!notify || created <= 0) return { created, emailSent: false };
+  try {
+    const result = await sendTicketEmailForPesanan(client, pesananId);
+    return { created, emailSent: !!result.sent, emailReason: result.reason };
+  } catch (err) {
+    console.error("[ticket-email] gagal kirim email tiket:", err);
+    return { created, emailSent: false, emailError: err?.message || "Gagal mengirim email tiket" };
+  }
 }

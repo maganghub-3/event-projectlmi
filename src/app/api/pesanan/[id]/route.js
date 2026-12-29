@@ -5,7 +5,10 @@ import { requireRole } from "@/lib/authMiddleware";
 import { CheckoutError } from "@/lib/pesanan/errors";
 import { STATUS_PESANAN, validateStatusTransition } from "@/lib/pesanan/status";
 import { applyPromoCompensation } from "@/lib/pesanan/status-service";
-import { issueTicketsForPesanan } from "@/lib/tiket/issuance";
+import {
+  issueTicketsForPesanan,
+  sendTicketEmailForPesanan,
+} from "@/lib/tiket/issuance";
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -149,6 +152,7 @@ export async function PATCH(request, context) {
     const transitionError = validateStatusTransition(existing.status, body.status);
     if (transitionError) return badRequest(transitionError);
 
+    let issuedCount = 0;
     const pesanan = await prisma.$transaction(async (tx) => {
       const updated = await tx.pesanan.update({
         where: { id },
@@ -171,11 +175,19 @@ export async function PATCH(request, context) {
       await applyPromoCompensation(tx, existing.kodePromoId, existing.status, body.status);
 
       if (body.status === "DIBAYAR") {
-        await issueTicketsForPesanan(tx, id);
+        issuedCount = await issueTicketsForPesanan(tx, id);
       }
 
       return updated;
     });
+
+    if (body.status === "DIBAYAR" && issuedCount > 0) {
+      try {
+        await sendTicketEmailForPesanan(prisma, id);
+      } catch (emailErr) {
+        console.error("[ticket-email] gagal kirim email tiket:", emailErr);
+      }
+    }
 
     return NextResponse.json(pesanan);
   } catch (err) {

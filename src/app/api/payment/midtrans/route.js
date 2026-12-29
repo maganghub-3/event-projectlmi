@@ -4,7 +4,10 @@ import { requireRole } from "@/lib/authMiddleware";
 import { MidtransSnapGateway } from "@/lib/payment/midtrans";
 import { validateStatusTransition } from "@/lib/pesanan/status";
 import { applyPromoCompensation } from "@/lib/pesanan/status-service";
-import { issueTicketsForPesanan } from "@/lib/tiket/issuance";
+import {
+  issueTicketsForPesanan,
+  sendTicketEmailForPesanan,
+} from "@/lib/tiket/issuance";
 
 function badRequest(error) {
   return NextResponse.json({ error }, { status: 400 });
@@ -71,6 +74,7 @@ async function syncPesananFromMidtransStatus(pesanan, statusResult) {
   const referensi = statusResult?.transactionId ?? undefined;
 
   if (pesanan.status === target) {
+    let issuedCount = 0;
     await prisma.$transaction(async (tx) => {
       await tx.pembayaran.updateMany({
         where: { pesananId: pesanan.id },
@@ -81,9 +85,16 @@ async function syncPesananFromMidtransStatus(pesanan, statusResult) {
         },
       });
       if (target === "DIBAYAR") {
-        await issueTicketsForPesanan(tx, pesanan.id);
+        issuedCount = await issueTicketsForPesanan(tx, pesanan.id);
       }
     });
+    if (target === "DIBAYAR" && issuedCount > 0) {
+      try {
+        await sendTicketEmailForPesanan(prisma, pesanan.id);
+      } catch (emailErr) {
+        console.error("[ticket-email] gagal kirim email tiket:", emailErr);
+      }
+    }
     return { synced: true, status: target };
   }
 
@@ -92,6 +103,7 @@ async function syncPesananFromMidtransStatus(pesanan, statusResult) {
     return { synced: false, status: pesanan.status, ignored: transitionError };
   }
 
+  let issuedCount = 0;
   await prisma.$transaction(async (tx) => {
     const changed = await tx.pesanan.updateMany({
       where: { id: pesanan.id, status: pesanan.status },
@@ -110,9 +122,17 @@ async function syncPesananFromMidtransStatus(pesanan, statusResult) {
 
     await applyPromoCompensation(tx, pesanan.kodePromoId, pesanan.status, target);
     if (target === "DIBAYAR") {
-      await issueTicketsForPesanan(tx, pesanan.id);
+      issuedCount = await issueTicketsForPesanan(tx, pesanan.id);
     }
   });
+
+  if (target === "DIBAYAR" && issuedCount > 0) {
+    try {
+      await sendTicketEmailForPesanan(prisma, pesanan.id);
+    } catch (emailErr) {
+      console.error("[ticket-email] gagal kirim email tiket:", emailErr);
+    }
+  }
 
   return { synced: true, status: target };
 }
