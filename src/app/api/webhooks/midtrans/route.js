@@ -6,7 +6,10 @@ import {
 } from "@/lib/payment/midtrans";
 import { validateStatusTransition } from "@/lib/pesanan/status";
 import { applyPromoCompensation } from "@/lib/pesanan/status-service";
-import { issueTicketsForPesanan } from "@/lib/tiket/issuance";
+import {
+  issueTicketsForPesanan,
+  sendTicketEmailForPesanan,
+} from "@/lib/tiket/issuance";
 
 // Status pembayaran yang sepadan dengan status pesanan.
 const STATUS_PEMBAYARAN = {
@@ -72,6 +75,7 @@ export async function POST(request) {
     // Notifikasi berulang dengan status yang sama: cukup sinkronkan pembayaran.
     // Tetap pastikan tiket sudah terbit untuk pesanan DIBAYAR (self-healing).
     if (pesanan.status === target) {
+      let issuedCount = 0;
       await prisma.$transaction(async (tx) => {
         await tx.pembayaran.updateMany({
           where: { pesananId: pesanan.id },
@@ -83,9 +87,16 @@ export async function POST(request) {
         });
 
         if (target === "DIBAYAR") {
-          await issueTicketsForPesanan(tx, pesanan.id);
+          issuedCount = await issueTicketsForPesanan(tx, pesanan.id);
         }
       });
+      if (target === "DIBAYAR" && issuedCount > 0) {
+        try {
+          await sendTicketEmailForPesanan(prisma, pesanan.id);
+        } catch (emailErr) {
+          console.error("[ticket-email] gagal kirim email tiket:", emailErr);
+        }
+      }
       return NextResponse.json({ received: true, status: target });
     }
 
@@ -100,6 +111,7 @@ export async function POST(request) {
       });
     }
 
+    let issuedCount = 0;
     await prisma.$transaction(async (tx) => {
       const changed = await tx.pesanan.updateMany({
         where: { id: pesanan.id, status: pesanan.status },
@@ -124,9 +136,17 @@ export async function POST(request) {
       );
 
       if (target === "DIBAYAR") {
-        await issueTicketsForPesanan(tx, pesanan.id);
+        issuedCount = await issueTicketsForPesanan(tx, pesanan.id);
       }
     });
+
+    if (target === "DIBAYAR" && issuedCount > 0) {
+      try {
+        await sendTicketEmailForPesanan(prisma, pesanan.id);
+      } catch (emailErr) {
+        console.error("[ticket-email] gagal kirim email tiket:", emailErr);
+      }
+    }
 
     return NextResponse.json({ received: true, status: target });
   } catch (err) {

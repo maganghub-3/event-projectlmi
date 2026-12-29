@@ -20,7 +20,7 @@ function createTransporter() {
 
 const transporter = createTransporter();
 
-export async function sendEmail({ to, subject, html, from }) {
+export async function sendEmail({ to, subject, html, from, attachments }) {
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
   if (!user || !pass) {
@@ -32,6 +32,7 @@ export async function sendEmail({ to, subject, html, from }) {
     to: Array.isArray(to) ? to.join(", ") : to,
     subject,
     html,
+    ...(attachments?.length ? { attachments } : {}),
   });
 }
 
@@ -88,4 +89,45 @@ function escapeHtml(value = "") {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+export function buildTicketEmail({ namaPembeli, nomorPesanan, namaEvent, tanggalEvent, lokasi, totalTiket }) {
+  const safeNama = escapeHtml(namaPembeli || "Pembeli");
+  const safeNomor = escapeHtml(nomorPesanan || "-");
+  const safeEvent = escapeHtml(namaEvent || "Event");
+  const safeTanggal = escapeHtml(tanggalEvent || "-");
+  const safeLokasi = escapeHtml(lokasi || "-");
+  const safeTotal = escapeHtml(String(totalTiket ?? "-"));
+
+  return `
+    <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a">
+      <h2 style="margin:0 0 12px">Detail Tiket LMI Event</h2>
+      <p>Halo ${safeNama},</p>
+      <p>Pembayaran Anda berhasil. Berikut detail pesanan tiket Anda:</p>
+      <table style="border-collapse:collapse;margin:16px 0">
+        <tr><td style="padding:4px 12px 4px 0;color:#64748b">Nomor Pesanan</td><td style="padding:4px 0"><strong>${safeNomor}</strong></td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#64748b">Event</td><td style="padding:4px 0"><strong>${safeEvent}</strong></td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#64748b">Tanggal</td><td style="padding:4px 0"><strong>${safeTanggal}</strong></td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#64748b">Lokasi</td><td style="padding:4px 0"><strong>${safeLokasi}</strong></td></tr>
+        <tr><td style="padding:4px 12px 4px 0;color:#64748b">Jumlah Tiket</td><td style="padding:4px 0"><strong>${safeTotal}</strong></td></tr>
+      </table>
+      <p>Detail tiket (termasuk kode tiket/QR) terlampir pada file PDF.</p>
+      <p style="color:#64748b;font-size:12px">Simpan email ini sebagai bukti pembelian Anda.</p>
+    </div>
+  `;
+}
+
+export function sendTicketEmail({ to, namaPembeli, nomorPesanan, namaEvent, tanggalEvent, lokasi, totalTiket, pdfBuffer }) {
+  return sendEmail({
+    to,
+    subject: `Tiket Anda - ${nomorPesanan || "LMI Event"}`,
+    html: buildTicketEmail({ namaPembeli, nomorPesanan, namaEvent, tanggalEvent, lokasi, totalTiket }),
+    attachments: [
+      {
+        filename: `tiket-${nomorPesanan || "pesanan"}.pdf`,
+        content: pdfBuffer,
+        contentType: "application/pdf",
+      },
+    ],
+  });
 }
