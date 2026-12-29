@@ -188,7 +188,9 @@ export async function createNews({
     status: status === "PUBLISH" || status === "published" ? "PUBLISH" : "DRAFT",
   };
   const cleanImage = String(gambar || "").trim();
-  if (cleanImage) payload.gambar = cleanImage;
+  if (cleanImage && !cleanImage.startsWith("data:") && cleanImage.length <= 255) {
+    payload.gambar = cleanImage;
+  }
   const cleanSlug = String(slug || "").trim().toLowerCase();
   if (cleanSlug) payload.slug = cleanSlug;
 
@@ -216,7 +218,11 @@ export async function updateNews(
   if (isi !== undefined) payload.isi = String(isi);
   if (gambar !== undefined) {
     const cleanImage = String(gambar || "").trim();
-    payload.gambar = cleanImage || null;
+    if (!cleanImage) {
+      payload.gambar = null;
+    } else if (!cleanImage.startsWith("data:") && cleanImage.length <= 255) {
+      payload.gambar = cleanImage;
+    }
   }
   if (slug !== undefined && String(slug).trim()) {
     payload.slug = String(slug).trim().toLowerCase();
@@ -236,6 +242,72 @@ export async function updateNews(
     throw new Error(json.error || "Gagal memperbarui berita.");
   }
   return mapBeritaRecord(json.data || json);
+}
+
+/**
+ * Ubah data URI gambar menjadi Blob siap unggah ke endpoint upload berita.
+ */
+function dataUrlToImageBlob(dataUrl) {
+  const raw = String(dataUrl || "").trim();
+  const match = raw.match(/^data:(image\/(?:jpeg|jpg|webp|png));base64,(.+)$/i);
+  if (!match) return null;
+
+  const mimeRaw = match[1].toLowerCase();
+  const mime = mimeRaw === "image/jpg" ? "image/jpeg" : mimeRaw;
+  const binary = atob(match[2]);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  const ext = mime === "image/webp" ? "webp" : "jpg";
+  return { blob: new Blob([bytes], { type: mime }), mime, ext };
+}
+
+/**
+ * Unggah gambar sampul berita ke POST /api/berita/[slug]/gambar (multipart/form-data, field `gambar`).
+ */
+export async function uploadNewsCover(slug, coverSource) {
+  const cleanSlug = String(slug || "").trim();
+  if (!cleanSlug) {
+    throw new Error("Slug berita tidak valid untuk unggah gambar.");
+  }
+
+  let fileBlob = null;
+  let filename = `berita-${cleanSlug}.jpg`;
+
+  if (typeof coverSource === "string" && coverSource.startsWith("data:")) {
+    const converted = dataUrlToImageBlob(coverSource);
+    if (!converted) {
+      throw new Error("Format gambar tidak didukung. Gunakan JPG atau WebP.");
+    }
+    fileBlob = converted.blob;
+    filename = `berita-${cleanSlug}.${converted.ext}`;
+  } else if (coverSource && typeof coverSource.arrayBuffer === "function") {
+    fileBlob = coverSource;
+    const isWebp = String(coverSource.type || "").toLowerCase() === "image/webp";
+    filename = coverSource.name || `berita-${cleanSlug}.${isWebp ? "webp" : "jpg"}`;
+  } else {
+    throw new Error("File gambar sampul tidak valid.");
+  }
+
+  const formData = new FormData();
+  formData.append("gambar", fileBlob, filename);
+
+  const res = await authFetch(
+    `/api/berita/${encodeURIComponent(cleanSlug)}/gambar`,
+    {
+      method: "POST",
+      body: formData,
+    }
+  );
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json?.error || "Gagal mengunggah gambar sampul berita.");
+    err.status = res.status;
+    throw err;
+  }
+
+  return json;
 }
 
 /**

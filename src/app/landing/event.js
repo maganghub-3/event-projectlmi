@@ -6,7 +6,8 @@ import Icon from "./Icon";
 import EventCard from "@/components/events/event-card";
 import { CATEGORIES, INITIAL_EVENTS } from "./data";
 import { BRAND } from "@/constants/brand";
-import { getPublicEvents } from "@/features/events/api";
+import { getPublicEvents, sortActiveEventsFirst } from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import {
   getPublicEventsServerSnapshot,
   getPublicEventsSnapshot,
@@ -29,6 +30,7 @@ export default function EventSection({
 }) {
   const [fetchedEvents, setFetchedEvents] = useState([]);
   const [fetching, setFetching] = useState(providedEvents === null);
+  const nowMs = useClientNow();
 
   useEffect(() => {
     if (providedEvents !== null) return undefined;
@@ -66,8 +68,8 @@ export default function EventSection({
           bySlug.set(event.slug, { ...existing, image: event.image });
         }
       });
-    return [...bySlug.values()];
-  }, [providedEvents, fetchedEvents, published]);
+    return sortActiveEventsFirst([...bySlug.values()], nowMs);
+  }, [providedEvents, fetchedEvents, published, nowMs]);
 
   const isLoading = providedEvents !== null ? providedLoading : fetching;
 

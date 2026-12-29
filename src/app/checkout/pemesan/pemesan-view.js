@@ -38,7 +38,8 @@ import notify from "@/lib/sweetalert";
 import { isOptimizableImageSrc } from "@/lib/image-utils";
 import { formatEventDateRange, getPublicEventBySlug } from "@/features/events/api";
 import { resolveLandingEventBySlug } from "@/lib/public-event-store";
-import { getSession } from "@/lib/session";
+import { getSession, saveSession } from "@/lib/session";
+import { authFetch, getToken } from "@/lib/authClient";
 import {
   EMPTY_ATTENDEE,
   EMPTY_BUYER,
@@ -224,10 +225,34 @@ export default function PemesanView() {
         return;
       }
 
-      const foundEvent =
-        resolveLandingEventBySlug(draft.eventSlug) ||
-        (await getPublicEventBySlug(draft.eventSlug).catch(() => null));
+      const session = getSession();
+      const cachedPhone =
+        draft.buyer?.phone ||
+        session?.phone ||
+        session?.whatsapp ||
+        session?.noHp ||
+        "";
+
+      const [foundEvent, meProfile] = await Promise.all([
+        Promise.resolve(resolveLandingEventBySlug(draft.eventSlug)).then(
+          (local) => local || getPublicEventBySlug(draft.eventSlug).catch(() => null)
+        ),
+        !cachedPhone && getToken()
+          ? authFetch("/api/me", { cache: "no-store" })
+              .then((res) => (res.ok ? res.json().catch(() => null) : null))
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (!active) return;
+
+      if (meProfile?.noHp && session) {
+        saveSession({
+          ...session,
+          phone: meProfile.noHp,
+          whatsapp: meProfile.noHp,
+        });
+      }
+
       const ticketCount = Math.max(0, Number(draft.qty || 0)) * Number(draft.ticketCount || 1);
       const hasAddons = Array.isArray(draft.addons) && draft.addons.length > 0;
       if (
@@ -250,12 +275,12 @@ export default function PemesanView() {
             }))
           : makeAttendees(ticketCount);
 
-      const session = getSession();
       const initialBuyer = {
         ...EMPTY_BUYER,
         ...(draft.buyer || {}),
-        name: draft.buyer?.name || session?.name || "",
-        email: draft.buyer?.email || session?.email || "",
+        name: draft.buyer?.name || session?.name || meProfile?.nama || "",
+        email: draft.buyer?.email || session?.email || meProfile?.email || "",
+        phone: cachedPhone || meProfile?.noHp || "",
       };
 
       reset({ buyer: initialBuyer, attendees: initialAttendees });

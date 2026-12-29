@@ -154,7 +154,8 @@ export default function BuyerProfilePage() {
       saveSession({
         ...user,
         name: profile.name.trim(),
-        whatsapp: profile.whatsapp,
+        phone: profile.whatsapp.trim(),
+        whatsapp: profile.whatsapp.trim(),
         kota: profile.kota.trim(),
       });
       notify.success("Profil lokal berhasil diperbarui.");
@@ -188,6 +189,8 @@ export default function BuyerProfilePage() {
         ...user,
         name: result.nama || profile.name.trim(),
         email: result.email || profile.email,
+        phone: result.noHp || "",
+        whatsapp: result.noHp || "",
       });
       notify.success("Profil berhasil diperbarui.");
     } catch {

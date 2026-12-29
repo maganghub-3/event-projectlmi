@@ -212,12 +212,20 @@ export function AdminEventRevenueBarChart({ events = [], platformFeeRate = 3.5 }
   const chartData = useMemo(
     () =>
       events
-        .filter((ev) => (ev.revenue || 0) > 0 || (ev.infaqCollected || 0) > 0)
+        .filter(
+          (ev) =>
+            (ev.revenue || 0) > 0 ||
+            (ev.platformFee || 0) > 0 ||
+            (ev.infaqCollected || 0) > 0
+        )
         .slice(0, 5)
         .map((ev) => ({
           name: ev.title.length > 20 ? `${ev.title.slice(0, 20)}...` : ev.title,
-          biayaPlatform: Math.round((ev.revenue || 0) * (platformFeeRate / 100)),
-          infaq: ev.infaqCollected || 0,
+          biayaPlatform:
+            ev.platformFee != null
+              ? Number(ev.platformFee)
+              : Math.round((ev.revenue || 0) * (platformFeeRate / 100)),
+          infaq: Number(ev.infaqCollected || 0),
         })),
     [events, platformFeeRate]
   );

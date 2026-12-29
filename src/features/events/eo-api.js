@@ -1,5 +1,10 @@
 import { authFetch } from "../../lib/authClient.js";
-import { buildEventSlug, formatEventDateRange, getMyEvents } from "./api.js";
+import {
+  buildEventSlug,
+  formatEventDateRange,
+  getMyEvents,
+  isEventEnded,
+} from "./api.js";
 
 function formatShortDateId(iso) {
   if (!iso) return "-";
@@ -21,9 +26,12 @@ export function extractNumericRemoteEventId(rawId) {
   return null;
 }
 
-function mapBackendEventStatus(status) {
+function mapBackendEventStatus(status, apiEvent = null) {
   const upper = String(status || "").toUpperCase();
-  if (upper === "PUBLISH" || upper === "PUBLISHED") return "aktif";
+  if (upper === "PUBLISH" || upper === "PUBLISHED") {
+    return apiEvent && isEventEnded(apiEvent) ? "selesai" : "aktif";
+  }
+  if (upper === "ENDED" || upper === "SELESAI") return "selesai";
   if (upper === "DRAFT") return "draft";
   if (upper === "DIHAPUS" || upper === "DIBATALKAN") return "batal";
   return "draft";
@@ -208,13 +216,25 @@ export function buildDailySalesSeries(orders = []) {
 
   for (const order of orders) {
     if (String(order?.status || "").toUpperCase() !== "DIBAYAR") continue;
-    const rawDate = order.dibuatPada || order.createdAt;
+    const rawDate =
+      order.dibuatPada ||
+      order.createdAt ||
+      (Array.isArray(order.pembayaran) ? order.pembayaran[0]?.dibayarPada : null);
     if (!rawDate) continue;
     const parsed = new Date(rawDate);
     if (Number.isNaN(parsed.getTime())) continue;
 
-    const key = parsed.toISOString().slice(0, 10);
+    // Kelompokkan berdasarkan tanggal kalender WIB (Asia/Jakarta)
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(parsed);
+    const pick = (type) => parts.find((p) => p.type === type)?.value || "00";
+    const key = `${pick("year")}-${pick("month")}-${pick("day")}`;
     const label = parsed.toLocaleDateString("id-ID", {
+      timeZone: "Asia/Jakarta",
       day: "2-digit",
       month: "short",
     });
@@ -364,7 +384,7 @@ export function mapApiEventToWorkspaceEvent(
     ageLimit: apiEvent.batasUsia || "",
     faq: [],
     changeHistory: [],
-    status: mapBackendEventStatus(apiEvent.status),
+    status: mapBackendEventStatus(apiEvent.status, apiEvent),
     price: minPrice,
     sold: totalSold,
     quota: totalQuota,

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Camera,
   CheckCircle2,
   Circle,
   Copy,
@@ -21,6 +22,7 @@ import {
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
+import QrCameraScannerModal from "@/components/events/qr-camera-scanner";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -51,9 +53,19 @@ import {
 const SALES_CHART_MARGIN = { top: 12, right: 8, left: 0, bottom: 0 };
 const SALES_AXIS_TICK = { fill: "#94a3b8", fontSize: 11 };
 const SALES_LEGEND_STYLE = { fontSize: 11, color: "#64748b" };
-const SALES_ACTIVE_DOT_TICKETS = { r: 5, fill: "#4f46e5" };
-const SALES_ACTIVE_DOT_REVENUE = { r: 4, fill: "#b93506ff" };
-const formatRevenueAxis = (value) => `${Math.round(value / 1000000)} jt`;
+const SALES_DOT_TICKETS = { r: 4, fill: "#4f46e5", stroke: "#ffffff", strokeWidth: 2 };
+const SALES_DOT_REVENUE = { r: 3.5, fill: "#db510cff", stroke: "#ffffff", strokeWidth: 2 };
+const SALES_ACTIVE_DOT_TICKETS = { r: 6, fill: "#4f46e5" };
+const SALES_ACTIVE_DOT_REVENUE = { r: 5, fill: "#b93506ff" };
+const formatRevenueAxis = (value) => {
+  const num = Number(value || 0);
+  if (num >= 1_000_000) {
+    const jt = num / 1_000_000;
+    return `${Number.isInteger(jt) ? jt : jt.toFixed(1).replace(".", ",")} jt`;
+  }
+  if (num >= 1_000) return `${Math.round(num / 1_000)} rb`;
+  return `Rp ${num}`;
+};
 const formatSalesTooltip = (value, entry) =>
   entry.dataKey === "revenue" ? formatRupiah(value) : `${value} tiket`;
 
@@ -66,9 +78,15 @@ export function SalesChart({ data }) {
     );
   }
 
+  // Jika penjualan baru tercatat di 1 tanggal, tambahkan titik awal 0 agar kurva & area tetap tergambar jelas.
+  const chartData =
+    data.length === 1
+      ? [{ date: "Sebelumnya", sold: 0, revenue: 0 }, data[0]]
+      : data;
+
   return (
     <ChartContainer height={300}>
-      <AreaChart data={data} margin={SALES_CHART_MARGIN}>
+      <AreaChart data={chartData} margin={SALES_CHART_MARGIN}>
         <defs>
           <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#4f46e5" stopOpacity={0.4} />
@@ -118,6 +136,7 @@ export function SalesChart({ data }) {
           stroke="#4f46e5"
           strokeWidth={3}
           fill="url(#salesGradient)"
+          dot={SALES_DOT_TICKETS}
           activeDot={SALES_ACTIVE_DOT_TICKETS}
         />
         <Area
@@ -129,6 +148,7 @@ export function SalesChart({ data }) {
           strokeWidth={2}
           strokeDasharray="5 4"
           fill="none"
+          dot={SALES_DOT_REVENUE}
           activeDot={SALES_ACTIVE_DOT_REVENUE}
         />
       </AreaChart>
@@ -1007,6 +1027,7 @@ export function PesertaPanel({
   const [query, setQuery] = useState("");
   const [scanCode, setScanCode] = useState("");
   const [scanMode, setScanMode] = useState("checkin"); // "checkin" | "redeem"
+  const [scannerOpen, setScannerOpen] = useState(false);
 
   const eventHasMerchCatalog =
     (event?.addons || []).length > 0 ||
@@ -1031,40 +1052,95 @@ export function PesertaPanel({
   ).length;
   const merchRedeemedCount = attendees.filter((row) => row.merchRedeemed).length;
 
-  const handleQuickScan = (e) => {
-    e.preventDefault();
-    const code = scanCode.trim().toLowerCase();
-    if (!code) return;
+  const processScanCode = async (rawCode, { metode = "MANUAL" } = {}) => {
+    const trimmed = String(rawCode || "").trim();
+    const code = trimmed.toLowerCase();
+    if (!code) {
+      return {
+        status: "error",
+        title: "Kode QR kosong",
+        detail: "Masukkan atau pindai kode tiket terlebih dahulu.",
+      };
+    }
+
     const matched = attendees.find(
       (row) =>
         row.id.toLowerCase() === code ||
         row.id.toLowerCase().includes(code) ||
         String(row.orderId || "").toLowerCase() === code
     );
-    if (!matched) {
-      notify.error(`Kode tiket "${scanCode.trim()}" tidak ditemukan pada acara ini.`);
-      return;
-    }
 
     if (scanMode === "checkin") {
+      if (!matched) {
+        return (
+          (await onToggleCheckIn?.(trimmed, {
+            metode,
+            allowDirectServerScan: true,
+          })) || {
+            status: "error",
+            title: "Tiket tidak ditemukan",
+            detail: `Kode tiket "${trimmed}" tidak ditemukan pada acara ini.`,
+          }
+        );
+      }
       if (matched.checkedIn) {
         notify.warning(
           `Tiket ${matched.id} (${matched.name}) sudah pernah check-in sebelumnya.`
         );
-      } else {
-        onToggleCheckIn?.(matched.id);
+        return {
+          status: "warning",
+          title: "Sudah pernah check-in",
+          detail: `${matched.name} · ${matched.ticketType} sudah tercatat masuk sebelumnya.`,
+        };
       }
-    } else {
-      if (!matched.hasMerch && !eventHasMerchCatalog) {
-        notify.info(`Peserta ${matched.name} tidak memiliki item merchandise.`);
-      } else if (matched.merchRedeemed) {
-        notify.warning(
-          `Merchandise untuk ${matched.id} (${matched.name}) SUDAH DIAMBIL sebelumnya — cegah klaim ganda.`
-        );
-      } else {
-        onToggleMerchRedeem?.(matched.id);
-      }
+      return (
+        (await onToggleCheckIn?.(matched.id, { metode })) || {
+          status: "success",
+          title: "Check-in berhasil!",
+          detail: `${matched.name} · ${matched.ticketType}`,
+        }
+      );
     }
+
+    if (!matched) {
+      notify.error(`Kode tiket "${trimmed}" tidak ditemukan pada acara ini.`);
+      return {
+        status: "error",
+        title: "Tiket tidak ditemukan",
+        detail: `Kode tiket "${trimmed}" tidak ditemukan pada acara ini.`,
+      };
+    }
+
+    if (!matched.hasMerch && !eventHasMerchCatalog) {
+      notify.info(`Peserta ${matched.name} tidak memiliki item merchandise.`);
+      return {
+        status: "warning",
+        title: "Tidak ada merchandise",
+        detail: `Peserta ${matched.name} tidak memiliki item merchandise pada tiket ini.`,
+      };
+    }
+    if (matched.merchRedeemed) {
+      notify.warning(
+        `Merchandise untuk ${matched.id} (${matched.name}) SUDAH DIAMBIL sebelumnya — cegah klaim ganda.`
+      );
+      return {
+        status: "warning",
+        title: "Merchandise sudah diambil",
+        detail: `${matched.name} sudah mengambil merchandise sebelumnya.`,
+      };
+    }
+    onToggleMerchRedeem?.(matched.id);
+    return {
+      status: "success",
+      title: "Redeem merchandise berhasil!",
+      detail: `${matched.name} · ${matched.ticketType}`,
+    };
+  };
+
+  const handleQuickScan = async (e) => {
+    e.preventDefault();
+    if (!scanCode.trim()) return;
+    await processScanCode(scanCode, { metode: "MANUAL" });
     setScanCode("");
   };
 
@@ -1184,11 +1260,38 @@ export function PesertaPanel({
             }
             className="h-10 rounded-xl bg-white text-xs font-mono"
           />
-          <Button type="submit" size="sm" variant="primary" rounded="xl" className="shrink-0">
-            {scanMode === "checkin" ? "Proses Check-in" : "Proses Redeem Merch"}
-          </Button>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              rounded="xl"
+              onClick={() => setScannerOpen(true)}
+              leftIcon={<Camera className="h-4 w-4 text-brand-700" />}
+              className="flex-1 bg-white sm:flex-none"
+            >
+              Scan Kamera QR
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              rounded="xl"
+              className="flex-1 sm:flex-none"
+            >
+              {scanMode === "checkin" ? "Proses Check-in" : "Proses Redeem"}
+            </Button>
+          </div>
         </div>
       </form>
+
+      <QrCameraScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        scanMode={scanMode}
+        onScanModeChange={setScanMode}
+        onDetected={(code) => processScanCode(code, { metode: "OTOMATIS" })}
+      />
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="max-w-xs">
