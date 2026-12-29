@@ -351,6 +351,8 @@ export default function EventsView() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {events.map((event) => {
+            const effectiveStatus = effectiveStatusOf(event, nowMs);
+            const isEnded = effectiveStatus === "ENDED";
             const status = statusOf(event, nowMs);
             const when = event.startAt
               ? formatDateTimeId(event.startAt, event.timezone || "Asia/Jakarta")
@@ -362,7 +364,11 @@ export default function EventsView() {
             return (
               <article
                 key={event.id}
-                className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md"
+                className={`space-y-4 rounded-2xl border p-5 shadow-sm transition hover:shadow-md ${
+                  isEnded
+                    ? "border-slate-200/80 bg-slate-50/60 hover:border-slate-300"
+                    : "border-slate-200/90 bg-white hover:border-brand-300"
+                }`}
               >
                 <Link
                   href={primaryHref}
@@ -381,7 +387,7 @@ export default function EventsView() {
                       {event.city ? `, ${event.city}` : ""}
                     </p>
                     <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-brand-700">
-                      Kelola acara &amp; peserta
+                      {isEnded ? "Lihat laporan & peserta" : "Kelola acara & peserta"}
                       <Icon
                         name="arrowRight"
                         className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
@@ -392,9 +398,20 @@ export default function EventsView() {
                 </Link>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
-                  <Button variant="outline" size="sm" rounded="lg" href={editHref(event)}>
-                    Ubah
-                  </Button>
+                  {isEnded ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      rounded="lg"
+                      href={`/dashboard-eo/event/${event.id}/laporan`}
+                    >
+                      Lihat laporan
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" rounded="lg" href={editHref(event)}>
+                      Ubah
+                    </Button>
+                  )}
                   {isPublished && event.slug && (
                     <Button
                       variant="outline"
@@ -415,17 +432,19 @@ export default function EventsView() {
                       Gandakan
                     </Button>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    rounded="lg"
-                    isLoading={deletingKey === String(event.id)}
-                    onClick={() => handleDelete(event)}
-                    className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                  >
-                    Hapus
-                  </Button>
-                  {isWizard && (
+                  {!isEnded && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      rounded="lg"
+                      isLoading={deletingKey === String(event.id)}
+                      onClick={() => handleDelete(event)}
+                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                    >
+                      Hapus
+                    </Button>
+                  )}
+                  {isWizard && !isEnded && (
                     <Link
                       href={`/dashboard-eo/event/${event.id}/edit?step=1`}
                       className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"

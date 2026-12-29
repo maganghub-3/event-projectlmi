@@ -21,11 +21,12 @@ import EventSecondaryActions from "@/components/events/event-secondary-actions";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import { useAdminStore } from "@/data/admin-dashboard-store";
 import { CONTACT_ORGANIZER_CONFIG } from "@/constants/contact-organizer";
+import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
 import {
   getOrganizationBySlug,
-  getOrganizationServerSnapshot,
   getOrganizationServerSnapshotBySlug,
-  getOrganizationSnapshot,
+  getStoredOrganizationServerSnapshot,
+  getStoredOrganizationSnapshot,
   getVerificationBadge,
   subscribeProfiles,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
@@ -123,15 +124,16 @@ export default function EventDetailView({ event }) {
   const formattedDate = formatEventDateRange(event, { short: false });
   const formattedTime = formatEventTimeWithTimezone(event.time, event.timezone);
 
-  // Logo penyelenggara di kartu "Diselenggarakan oleh" disambung ke profil EO di dashboard.
+  // Logo penyelenggara di kartu "Diselenggarakan oleh" mengutamakan data resmi server,
+  // lalu melengkapi dari profil EO lokal bila ada (tanpa menimpa dengan placeholder kosong).
   const organizerKey = organizerSlug(event.organizer?.name || "");
   const readEoProfile = () =>
     event.penyelenggaraId
-      ? getOrganizationSnapshot(event.penyelenggaraId)
+      ? getStoredOrganizationSnapshot(event.penyelenggaraId)
       : getOrganizationBySlug(organizerKey)?.profile || null;
   const readEoServerProfile = () =>
     event.penyelenggaraId
-      ? getOrganizationServerSnapshot(event.penyelenggaraId)
+      ? getStoredOrganizationServerSnapshot()
       : getOrganizationServerSnapshotBySlug();
   const eoMatch = useSyncExternalStore(
     subscribeProfiles,
@@ -141,27 +143,36 @@ export default function EventDetailView({ event }) {
   const eoHasSocials =
     eoMatch?.socials &&
     Object.values(eoMatch.socials).some((val) => Boolean(String(val || "").trim()));
+  const eoNameIsValid =
+    Boolean(eoMatch?.name) && eoMatch.name !== "Penyelenggara Event";
+  const serverLogo = String(event.organizer?.logo || "").trim();
+  const localLogo = String(eoMatch?.logoData || eoMatch?.logo || "").trim();
   // Hanya data identitas publik organisasi yang dikirim ke komponen klien
   // (alamat email & nomor telepon panitia tidak pernah dikirim ke props OrganizerCard).
   const organizer = eoMatch
     ? {
-        name: eoMatch.name || event.organizer?.name,
-        logo: eoMatch.logoData || eoMatch.logo || event.organizer?.logo,
+        name:
+          event.organizer?.name ||
+          (eoNameIsValid ? eoMatch.name : "Penyelenggara"),
+        logo: serverLogo || localLogo,
         slug: eoMatch.slug || event.organizer?.slug || organizerKey,
         tagline: event.organizer?.tagline || eoMatch.description || "",
-        description: eoMatch.description || event.organizer?.description || "",
-        verification: getVerificationBadge(eoMatch),
-        kota: eoMatch.kota || event.organizer?.kota || "",
+        description: event.organizer?.description || eoMatch.description || "",
+        verification: event.organizer?.verified
+          ? VERIFICATION_BADGES.TERVERIFIKASI
+          : getVerificationBadge(eoMatch),
+        verified: Boolean(event.organizer?.verified),
+        kota: event.organizer?.kota || eoMatch.kota || "",
         socials: eoHasSocials ? eoMatch.socials : event.organizer?.socials || [],
       }
     : {
         name: event.organizer?.name,
-        logo: event.organizer?.logo,
+        logo: serverLogo,
         slug: event.organizer?.slug || organizerKey,
         tagline: event.organizer?.tagline || "",
         description: event.organizer?.description || "",
         verification: event.organizer?.verification || "",
-        verified: event.organizer?.verified,
+        verified: Boolean(event.organizer?.verified),
         kota: event.organizer?.kota || "",
         socials: event.organizer?.socials || [],
       };
@@ -288,10 +299,10 @@ export default function EventDetailView({ event }) {
       </div>
 
       <header className="mt-8">
-        <p className="text-xs font-bold uppercase tracking-wider text-brand-600">
+        <p className="text-xs font-bold uppercase tracking-wider text-brand-600 wrap-break-word">
           {event.category} • oleh {event.host}
         </p>
-        <h1 className="mt-1.5 text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-slate-900 leading-tight">
+        <h1 className="mt-1.5 text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-slate-900 leading-tight wrap-anywhere">
           {event.title}
         </h1>
       </header>
@@ -345,7 +356,7 @@ export default function EventDetailView({ event }) {
 
           {/* Tentang event */}
           {/* Deskripsi & Syarat Ketentuan (tab) */}
-          <section className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7">
+          <section className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7">
             <div className="border-b border-slate-200">
               <div className="flex gap-6">
                 {[
@@ -372,11 +383,13 @@ export default function EventDetailView({ event }) {
             </div>
 
             {activeTab === "deskripsi" ? (
-              <div className="pt-5">
+              <div className="min-w-0 pt-5">
                 <h2 className="text-lg font-extrabold text-slate-900">Deskripsi</h2>
-                <div className="mt-2 space-y-4 text-sm leading-relaxed text-slate-600">
-                  {event.description.map((paragraph) => (
-                    <p key={paragraph}>{paragraph}</p>
+                <div className="mt-2 space-y-4 text-sm leading-relaxed text-slate-600 wrap-anywhere">
+                  {event.description.map((paragraph, idx) => (
+                    <p key={`${idx}-${paragraph}`} className="wrap-anywhere whitespace-pre-line">
+                      {paragraph}
+                    </p>
                   ))}
                 </div>
 
@@ -389,12 +402,12 @@ export default function EventDetailView({ event }) {
                       {event.highlights.map((highlight, idx) => (
                         <div
                           key={`${highlight}-${idx}`}
-                          className="flex items-start gap-2.5 rounded-2xl border border-brand-100 bg-brand-50/60 px-3.5 py-3"
+                          className="flex min-w-0 items-start gap-2.5 rounded-2xl border border-brand-100 bg-brand-50/60 px-3.5 py-3"
                         >
                           <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white">
                             <Icon name="check" className="h-3 w-3" />
                           </span>
-                          <span className="text-xs sm:text-sm font-semibold text-slate-700 leading-relaxed">
+                          <span className="min-w-0 flex-1 text-xs sm:text-sm font-semibold text-slate-700 leading-relaxed wrap-anywhere">
                             {highlight}
                           </span>
                         </div>
@@ -404,7 +417,7 @@ export default function EventDetailView({ event }) {
                 )}
               </div>
             ) : (
-              <div className="pt-5">
+              <div className="min-w-0 pt-5">
                 <h2 className="text-lg font-extrabold text-slate-900">
                   Syarat &amp; Ketentuan
                 </h2>
@@ -424,9 +437,9 @@ export default function EventDetailView({ event }) {
                     .map((line) => line.replace(/^\s*(?:\d+[.)]\s+|[-•*]\s+)/, "").trim())
                     .filter(Boolean);
                   return cleanedTerms.length > 0 ? (
-                    <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-slate-600 marker:font-bold marker:text-brand-700">
+                    <ol className="mt-4 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-slate-600 marker:font-bold marker:text-brand-700 wrap-anywhere">
                       {cleanedTerms.map((term, idx) => (
-                        <li key={`${term}-${idx}`} className="pl-1">
+                        <li key={`${term}-${idx}`} className="pl-1 wrap-anywhere">
                           {term}
                         </li>
                       ))}
@@ -444,13 +457,13 @@ export default function EventDetailView({ event }) {
           {/* Lokasi & peta */}
           <section
             id="lokasi"
-            className="rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 scroll-mt-24"
+            className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white p-6 sm:p-7 scroll-mt-24"
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-extrabold text-slate-900">Lokasi &amp; Peta</h2>
-                <p className="mt-1 text-sm font-bold text-slate-800">{event.venue}</p>
-                <p className="mt-0.5 text-xs text-slate-500 leading-relaxed">{event.address}</p>
+                <p className="mt-1 text-sm font-bold text-slate-800 wrap-anywhere">{event.venue}</p>
+                <p className="mt-0.5 text-xs text-slate-500 leading-relaxed wrap-anywhere">{event.address}</p>
               </div>
               {externalMapUrl && (
                 <a
@@ -482,8 +495,8 @@ export default function EventDetailView({ event }) {
         </div>
 
         {/* Kolom pemesanan */}
-        <aside className="min-w-0 lg:col-span-4">
-          <div className="lg:sticky lg:top-24 space-y-4">
+        <aside className="min-w-0 lg:col-span-4 lg:sticky lg:top-24">
+          <div className="space-y-4">
             <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-lg shadow-slate-900/5">
               <div className="flex items-center justify-between gap-2">
                 <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-400">

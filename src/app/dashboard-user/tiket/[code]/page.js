@@ -2,13 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
   Calendar,
   CalendarPlus,
   Check,
+  CheckCircle2,
   Clock,
   Copy,
   Download,
@@ -23,7 +23,6 @@ import { QRCodeSVG } from "qrcode.react";
 import Button from "@/components/ui/button";
 import Icon from "@/app/landing/Icon";
 import notify from "@/lib/sweetalert";
-import { isOptimizableImageSrc } from "@/lib/image-utils";
 import { useRequireRole } from "@/lib/useRequireRole";
 import { getToken } from "@/lib/authClient";
 import { BRAND } from "@/constants/brand";
@@ -34,7 +33,7 @@ import {
   loadBuyerTicketDetail,
 } from "../../_data/orders";
 import { findPublicRecord } from "@/lib/public-event-store";
-import { getOrganizationSnapshot } from "@/app/dashboard-eo/_data/eo-dashboard-data";
+import { getStoredOrganizationSnapshot } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 
 export default function BuyerTicketDetailPage() {
   const { code } = useParams();
@@ -137,18 +136,35 @@ export default function BuyerTicketDetailPage() {
     }
   };
 
+  const handlePrintPdf = async () => {
+    const imgs = Array.from(
+      document.querySelectorAll(".eticket-print-card img")
+    );
+    await Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? img.decode?.().catch(() => null)
+          : new Promise((resolve) => {
+              img.addEventListener("load", resolve, { once: true });
+              img.addEventListener("error", resolve, { once: true });
+            })
+      )
+    );
+    window.print();
+  };
+
   if (loading) {
     return (
-      <div className="mx-auto max-w-[440px] space-y-4">
+      <div className="mx-auto max-w-110 space-y-4">
         <div className="h-5 w-36 animate-pulse rounded-lg bg-slate-200" />
-        <div className="h-[540px] animate-pulse rounded-[28px] bg-white shadow-sm" />
+        <div className="h-135 animate-pulse rounded-[28px] bg-white shadow-sm" />
       </div>
     );
   }
 
   if (!ticket) {
     return (
-      <div className="mx-auto max-w-[440px]">
+      <div className="mx-auto max-w-110">
         <Link
           href="/dashboard-user/tiket"
           className="inline-flex items-center gap-1.5 text-sm font-bold text-brand-700 hover:underline"
@@ -190,7 +206,7 @@ export default function BuyerTicketDetailPage() {
 
   const publicRec = event?.slug ? findPublicRecord(event.slug) : null;
   const orgSnap = publicRec?.penyelenggaraId
-    ? getOrganizationSnapshot(publicRec.penyelenggaraId)
+    ? getStoredOrganizationSnapshot(publicRec.penyelenggaraId)
     : null;
   const posterSrc =
     event?.image || event?.poster || publicRec?.posterUrl || publicRec?.posterData || "";
@@ -210,9 +226,20 @@ export default function BuyerTicketDetailPage() {
   const ticketTypeName = ticket.type || ticket.order?.ticketTypeName || "Tiket";
   const holderName = ticket.holder || ticket.attendee?.name || "Belum diisi";
   const orderNumber = ticket.order?.number || "";
+  const organizerName =
+    event?.organizerName || orgSnap?.name || publicRec?.organizerName || "";
+  const rawIdentity = String(
+    ticket.identityNumber || ticket.attendee?.identityNumber || ""
+  ).trim();
+  const maskedIdentity =
+    rawIdentity.length > 6
+      ? `${rawIdentity.slice(0, 4)}${"•".repeat(
+          Math.min(8, Math.max(2, rawIdentity.length - 8))
+        )}${rawIdentity.slice(-4)}`
+      : rawIdentity;
 
   return (
-    <div className="mx-auto max-w-[440px]">
+    <div className="mx-auto max-w-110">
       {/* Navigasi atas (tersembunyi saat print PDF) */}
       <div className="mb-4 flex items-center justify-between gap-3 print:hidden">
         <Link
@@ -222,10 +249,6 @@ export default function BuyerTicketDetailPage() {
           <ArrowLeft className="h-4 w-4" />
           Kembali ke Tiket Saya
         </Link>
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
-          <Sparkles className="h-3 w-3 text-brand-500" aria-hidden="true" />
-          Siap screenshot
-        </span>
       </div>
 
       {event?.status === "CANCELLED" && (
@@ -238,62 +261,75 @@ export default function BuyerTicketDetailPage() {
         </div>
       )}
 
-      {/* KARTU WALLET PASS (Apple / Google Wallet Minimalis) */}
-      <article className="overflow-hidden rounded-[28px] border border-slate-200/90 bg-white shadow-xl shadow-brand-950/10 print:rounded-2xl print:border-slate-300 print:shadow-none">
-        {/* Bagian Atas — Brand Header Penuh */}
+      {/* KARTU WALLET PASS (Apple / Google Wallet Minimalis dengan Banner Poster Acara) */}
+      <article className="eticket-print-card overflow-hidden rounded-[28px] border border-slate-200/90 bg-white shadow-xl shadow-brand-950/10 print:break-inside-avoid print:rounded-2xl print:border-slate-300 print:shadow-none">
+        {/* Bagian Atas — Banner Poster Acara (atau Gradasi Brand bila tanpa poster) */}
         <div
-          className={`relative overflow-hidden px-6 pb-6 pt-5 text-white ${
-            isCancelled
-              ? "bg-linear-to-br from-rose-700 via-rose-800 to-slate-900"
-              : isActive
-                ? "bg-linear-to-br from-brand-900 via-brand-800 to-indigo-700"
-                : "bg-linear-to-br from-slate-700 via-slate-700 to-slate-800"
+          className={`relative overflow-hidden text-white ${
+            posterSrc
+              ? "flex h-56 flex-col justify-between p-5 sm:h-60"
+              : `px-6 pb-6 pt-5 ${
+                  isCancelled
+                    ? "bg-linear-to-br from-rose-700 via-rose-800 to-slate-900"
+                    : isActive
+                      ? "bg-linear-to-br from-brand-900 via-brand-800 to-indigo-700"
+                      : "bg-linear-to-br from-slate-700 via-slate-700 to-slate-800"
+                }`
           }`}
         >
-          {posterSrc && (
-            <Image
-              src={posterSrc}
-              alt=""
-              fill
-              sizes="440px"
-              unoptimized={!isOptimizableImageSrc(posterSrc)}
-              className="pointer-events-none object-cover opacity-15 mix-blend-luminosity"
+          {posterSrc ? (
+            <>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={posterSrc}
+                alt={event?.title || "Poster acara"}
+                loading="eager"
+                decoding="sync"
+                className={`absolute inset-0 h-full w-full object-cover ${
+                  isActive ? "" : "grayscale opacity-80"
+                }`}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 bg-linear-to-b from-slate-950/65 via-slate-950/20 to-slate-950/85"
+              />
+            </>
+          ) : (
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"
             />
           )}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-10 -top-12 h-40 w-40 rounded-full bg-white/10 blur-2xl"
-          />
 
           {/* Top bar: Brand + Status Pill */}
           <div className="relative flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-white/15 ring-1 ring-white/25 backdrop-blur-xs">
+              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-slate-950/35 ring-1 ring-white/25 backdrop-blur-xs">
                 <Ticket className="h-3.5 w-3.5 text-white" aria-hidden="true" />
               </span>
-              <div className="leading-tight">
-                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-white/90">
+              <div className="leading-tight drop-shadow-xs">
+                <p className="text-[10px] font-black uppercase tracking-[0.16em] text-white">
                   {BRAND.name}
                 </p>
-                <p className="text-[10px] font-medium text-white/65">E-Ticket Pass</p>
+                <p className="text-[10px] font-semibold text-white/80">E-Ticket Pass</p>
               </div>
             </div>
 
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-extrabold backdrop-blur-xs ${
                 isActive
-                  ? "bg-emerald-400/20 text-emerald-100 ring-1 ring-emerald-300/40"
+                  ? "bg-emerald-500/85 text-white ring-1 ring-emerald-200/50"
                   : isCancelled
-                    ? "bg-rose-400/20 text-rose-100 ring-1 ring-rose-300/40"
-                    : "bg-white/15 text-slate-200 ring-1 ring-white/20"
+                    ? "bg-rose-600/85 text-white ring-1 ring-rose-200/50"
+                    : "bg-slate-900/75 text-slate-100 ring-1 ring-white/25"
               }`}
             >
               <span
                 className={`h-1.5 w-1.5 rounded-full ${
                   isActive
-                    ? "bg-emerald-300"
+                    ? "bg-emerald-100"
                     : isCancelled
-                      ? "bg-rose-300"
+                      ? "bg-rose-100"
                       : "bg-slate-300"
                 }`}
                 aria-hidden="true"
@@ -302,28 +338,19 @@ export default function BuyerTicketDetailPage() {
             </span>
           </div>
 
-          {/* Poster Mini + Judul Acara + Jenis Tiket */}
-          <div className="relative mt-5 flex items-start gap-3.5">
-            {posterSrc && (
-              <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-2xl border border-white/25 bg-white/10 shadow-md">
-                <Image
-                  src={posterSrc}
-                  alt={event?.title || "Poster acara"}
-                  fill
-                  sizes="56px"
-                  unoptimized={!isOptimizableImageSrc(posterSrc)}
-                  className="object-cover"
-                />
-              </div>
+          {/* Judul Acara, Jenis Tiket & Penyelenggara */}
+          <div className={`relative ${posterSrc ? "pt-6" : "mt-5"}`}>
+            <span className="inline-flex items-center rounded-full bg-white/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white ring-1 ring-white/25 backdrop-blur-xs">
+              {ticketTypeName}
+            </span>
+            <h1 className="mt-2 text-xl font-black leading-snug tracking-tight text-white drop-shadow-xs">
+              {event?.title || "Acara"}
+            </h1>
+            {organizerName && (
+              <p className="mt-0.5 text-[11px] font-semibold text-white/80 drop-shadow-xs">
+                Diselenggarakan oleh {organizerName}
+              </p>
             )}
-            <div className="min-w-0 flex-1">
-              <span className="inline-flex items-center rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/95 ring-1 ring-white/15">
-                {ticketTypeName}
-              </span>
-              <h1 className="mt-2 text-xl font-black leading-snug tracking-tight text-white">
-                {event?.title || "Acara"}
-              </h1>
-            </div>
           </div>
         </div>
 
@@ -368,6 +395,11 @@ export default function BuyerTicketDetailPage() {
               <dd className="mt-1 truncate text-xs font-extrabold text-slate-900 sm:text-sm">
                 {holderName}
               </dd>
+              {maskedIdentity && (
+                <p className="mt-0.5 font-mono text-[10px] font-semibold text-slate-400">
+                  ID: {maskedIdentity}
+                </p>
+              )}
             </div>
 
             <div>
@@ -390,8 +422,21 @@ export default function BuyerTicketDetailPage() {
 
         {/* Bagian Bawah — Zona QR Check-in */}
         <div className="px-6 pb-6 pt-5 text-center">
-          {ticket.code && isActive ? (
-            <div className="mx-auto inline-flex rounded-2xl border border-slate-200/90 bg-white p-3.5 shadow-xs">
+          {status === "Sudah dipakai" && (
+            <div className="mb-3 flex justify-center">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[11px] font-extrabold text-slate-700">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+                Tiket Sudah Dipakai (Check-in Selesai)
+              </span>
+            </div>
+          )}
+
+          {ticket.code && !isCancelled ? (
+            <div
+              className={`mx-auto inline-flex rounded-2xl border bg-white p-3.5 shadow-xs ${
+                isActive ? "border-slate-200/90" : "border-slate-200 opacity-85"
+              }`}
+            >
               <QRCodeSVG value={ticket.code} size={184} level="M" includeMargin={false} />
             </div>
           ) : (
@@ -399,7 +444,7 @@ export default function BuyerTicketDetailPage() {
               <div>
                 <Ticket className="mx-auto h-8 w-8" />
                 <span className="mt-2 block text-[11px] font-bold">
-                  {status === "Sudah dipakai" ? "Sudah Check-in" : "QR tidak aktif"}
+                  QR tidak tersedia
                 </span>
               </div>
             </div>
@@ -429,7 +474,9 @@ export default function BuyerTicketDetailPage() {
           <p className="mt-3 text-[11px] leading-relaxed text-slate-400">
             {isActive
               ? "Naikkan kecerahan layar dan tunjukkan QR ini ke petugas saat check-in."
-              : "Tiket ini sudah tidak aktif digunakan untuk check-in."}
+              : status === "Sudah dipakai"
+                ? "Tiket ini sudah tercatat check-in. QR tetap ditampilkan sebagai bukti & verifikasi panitia."
+                : "Tiket ini sudah tidak aktif digunakan untuk check-in."}
           </p>
         </div>
       </article>
@@ -441,7 +488,7 @@ export default function BuyerTicketDetailPage() {
             type="button"
             variant="primary"
             rounded="xl"
-            onClick={() => window.print()}
+            onClick={handlePrintPdf}
             leftIcon={<Download className="h-4 w-4" />}
             className="h-11 text-xs font-extrabold"
           >

@@ -421,7 +421,10 @@ export function mapApiEventToLandingEvent(
       id: organizer?.id ?? apiEvent.penyelenggaraId ?? null,
       name: orgName,
       logo: String(organizer?.logo || "").trim(),
+      kota: String(organizer?.kota || "").trim(),
+      verified: String(organizer?.status || "").toUpperCase() === "AKTIF",
       tagline: organizer?.deskripsi || "Penyelenggara mitra LMI Event.",
+      description: String(organizer?.deskripsi || "").trim(),
       socials: organizer?.website
         ? [{ name: "Website", icon: "globe", href: organizer.website }]
         : [],

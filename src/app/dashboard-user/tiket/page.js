@@ -275,51 +275,64 @@ export default function BuyerTicketsPage() {
                 key={ticket.code}
                 className="flex flex-col overflow-hidden rounded-[26px] border border-slate-200/90 bg-white shadow-sm transition hover:shadow-md"
               >
-                {/* Header Pass Berwarna Brand */}
+                {/* Header Pass — Banner Poster Acara (atau Gradasi Brand bila tanpa poster) */}
                 <div
-                  className={`relative overflow-hidden px-5 pb-5 pt-4 text-white ${
-                    isCancelled
-                      ? "bg-linear-to-br from-rose-700 via-rose-800 to-slate-900"
-                      : isActive
-                        ? "bg-linear-to-br from-brand-900 via-brand-800 to-indigo-700"
-                        : "bg-linear-to-br from-slate-700 via-slate-700 to-slate-800"
+                  className={`relative overflow-hidden text-white ${
+                    posterSrc
+                      ? "aspect-21/10 flex flex-col justify-between p-4 sm:p-5"
+                      : `px-5 pb-5 pt-4 ${
+                          isCancelled
+                            ? "bg-linear-to-br from-rose-700 via-rose-800 to-slate-900"
+                            : isActive
+                              ? "bg-linear-to-br from-brand-900 via-brand-800 to-indigo-700"
+                              : "bg-linear-to-br from-slate-700 via-slate-700 to-slate-800"
+                        }`
                   }`}
                 >
-                  {posterSrc && (
-                    <Image
-                      src={posterSrc}
-                      alt=""
-                      fill
-                      sizes="480px"
-                      unoptimized={!isOptimizableImageSrc(posterSrc)}
-                      className="pointer-events-none object-cover opacity-15 mix-blend-luminosity"
+                  {posterSrc ? (
+                    <>
+                      <Image
+                        src={posterSrc}
+                        alt={ev?.title || "Poster acara"}
+                        fill
+                        sizes="(max-width: 768px) 100vw, 480px"
+                        unoptimized={!isOptimizableImageSrc(posterSrc)}
+                        className={`object-cover ${
+                          isActive ? "" : "grayscale opacity-80"
+                        }`}
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 bg-linear-to-b from-slate-950/60 via-slate-950/20 to-slate-950/85"
+                      />
+                    </>
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl"
                     />
                   )}
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -right-10 -top-10 h-32 w-32 rounded-full bg-white/10 blur-2xl"
-                  />
 
                   <div className="relative flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white/95 ring-1 ring-white/15">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-950/40 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white ring-1 ring-white/25 backdrop-blur-xs">
                       <Ticket className="h-3 w-3" aria-hidden="true" />
                       Tiket {ticket.index + 1} · {ticket.order.ticketTypeName || "Tiket"}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold backdrop-blur-xs ${
                         isActive
-                          ? "bg-emerald-400/20 text-emerald-100 ring-1 ring-emerald-300/40"
+                          ? "bg-emerald-500/85 text-white ring-1 ring-emerald-200/50"
                           : isCancelled
-                            ? "bg-rose-400/20 text-rose-100 ring-1 ring-rose-300/40"
-                            : "bg-white/15 text-slate-200"
+                            ? "bg-rose-600/85 text-white ring-1 ring-rose-200/50"
+                            : "bg-slate-900/75 text-slate-100 ring-1 ring-white/20"
                       }`}
                     >
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           isActive
-                            ? "bg-emerald-300"
+                            ? "bg-emerald-100"
                             : isCancelled
-                              ? "bg-rose-300"
+                              ? "bg-rose-100"
                               : "bg-slate-300"
                         }`}
                         aria-hidden="true"
@@ -328,33 +341,19 @@ export default function BuyerTicketsPage() {
                     </span>
                   </div>
 
-                  <div className="relative mt-3.5 flex items-start gap-3">
-                    {posterSrc && (
-                      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-white/25 bg-white/10 shadow-xs">
-                        <Image
-                          src={posterSrc}
-                          alt={ev?.title || "Poster acara"}
-                          fill
-                          sizes="48px"
-                          unoptimized={!isOptimizableImageSrc(posterSrc)}
-                          className="object-cover"
-                        />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <h2 className="line-clamp-2 text-base font-black leading-snug text-white sm:text-lg">
-                        {ev?.title || "Acara"}
-                      </h2>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/80">
-                        <span className="inline-flex items-center gap-1">
-                          <Calendar className="h-3 w-3 text-white/65" aria-hidden="true" />
-                          {dateText}
-                        </span>
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="h-3 w-3 text-white/65" aria-hidden="true" />
-                          {ev?.time || "Menyusul"}
-                        </span>
-                      </div>
+                  <div className={`relative ${posterSrc ? "pt-4" : "mt-3.5"}`}>
+                    <h2 className="line-clamp-2 text-base font-black leading-snug text-white drop-shadow-xs sm:text-lg">
+                      {ev?.title || "Acara"}
+                    </h2>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-white/90 drop-shadow-xs">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="h-3 w-3 text-white/80" aria-hidden="true" />
+                        {dateText}
+                      </span>
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3 w-3 text-white/80" aria-hidden="true" />
+                        {ev?.time || "Menyusul"}
+                      </span>
                     </div>
                   </div>
                 </div>

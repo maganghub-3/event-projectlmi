@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   buildDailySalesSeries,
+  computeEoFinanceSummary,
   extractNumericRemoteEventId,
   mapApiEventToWorkspaceEvent,
+  mapApiPayoutRow,
   mapApiPesananToEoOrderRows,
+  mapApiPromoCode,
   mapApiTicketsToAttendeeRows,
+  mapApiValidationLogRow,
 } from "../src/features/events/eo-api.js";
 
 test("extractNumericRemoteEventId parses numeric and api-prefixed IDs", () => {
@@ -200,4 +204,92 @@ test("buildDailySalesSeries sorts chronologically and excludes unpaid orders", (
   assert.equal(series[0].revenue, 40000);
   assert.equal(series[1].sold, 2);
   assert.equal(series[1].revenue, 100000);
+});
+
+test("mapApiPromoCode normalizes percentage and nominal promo payloads", () => {
+  const pct = mapApiPromoCode({
+    id: 1,
+    eventId: 7,
+    kode: "EARLY20",
+    jenisPotongan: "PERSEN",
+    nilaiPotongan: 20,
+    kuota: 50,
+    jumlahDipakai: 12,
+    aktif: true,
+    event: { id: 7, nama: "Festival Kebaikan", status: "PUBLISH" },
+  });
+  assert.equal(pct.discountLabel, "20%");
+  assert.equal(pct.sisaKuota, 38);
+  assert.equal(pct.eventName, "Festival Kebaikan");
+
+  const nom = mapApiPromoCode({
+    id: 2,
+    eventId: 7,
+    kode: "HEMAT15",
+    jenisPotongan: "NOMINAL",
+    nilaiPotongan: 15000,
+    kuota: 10,
+    jumlahDipakai: 15,
+    aktif: false,
+  });
+  assert.equal(nom.discountLabel, "Rp 15.000");
+  assert.equal(nom.sisaKuota, 0);
+});
+
+test("computeEoFinanceSummary excludes donation, subtracts active payouts and platform fees", () => {
+  const summary = computeEoFinanceSummary({
+    orders: [
+      { status: "DIBAYAR", total: 125000, donasi: 25000 },
+      { status: "DIBAYAR", total: 80000, donasi: 0 },
+      { status: "MENUNGGU", total: 500000, donasi: 0 },
+    ],
+    payouts: [
+      mapApiPayoutRow({ id: 1, jumlah: 50000, status: "DICAIRKAN" }),
+      mapApiPayoutRow({ id: 2, jumlah: 30000, status: "MENUNGGU" }),
+      mapApiPayoutRow({ id: 3, jumlah: 40000, status: "DITOLAK" }),
+    ],
+    platformFees: [
+      { id: 1, nama: "Admin", nilaiBiaya: 5000, aktif: true },
+      { id: 2, nama: "Nonaktif", nilaiBiaya: 10000, aktif: false },
+    ],
+  });
+
+  assert.equal(summary.grossEventRevenue, 180000);
+  assert.equal(summary.totalDonasi, 25000);
+  assert.equal(summary.withdrawnAmount, 50000);
+  assert.equal(summary.pendingAmount, 30000);
+  assert.equal(summary.platformFeeTotal, 5000);
+  assert.equal(summary.availableBalance, 95000);
+});
+
+test("mapApiValidationLogRow normalizes check-in audit log entry", () => {
+  const row = mapApiValidationLogRow({
+    id: 9,
+    tiketId: 101,
+    metode: "OTOMATIS",
+    hasil: "DITOLAK",
+    dipindaiPada: "2026-12-28T09:15:00.000Z",
+    pemindai: { id: 3, nama: "Arman EO" },
+    tiket: {
+      id: 101,
+      kodeQr: "PSN-2026-001",
+      namaPemegang: "Arno",
+      itemPesanan: {
+        kategoriTiket: { id: 1, nama: "Reguler" },
+        pesanan: {
+          id: 5,
+          nomorPesanan: "PSN-2026",
+          event: { id: 7, nama: "Long Live" },
+        },
+      },
+    },
+  });
+
+  assert.equal(row.kodeQr, "PSN-2026-001");
+  assert.equal(row.namaPemegang, "Arno");
+  assert.equal(row.kategoriTiket, "Reguler");
+  assert.equal(row.metode, "OTOMATIS");
+  assert.equal(row.hasil, "DITOLAK");
+  assert.equal(row.pemindaiNama, "Arman EO");
+  assert.ok(row.dipindaiLabel.endsWith("WIB"));
 });

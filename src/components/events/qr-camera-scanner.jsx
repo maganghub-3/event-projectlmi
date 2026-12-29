@@ -16,22 +16,38 @@ import {
 } from "lucide-react";
 import Button from "@/components/ui/button";
 
-function playBeep(success = true) {
+function playTone(kind = "success") {
   if (typeof window === "undefined") return;
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = success ? 880 : 320;
-    gain.gain.value = 0.08;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + (success ? 0.12 : 0.22));
-    osc.onended = () => ctx.close().catch(() => null);
+    const now = ctx.currentTime;
+
+    const triggerBeep = (freq, startOffset, duration) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.value = 0.08;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + startOffset);
+      osc.stop(now + startOffset + duration);
+    };
+
+    if (kind === "success") {
+      triggerBeep(880, 0, 0.12);
+      window.setTimeout(() => ctx.close().catch(() => null), 250);
+    } else if (kind === "warning") {
+      // Dua nada pendek tegas untuk peringatan tiket sudah digunakan.
+      triggerBeep(420, 0, 0.11);
+      triggerBeep(340, 0.15, 0.15);
+      window.setTimeout(() => ctx.close().catch(() => null), 420);
+    } else {
+      triggerBeep(260, 0, 0.24);
+      window.setTimeout(() => ctx.close().catch(() => null), 350);
+    }
   } catch {
     // Abaikan jika browser memblokir audio otomatis.
   }
@@ -59,7 +75,9 @@ export default function QrCameraScannerModal({
   const [cameraError, setCameraError] = useState("");
   const [processing, setProcessing] = useState(false);
   const [lastResult, setLastResult] = useState(null);
+  const [flashStatus, setFlashStatus] = useState("");
   const [retryTick, setRetryTick] = useState(0);
+  const flashTimerRef = useRef(0);
 
   useEffect(() => {
     onDetectedRef.current = onDetected;
@@ -101,21 +119,27 @@ export default function QrCameraScannerModal({
       const outcome = await onDetectedRef.current?.(code, { source });
       const normalized = outcome || {
         status: "success",
-        title: "Kode QR terbaca",
+        title: "Kode QR Terbaca",
         detail: code,
         code,
       };
       setLastResult({ ...normalized, code, at: Date.now() });
-      playBeep(normalized.status === "success");
+      setFlashStatus(normalized.status || "success");
+      window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => setFlashStatus(""), 1800);
+      playTone(normalized.status || "success");
     } catch (err) {
       setLastResult({
         status: "error",
-        title: "Validasi gagal",
+        title: "Validasi Tiket Gagal",
         detail: err?.message || "Tidak dapat memproses kode QR ini.",
         code,
         at: Date.now(),
       });
-      playBeep(false);
+      setFlashStatus("error");
+      window.clearTimeout(flashTimerRef.current);
+      flashTimerRef.current = window.setTimeout(() => setFlashStatus(""), 1800);
+      playTone("error");
     } finally {
       processingRef.current = false;
       setProcessing(false);
@@ -126,7 +150,13 @@ export default function QrCameraScannerModal({
   useEffect(() => {
     if (!open) {
       stopCamera();
-      return undefined;
+      lastScannedRef.current = { code: "", at: 0 };
+      window.clearTimeout(flashTimerRef.current);
+      const clearTimer = window.setTimeout(() => {
+        setLastResult(null);
+        setFlashStatus("");
+      }, 0);
+      return () => window.clearTimeout(clearTimer);
     }
 
     let cancelled = false;
@@ -295,13 +325,13 @@ export default function QrCameraScannerModal({
         } else {
           setLastResult({
             status: "error",
-            title: "QR tidak terbaca pada gambar",
+            title: "QR Tidak Terbaca pada Gambar",
             detail:
               "Pastikan gambar menampilkan QR Code e-ticket secara jelas dan tidak terpotong.",
             code: "",
             at: Date.now(),
           });
-          playBeep(false);
+          playTone("error");
         }
       } finally {
         URL.revokeObjectURL(objectUrl);
@@ -389,7 +419,17 @@ export default function QrCameraScannerModal({
           )}
 
           {/* Viewfinder Kamera */}
-          <div className="relative aspect-4/3 w-full overflow-hidden rounded-2xl bg-slate-950">
+          <div
+            className={`relative aspect-4/3 w-full overflow-hidden rounded-2xl bg-slate-950 transition-all duration-200 ${
+              flashStatus === "success"
+                ? "ring-4 ring-emerald-400"
+                : flashStatus === "warning"
+                  ? "ring-4 ring-amber-400"
+                  : flashStatus === "error"
+                    ? "ring-4 ring-rose-500"
+                    : ""
+            }`}
+          >
             <video
               ref={videoRef}
               playsInline
@@ -400,6 +440,38 @@ export default function QrCameraScannerModal({
               }`}
             />
             <canvas ref={canvasRef} className="hidden" aria-hidden="true" />
+
+            {/* Badge Status Cepat di Viewfinder */}
+            {flashStatus && (
+              <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold shadow-lg backdrop-blur-xs ${
+                    flashStatus === "success"
+                      ? "bg-emerald-600/95 text-white"
+                      : flashStatus === "warning"
+                        ? "bg-amber-500/95 text-slate-950"
+                        : "bg-rose-600/95 text-white"
+                  }`}
+                >
+                  {flashStatus === "success" ? (
+                    <>
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Check-in Berhasil
+                    </>
+                  ) : flashStatus === "warning" ? (
+                    <>
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      Tiket Sudah Digunakan
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="h-3.5 w-3.5" />
+                      Tiket Tidak Valid
+                    </>
+                  )}
+                </span>
+              </div>
+            )}
 
             {/* Overlay Bingkai Pemindaian */}
             {cameraState === "ready" && (

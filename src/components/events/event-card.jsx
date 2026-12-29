@@ -1,9 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Calendar, MapPin } from "lucide-react";
-import { isOptimizableImageSrc } from "@/lib/image-utils";
+import { isOptimizableImageSrc, isValidImageSrc } from "@/lib/image-utils";
 import { useClientNow } from "@/lib/use-client-now";
 import { formatEventDateRange, isEventEnded } from "@/features/events/api";
 
@@ -14,13 +15,19 @@ import { formatEventDateRange, isEventEnded } from "@/features/events/api";
  */
 export default function EventCard({ event, className = "", ...props }) {
   const nowMs = useClientNow();
+  const [failedLogoSrc, setFailedLogoSrc] = useState("");
   if (!event) return null;
 
   const ended = isEventEnded(event, nowMs);
   const isFree = Number(event.price || 0) === 0;
   const organizerName =
     event.organizer?.name || event.host || "Penyelenggara LMI";
-  const organizerLogo = event.organizer?.logo || "";
+  const organizerLogo = String(event.organizer?.logo || "").trim();
+  const showOrganizerLogo = Boolean(
+    organizerLogo &&
+      isValidImageSrc(organizerLogo) &&
+      failedLogoSrc !== organizerLogo
+  );
   const locationText =
     event.format === "ONLINE"
       ? "Acara Online"
@@ -70,13 +77,14 @@ export default function EventCard({ event, className = "", ...props }) {
       {/* Konten Kartu: Logo & Nama EO, Nama Acara, Lokasi & Tanggal, Harga */}
       <div className="flex flex-1 flex-col p-3.5">
         <div className="flex items-center gap-1.5 min-w-0">
-          {organizerLogo ? (
+          {showOrganizerLogo ? (
             <Image
               src={organizerLogo}
               alt={organizerName}
               width={20}
               height={20}
               unoptimized={!isOptimizableImageSrc(organizerLogo)}
+              onError={() => setFailedLogoSrc(organizerLogo)}
               className={`h-5 w-5 shrink-0 rounded-full border border-slate-200 bg-white object-cover ${
                 ended ? "grayscale opacity-75" : ""
               }`}

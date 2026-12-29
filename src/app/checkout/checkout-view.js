@@ -9,7 +9,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { HeartHandshake, Tag, Trash2 } from "lucide-react";
 import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
-import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
 import BookingCountdown from "@/components/booking/booking-countdown";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
@@ -927,25 +926,26 @@ export default function CheckoutView() {
                 </form>
               </Form>
 
-              <aside className="lg:col-span-5">
-                <div className="lg:sticky lg:top-24 space-y-4">
+              <aside className="min-w-0 lg:col-span-5 lg:sticky lg:top-24">
+                <div className="space-y-4">
                   <div className="rounded-3xl border border-slate-200/80 bg-white p-6">
                     <h2 className="text-sm font-extrabold text-slate-900">Ringkasan Pesanan</h2>
                     <p className="mt-0.5 font-mono text-[11px] text-slate-400">{order.id}</p>
 
-                    <div className="mt-4 flex gap-3">
-                      <div className="relative flex h-20 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500 text-white/80">
+                    <div className="mt-4 space-y-3">
+                      <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500 text-white/80">
                         {event.image ? (
                           <Image
                             src={event.image}
                             alt={event.alt || event.title}
                             fill
-                            sizes="96px"
+                            loading="eager"
+                            sizes="(max-width: 1024px) 100vw, 420px"
                             unoptimized={!isOptimizableImageSrc(event.image)}
                             className="object-cover"
                           />
                         ) : (
-                          <Icon name="ticket" className="h-6 w-6" />
+                          <Icon name="ticket" className="h-8 w-8" />
                         )}
                       </div>
                       <div className="min-w-0">
@@ -954,7 +954,7 @@ export default function CheckoutView() {
                           {formatEventDateRange(event)} • {event.time}
                         </p>
                         <p className="mt-0.5 truncate text-[11px] text-slate-500">{event.venue}</p>
-                        <p className="mt-1 inline-flex rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
+                        <p className="mt-2 inline-flex rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-bold text-brand-700">
                           {Number(order.qty || 0) > 0
                             ? `${order.ticketTypeName} • ${order.qty} paket`
                             : "Merchandise Saja"}
@@ -1100,8 +1100,6 @@ export default function CheckoutView() {
           </>
         )}
       </main>
-
-      <SiteFooter />
     </div>
   );
 }

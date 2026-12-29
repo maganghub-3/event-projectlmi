@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
-import SiteFooter from "@/components/layout/site-footer";
 import BookingCountdown from "@/components/booking/booking-countdown";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
 import Button from "@/components/ui/button";
@@ -597,8 +596,8 @@ export default function InfaqView() {
               </div>
 
               {/* KOLOM KANAN (DESKTOP): Ringkasan Pesanan + CTA Lanjut / Lewati */}
-              <aside className="min-w-0 lg:col-span-4">
-                <div className="lg:sticky lg:top-24 rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
+              <aside className="min-w-0 lg:col-span-4 lg:sticky lg:top-24">
+                <div className="rounded-2xl sm:rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-xs">
                   <h2 className="text-sm font-extrabold text-slate-900">
                     Ringkasan Pesanan
                   </h2>
@@ -606,29 +605,30 @@ export default function InfaqView() {
                     {order.id}
                   </p>
 
-                  <div className="mt-4 flex gap-3">
-                    <div className="relative flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500 text-white/80">
+                  <div className="mt-4 space-y-3">
+                    <div className="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-2xl bg-linear-to-tr from-brand-800 via-brand-600 to-indigo-500 text-white/80">
                       {event.image ? (
                         <Image
                           src={event.image}
                           alt={event.alt || event.title}
                           fill
-                          sizes="80px"
+                          loading="eager"
+                          sizes="(max-width: 1024px) 100vw, 340px"
                           unoptimized={!isOptimizableImageSrc(event.image)}
                           className="object-cover"
                         />
                       ) : (
-                        <Icon name="ticket" className="h-5 w-5" />
+                        <Icon name="ticket" className="h-7 w-7" />
                       )}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-extrabold text-slate-900">
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold leading-snug text-slate-900">
                         {event.title}
                       </p>
                       <p className="mt-0.5 text-[11px] text-slate-500">
                         {formatDate(event)}
                       </p>
-                      <p className="mt-1 inline-flex max-w-full truncate rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">
+                      <p className="mt-1.5 inline-flex max-w-full truncate rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-bold text-brand-700">
                         {totalTickets > 0
                           ? `${order.ticketTypeName} • ${totalTickets} tiket`
                           : "Merchandise Saja"}
@@ -639,7 +639,7 @@ export default function InfaqView() {
                   <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-4 text-xs">
                     {Number(order.qty || 0) > 0 && (
                       <div className="flex justify-between gap-2 text-slate-600">
-                        <span className="min-w-0 break-words">
+                        <span className="min-w-0 wrap-break-word">
                           {order.ticketTypeName} × {order.qty} paket
                         </span>
                         <span className="shrink-0 font-semibold text-slate-800 tabular-nums">
@@ -658,7 +658,7 @@ export default function InfaqView() {
                         </div>
                         <ul className="space-y-0.5 text-[11px] text-slate-400">
                           {order.addons.map((item, idx) => (
-                            <li key={`${item.addonId || idx}-${item.variant || ""}`} className="break-words">
+                            <li key={`${item.addonId || idx}-${item.variant || ""}`} className="wrap-break-word">
                               • {item.name}
                               {item.variant ? ` (${item.variant})` : ""} ×{item.qty}
                             </li>
@@ -676,7 +676,7 @@ export default function InfaqView() {
                           </span>
                         </div>
                         {activeProgram && (
-                          <p className="mt-0.5 break-words text-[11px] text-emerald-700">
+                          <p className="mt-0.5 wrap-break-word text-[11px] text-emerald-700">
                             {activeProgram.title}
                           </p>
                         )}
@@ -719,15 +719,7 @@ export default function InfaqView() {
                         : "Lanjut ke Pembayaran"}
                     </Button>
 
-                    {infaqAmount > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleSkip}
-                        className="w-full rounded-xl py-2 text-center text-xs font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
-                      >
-                        Lewati infaq, bayar tiket saja
-                      </button>
-                    )}
+                    
                   </div>
                 </div>
               </aside>
@@ -749,8 +741,6 @@ export default function InfaqView() {
           </>
         )}
       </main>
-
-      <SiteFooter />
     </div>
   );
 }

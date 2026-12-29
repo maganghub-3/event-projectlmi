@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import Navbar from "@/app/landing/Navbar";
 import { INITIAL_EVENTS } from "@/app/landing/data";
 import { organizerSlug } from "@/lib/slug";
+import { isValidImageSrc } from "@/lib/image-utils";
 import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
 import { CONTACT_ORGANIZER_CONFIG } from "@/constants/contact-organizer";
 import { getPublicPenyelenggaraBySlug } from "@/features/organizers/api";
@@ -92,6 +93,8 @@ function socialLinksFromHandles(socials = {}) {
 
 export default function OrganizerProfile({ slug }) {
   const nowMs = useClientNow();
+  const [failedLogoSrc, setFailedLogoSrc] = useState("");
+  const [failedBannerSrc, setFailedBannerSrc] = useState("");
   const matched = useSyncExternalStore(
     subscribeProfiles,
     () => getOrganizationBySlug(slug),
@@ -286,6 +289,17 @@ export default function OrganizerProfile({ slug }) {
     nowMs
   );
 
+  const showBanner = Boolean(
+    profile.banner &&
+      isValidImageSrc(profile.banner) &&
+      failedBannerSrc !== profile.banner
+  );
+  const showLogo = Boolean(
+    profile.logo &&
+      isValidImageSrc(profile.logo) &&
+      failedLogoSrc !== profile.logo
+  );
+
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans">
       <Navbar />
@@ -293,15 +307,25 @@ export default function OrganizerProfile({ slug }) {
       <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
         {/* Banner */}
         <div className="mb-6 h-32 w-full overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-brand-600 to-brand-400 sm:h-44">
-          {profile.banner ? (
-            <img src={profile.banner} alt={`Banner ${profile.name}`} className="h-full w-full object-cover" />
+          {showBanner ? (
+            <img
+              src={profile.banner}
+              alt={`Banner ${profile.name}`}
+              onError={() => setFailedBannerSrc(profile.banner)}
+              className="h-full w-full object-cover"
+            />
           ) : null}
         </div>
 
         <section className="flex flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
           <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-36 sm:w-36">
-            {profile.logo ? (
-              <img src={profile.logo} alt={`Logo ${profile.name}`} className="h-full w-full object-cover" />
+            {showLogo ? (
+              <img
+                src={profile.logo}
+                alt={`Logo ${profile.name}`}
+                onError={() => setFailedLogoSrc(profile.logo)}
+                className="h-full w-full object-cover"
+              />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-slate-400">
                 <Icon name="building" className="h-10 w-10" />
@@ -326,7 +350,7 @@ export default function OrganizerProfile({ slug }) {
                 </Badge>
               </span>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-500">
+            <p className="mt-2 text-sm leading-relaxed text-slate-500 wrap-anywhere">
               {profile.description || "Penyelenggara event mitra LMI Event."}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">

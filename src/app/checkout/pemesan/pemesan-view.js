@@ -9,7 +9,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ClipboardList, Shirt } from "lucide-react";
 import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
-import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
 import BookingCountdown from "@/components/booking/booking-countdown";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
@@ -432,6 +431,7 @@ export default function PemesanView() {
                     src={event.image}
                     alt={event.alt || event.title}
                     fill
+                    loading="eager"
                     sizes="(max-width: 640px) 80px, 112px"
                     unoptimized={!isOptimizableImageSrc(event.image)}
                     className="object-cover"
@@ -893,8 +893,8 @@ export default function PemesanView() {
                   </p>
                 </section>
 
-                <aside className="lg:col-span-4">
-                  <div className="lg:sticky lg:top-24 rounded-3xl border border-slate-200/80 bg-white p-6">
+                <aside className="min-w-0 lg:col-span-4 lg:sticky lg:top-24">
+                  <div className="rounded-3xl border border-slate-200/80 bg-white p-6">
                     <h2 className="text-sm font-extrabold text-slate-900">Ringkasan Pesanan</h2>
                     <p className="mt-0.5 font-mono text-[11px] text-slate-400">{order.id}</p>
 
@@ -1055,8 +1055,6 @@ export default function PemesanView() {
         sizeGuide={sizeGuideState?.sizeGuide}
         selectedSize={sizeGuideState?.selectedSize}
       />
-
-      <SiteFooter />
     </div>
   );
 }

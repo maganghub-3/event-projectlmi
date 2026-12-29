@@ -7,6 +7,7 @@ import {
   Ban,
   Copy,
   ExternalLink,
+  Lock,
   MoreVertical,
   PauseCircle,
   PlayCircle,
@@ -43,7 +44,8 @@ import {
   subscribeEvents,
   toWorkspaceEvent,
 } from "@/app/dashboard-eo/_data/event-wizard-store";
-import { deleteBackendEvent } from "@/features/events/api";
+import { deleteBackendEvent, isEventEnded } from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import { unpublishPublicEvent } from "@/lib/public-event-store";
 import {
   buildDailySalesSeries,
@@ -51,6 +53,7 @@ import {
   getEoEventWorkspaceData,
   getEoOrders,
   getEoTickets,
+  getEoTicketValidationLogs,
   mapApiPesananToEoOrderRows,
   mapApiTicketsToAttendeeRows,
   validateEoTicketCheckIn,
@@ -139,6 +142,7 @@ function buildLiveOrderAttendees(slug) {
 export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const router = useRouter();
   const { user } = useRequireRole("organizer");
+  const nowMs = useClientNow();
 
   const wizardRecord = useSyncExternalStore(
     subscribeEvents,
@@ -157,6 +161,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     event: null,
     orders: [],
     attendees: [],
+    validationLogs: [],
     dailySales: [],
     paidSold: 0,
     paidRevenue: 0,
@@ -179,8 +184,11 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     Promise.all([
       getEoOrders().catch(() => []),
       getEoTickets().catch(() => []),
+      getEoTicketValidationLogs({ eventId: remoteNumericId, limit: 100 }).catch(
+        () => ({ data: [] })
+      ),
     ])
-      .then(async ([allOrders, allTickets]) => {
+      .then(async ([allOrders, allTickets, validationRes]) => {
         if (!active) return;
         const matchingOrders = allOrders.filter(
           (o) => Number(o.eventId ?? o.event?.id) === Number(remoteNumericId)
@@ -205,6 +213,9 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
           event: remoteWorkspace,
           orders: mapApiPesananToEoOrderRows(matchingOrders, matchingTickets),
           attendees: mapApiTicketsToAttendeeRows(matchingTickets),
+          validationLogs: Array.isArray(validationRes?.data)
+            ? validationRes.data
+            : [],
           dailySales,
           paidSold,
           paidRevenue,
@@ -266,6 +277,8 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     remoteState.key === remoteKey ? remoteState.attendees : [];
   const serverOrders =
     remoteState.key === remoteKey ? remoteState.orders : [];
+  const validationLogs =
+    remoteState.key === remoteKey ? remoteState.validationLogs : [];
 
   const dedupeById = (rows) => {
     const seen = new Set();
@@ -355,11 +368,13 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
     if (!row) {
       if (!allowDirectServerScan || !remoteNumericId || !cleanCode) {
-        notify.error(`Kode tiket "${cleanCode}" tidak ditemukan pada acara ini.`);
+        notify.error("Tiket tidak valid", {
+          description: `Kode "${cleanCode}" tidak terdaftar pada acara ini.`,
+        });
         return {
           status: "error",
-          title: "Tiket tidak ditemukan",
-          detail: `Kode "${cleanCode}" tidak terdaftar pada acara ini.`,
+          title: "Tiket Tidak Terdaftar",
+          detail: `Kode "${cleanCode}" tidak ditemukan pada daftar peserta acara ini.`,
         };
       }
       try {
@@ -368,18 +383,35 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
         const holder = tiket?.namaPemegang || "Peserta";
         const tier = tiket?.itemPesanan?.kategoriTiket?.nama || "Tiket";
         setReloadTick((n) => n + 1);
-        notify.success(`${holder} (${cleanCode}) berhasil check-in!`);
+        notify.success("Check-in berhasil dikonfirmasi", {
+          description: `${holder} · ${tier} (${cleanCode})`,
+        });
         return {
           status: "success",
-          title: "Check-in berhasil!",
-          detail: `${holder} · ${tier}`,
+          title: "Check-in Berhasil Dikonfirmasi",
+          detail: `${holder} · ${tier} — Peserta dipersilakan masuk.`,
         };
       } catch (err) {
-        const message = err?.message || `Gagal memvalidasi tiket ${cleanCode}.`;
-        notify.error(message);
+        const isConflict = err?.status === 409;
+        const message =
+          err?.message || "Validasi tiket tidak dapat diproses saat ini.";
+        if (isConflict) {
+          setReloadTick((n) => n + 1);
+          notify.warning("Tiket sudah digunakan", {
+            description: `${message} (${cleanCode})`,
+          });
+          return {
+            status: "warning",
+            title: "Check-in Ditolak — Tiket Sudah Digunakan",
+            detail: `${message}. Mohon lakukan verifikasi ulang kepada peserta.`,
+          };
+        }
+        notify.error("Validasi tiket gagal", {
+          description: `${message} (${cleanCode})`,
+        });
         return {
-          status: err?.status === 409 ? "warning" : "error",
-          title: err?.status === 409 ? "Tiket tidak dapat digunakan" : "Validasi gagal",
+          status: "error",
+          title: "Validasi Tiket Gagal",
           detail: message,
         };
       }
@@ -387,31 +419,47 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
     if (row.isServerTicket) {
       if (row.checkedIn) {
-        const detail = `${row.name} (${row.ticketType}) sudah tercatat check-in di server.`;
-        notify.info(
-          `Tiket ${row.id} sudah tercatat check-in di server dan tidak dapat dibatalkan.`
-        );
+        notify.warning("Tiket sudah digunakan", {
+          description: `${row.name} (${row.id}) telah tercatat check-in sebelumnya.`,
+        });
         return {
           status: "warning",
-          title: "Sudah pernah check-in",
-          detail,
+          title: "Check-in Ditolak — Tiket Sudah Digunakan",
+          detail: `${row.name} · ${row.ticketType} telah tercatat masuk sebelumnya. Mohon lakukan verifikasi ulang kepada peserta.`,
         };
       }
       try {
         await validateEoTicketCheckIn({ kodeQr: row.id, metode });
         setReloadTick((n) => n + 1);
-        notify.success(`${row.name} (${row.id}) berhasil check-in!`);
+        notify.success("Check-in berhasil dikonfirmasi", {
+          description: `${row.name} · ${row.ticketType} (${row.id})`,
+        });
         return {
           status: "success",
-          title: "Check-in berhasil!",
-          detail: `${row.name} · ${row.ticketType}`,
+          title: "Check-in Berhasil Dikonfirmasi",
+          detail: `${row.name} · ${row.ticketType} — Peserta dipersilakan masuk.`,
         };
       } catch (err) {
-        const message = err?.message || `Gagal memvalidasi tiket ${row.id}.`;
-        notify.error(message);
+        const isConflict = err?.status === 409;
+        const message =
+          err?.message || "Validasi tiket tidak dapat diproses saat ini.";
+        if (isConflict) {
+          setReloadTick((n) => n + 1);
+          notify.warning("Tiket sudah digunakan", {
+            description: `${row.name} (${row.id}) telah tercatat check-in sebelumnya.`,
+          });
+          return {
+            status: "warning",
+            title: "Check-in Ditolak — Tiket Sudah Digunakan",
+            detail: `${row.name} · ${row.ticketType} telah tercatat masuk sebelumnya. Mohon lakukan verifikasi ulang kepada peserta.`,
+          };
+        }
+        notify.error("Validasi tiket gagal", {
+          description: `${message} (${row.id})`,
+        });
         return {
-          status: err?.status === 409 ? "warning" : "error",
-          title: err?.status === 409 ? "Tiket tidak dapat digunakan" : "Validasi gagal",
+          status: "error",
+          title: "Validasi Tiket Gagal",
           detail: message,
         };
       }
@@ -425,15 +473,23 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
       setAttendeeCheckedIn(row.id, nextState);
       setMockAttendees(getAttendeesByEvent(eventId));
     }
-    notify.toast(
-      nextState
-        ? `${row.name} (${row.id}) ditandai hadir.`
-        : `Status check-in ${row.id} dibatalkan.`
-    );
+    if (nextState) {
+      notify.success("Check-in berhasil dikonfirmasi", {
+        description: `${row.name} · ${row.ticketType} (${row.id})`,
+      });
+    } else {
+      notify.info("Status check-in diperbarui", {
+        description: `Kehadiran ${row.name} (${row.id}) dibatalkan.`,
+      });
+    }
     return {
       status: "success",
-      title: nextState ? "Check-in berhasil!" : "Status check-in dibatalkan",
-      detail: `${row.name} · ${row.ticketType}`,
+      title: nextState
+        ? "Check-in Berhasil Dikonfirmasi"
+        : "Status Check-in Diperbarui",
+      detail: nextState
+        ? `${row.name} · ${row.ticketType} — Peserta dipersilakan masuk.`
+        : `Kehadiran ${row.name} dibatalkan.`,
     };
   };
 
@@ -554,14 +610,24 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     router.push("/dashboard-eo/events");
   };
 
-  const isPublished = ["aktif", "jeda", "ditutup", "selesai"].includes(event.status);
-  const canPauseToggle = event.status === "aktif" || event.status === "jeda" || event.status === "ditutup";
-  const canCancel = event.status !== "draft" && event.status !== "batal";
+  const isEnded = Boolean(
+    event.status === "selesai" ||
+      (["aktif", "jeda", "ditutup"].includes(event.status) &&
+        isEventEnded(event, nowMs))
+  );
+  const displayStatus = isEnded ? "selesai" : event.status;
+  const isPublished = ["aktif", "jeda", "ditutup", "selesai"].includes(displayStatus);
+  const canPauseToggle =
+    !isEnded &&
+    (event.status === "aktif" || event.status === "jeda" || event.status === "ditutup");
+  const canCancel = !isEnded && event.status !== "draft" && event.status !== "batal";
 
   const shared = {
-    event,
+    event: { ...event, status: displayStatus },
     attendees,
     orders: workspaceOrders,
+    validationLogs,
+    onRefreshLogs: () => setReloadTick((n) => n + 1),
     onToggleCheckIn: handleToggleCheckIn,
     onToggleMerchRedeem: handleToggleMerchRedeem,
   };
@@ -584,8 +650,8 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
             <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
               {event.category}
             </span>
-            <Badge variant={getStatusVariant(event.status)}>
-              {getStatusLabel(event.status)}
+            <Badge variant={getStatusVariant(displayStatus)}>
+              {getStatusLabel(displayStatus)}
             </Badge>
           </div>
           <h2 className="mt-1.5 truncate text-2xl font-black tracking-tight text-slate-900">
@@ -600,20 +666,22 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="primary"
-            size="sm"
-            rounded="lg"
-            className="min-h-10"
-            href={
-              isWizard || event.isServerEvent
-                ? `/dashboard-eo/event/${eventId}/edit?step=1`
-                : `/dashboard-eo/event/${eventId}/info`
-            }
-            leftIcon={<Icon name="edit" className="h-4 w-4" />}
-          >
-            Ubah info
-          </Button>
+          {!isEnded && (
+            <Button
+              variant="primary"
+              size="sm"
+              rounded="lg"
+              className="min-h-10"
+              href={
+                isWizard || event.isServerEvent
+                  ? `/dashboard-eo/event/${eventId}/edit?step=1`
+                  : `/dashboard-eo/event/${eventId}/info`
+              }
+              leftIcon={<Icon name="edit" className="h-4 w-4" />}
+            >
+              Ubah info
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -708,24 +776,45 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
       {/* Menu Tingkat 2 ada di sidebar kiri (lihat eo-dashboard-shell.js) */}
 
+      {isEnded && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <p className="leading-relaxed">
+            <strong className="text-slate-800">Acara telah selesai.</strong> Detail acara
+            dikunci untuk menjaga keutuhan riwayat transaksi &amp; e-ticket peserta. Anda tetap
+            dapat meninjau laporan, mengekspor data peserta, atau menggandakan acara ini sebagai
+            acara baru.
+          </p>
+        </div>
+      )}
+
       {tab === "ringkasan" && <RingkasanPanel {...shared} />}
       {tab === "info" && (
         <InfoPanel
-          event={event}
+          event={shared.event}
           isWizard={isWizard}
           bankVerified={bankVerified}
           user={user}
+          readOnly={isEnded}
         />
       )}
-      {tab === "tiket" && <TiketPanel event={event} />}
+      {tab === "tiket" && <TiketPanel event={shared.event} />}
       {tab === "pesanan" && <PesananPanel {...shared} />}
       {tab === "peserta" && <PesertaPanel {...shared} />}
-      {tab === "laporan" && <LaporanPanel {...shared} />}
+      {tab === "laporan" && (
+        <LaporanPanel
+          {...shared}
+          organizationName={
+            orgProfile?.name || user?.name || "Penyelenggara LMI Event"
+          }
+        />
+      )}
       {tab === "pengaturan" && (
         <PengaturanPanel
-          event={event}
+          event={shared.event}
           onEventChange={handleEventChange}
           onDeleted={handleDeleted}
+          readOnly={isEnded}
         />
       )}
     </div>

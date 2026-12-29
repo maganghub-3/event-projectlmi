@@ -394,6 +394,29 @@ export function getOrganizationServerSnapshot(penyelenggaraId) {
   return serverProfileCache.get(key);
 }
 
+const storedProfileCache = new Map();
+
+// Hanya mengembalikan profil jika benar-benar tersimpan di localStorage atau profil bawaan,
+// bukan profil placeholder kosong ("Penyelenggara Event"). Aman dipakai pada halaman publik.
+export function getStoredOrganizationSnapshot(penyelenggaraId) {
+  if (penyelenggaraId == null || penyelenggaraId === "") return null;
+  const raw = readProfilesRaw();
+  const key = `${penyelenggaraId}||${raw ?? "default"}`;
+  if (!storedProfileCache.has(key)) {
+    const stored = raw ? readProfiles()[penyelenggaraId] : null;
+    const hasDefault = Boolean(DEFAULT_PROFILE[penyelenggaraId]);
+    storedProfileCache.set(
+      key,
+      stored || hasDefault ? buildOrganization(penyelenggaraId, stored) : null
+    );
+  }
+  return storedProfileCache.get(key);
+}
+
+export function getStoredOrganizationServerSnapshot() {
+  return null;
+}
+
 export function subscribeProfiles(onChange) {
   profileListeners.add(onChange);
   if (typeof window === "undefined") return () => profileListeners.delete(onChange);

@@ -940,6 +940,14 @@ export async function getPenyelenggaraById(id) {
 
 /**
  * Perbarui profil Penyelenggara via PUT /api/penyelenggara/[id].
+ *
+ * TODO (Backend): Saat ini kolom `penyelenggara.logo` bertipe `VarChar(255)` dan
+ * belum ada endpoint unggah file biner untuk logo/banner EO (berbeda dengan poster
+ * event di `POST /api/events/[id]/poster`). Lihat spesifikasi usulan lengkap di:
+ *   docs/backend-eo-logo-upload.md
+ * Usulan endpoint:
+ *   - POST /api/penyelenggara/[id]/logo  (multipart/form-data, field `logo`)
+ *   - GET  /api/penyelenggara/[id]/logo/file?name=...  (publik, melayani gambar)
  */
 export async function updatePenyelenggaraProfile(
   id,

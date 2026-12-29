@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import Navbar from "@/app/landing/Navbar";
-import SiteFooter from "@/components/layout/site-footer";
 import { BRAND } from "@/constants/brand";
 import TicketResolver from "./ticket-resolver";
 
@@ -23,8 +22,6 @@ export default function TicketTypesPage({ params }) {
       <Suspense fallback={<TicketTypesSkeleton />}>
         <Resolver paramsPromise={params} />
       </Suspense>
-
-      <SiteFooter />
     </div>
   );
 }

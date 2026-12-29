@@ -176,3 +176,37 @@ test("mapEoTypeToBackendJenis and mapCategoryIdsToBackendLabel format payloads f
   assert.equal(mapCategoryIdsToBackendLabel(["kajian", "musik"]), "Kajian & Amal, Musik & Konser");
   assert.equal(mapCategoryIdsToBackendLabel([]), null);
 });
+
+test("mapRemotePenyelenggaraToProfile clears stale local logoData when remote logo exists", () => {
+  const withRemoteLogo = mapRemotePenyelenggaraToProfile(
+    {
+      id: 2,
+      nama: "Laksana Kencana",
+      logo: "/api/penyelenggara/2/logo/file?name=logo.png",
+      status: "AKTIF",
+    },
+    {
+      name: "Laksana Kencana",
+      logo: "",
+      logoData: "data:image/jpeg;base64,old-local-preview",
+    }
+  );
+  assert.equal(withRemoteLogo.logo, "/api/penyelenggara/2/logo/file?name=logo.png");
+  assert.equal(withRemoteLogo.logoData, "");
+
+  const withoutRemoteLogo = mapRemotePenyelenggaraToProfile(
+    {
+      id: 2,
+      nama: "Laksana Kencana",
+      logo: null,
+      status: "AKTIF",
+    },
+    {
+      name: "Laksana Kencana",
+      logo: "",
+      logoData: "data:image/jpeg;base64,local-preview",
+    }
+  );
+  assert.equal(withoutRemoteLogo.logo, "");
+  assert.equal(withoutRemoteLogo.logoData, "data:image/jpeg;base64,local-preview");
+});

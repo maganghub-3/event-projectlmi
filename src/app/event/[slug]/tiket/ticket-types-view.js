@@ -255,6 +255,7 @@ export default function TicketTypesView({ event }) {
               src={event.image}
               alt={event.alt || event.title}
               fill
+              loading="eager"
               sizes="112px"
               unoptimized={!isOptimizableImageSrc(event.image)}
               className="object-cover"
@@ -593,8 +594,8 @@ export default function TicketTypesView({ event }) {
         </section>
 
         {/* Ringkasan & lanjut */}
-        <aside className="lg:col-span-4">
-          <div className="lg:sticky lg:top-24 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        <aside className="min-w-0 lg:col-span-4 lg:sticky lg:top-24">
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
             <h2 className="text-sm font-extrabold text-slate-900">Ringkasan Pesanan</h2>
 
             <div className="mt-4 rounded-2xl bg-brand-50/60 p-4">
@@ -719,13 +720,7 @@ export default function TicketTypesView({ event }) {
                 : "Lanjut Isi Detail Pemesan"}
             </button>
 
-            <Link
-              href={`/event/${event.slug}`}
-              className="mt-3 hidden lg:flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500 hover:text-brand-700"
-            >
-              <Icon name="arrowLeft" className="h-3.5 w-3.5" />
-              Kembali ke detail event
-            </Link>
+            
           </div>
         </aside>
       </div>

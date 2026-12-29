@@ -6,6 +6,7 @@ import {
   slugifyOrganizer,
   validateBank,
   validateDocumentFile,
+  validateLogoUrl,
   validateOrganizerName,
   validateOrganizerSlug,
   validatePublicContact,
@@ -78,4 +79,13 @@ test("dokumen hanya PDF/JPG/PNG maks 5 MB", () => {
   assert.equal(validateDocumentFile({ type: "image/png", size: 1000 }), null);
   assert.ok(validateDocumentFile({ type: "image/webp", size: 1000 }));
   assert.ok(validateDocumentFile({ type: "application/pdf", size: 6 * 1024 * 1024 }));
+});
+
+test("URL logo publik menerima https/http/path relatif <= 255 karakter dan menolak data URI", () => {
+  assert.equal(validateLogoUrl(""), null);
+  assert.equal(validateLogoUrl("https://event.lmizakat.id/logo.png"), null);
+  assert.equal(validateLogoUrl("/api/penyelenggara/2/logo/file?name=a.png"), null);
+  assert.ok(validateLogoUrl("data:image/jpeg;base64,abc"));
+  assert.ok(validateLogoUrl("javascript:alert(1)"));
+  assert.ok(validateLogoUrl(`https://event.lmizakat.id/${"a".repeat(250)}.png`));
 });

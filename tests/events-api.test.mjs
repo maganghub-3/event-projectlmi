@@ -39,7 +39,13 @@ test("mapApiEventToLandingEvent maps real /api/events payload with organizer and
       kategoriEvent: { id: "workshop", label: "Workshop & Kelas" },
     },
     {
-      organizer: { id: 12, nama: "LMI Academy", logo: "" },
+      organizer: {
+        id: 12,
+        nama: "LMI Academy",
+        logo: "/api/penyelenggara/12/logo/file?name=logo.png",
+        kota: "Surabaya",
+        status: "AKTIF",
+      },
       ticketCategories: [
         {
           id: 1,
@@ -67,6 +73,9 @@ test("mapApiEventToLandingEvent maps real /api/events payload with organizer and
   assert.equal(mapped.categoryKey, "workshop");
   assert.equal(mapped.price, 50000);
   assert.equal(mapped.organizer.name, "LMI Academy");
+  assert.equal(mapped.organizer.logo, "/api/penyelenggara/12/logo/file?name=logo.png");
+  assert.equal(mapped.organizer.kota, "Surabaya");
+  assert.equal(mapped.organizer.verified, true);
   assert.equal(mapped.ticketTypes.length, 3);
   assert.equal(mapped.ticketTypes[0].quota, 80);
   assert.equal(mapped.ticketTypes[0].saleStart, "2027-01-01T00:00:00.000Z");
