@@ -2,7 +2,9 @@
 // Semua query Prisma dan transaksi database ditempatkan di sini agar
 // service tetap fokus pada aturan bisnis.
 import { prisma } from "@/lib/prisma";
+import { hashPassword } from "@/lib/auth";
 import { CheckoutError } from "./errors";
+import { DEFAULT_PASSWORD_PEMBELI } from "./akun";
 
 // Status pesanan yang dianggap masih mengunci kuota tiket.
 const STATUS_PESANAN_AKTIF = ["MENUNGGU", "DIBAYAR"];
@@ -57,6 +59,42 @@ export function findBuyerProfile(userId) {
   });
 }
 
+// Cari akun pembeli berdasarkan email; jika belum ada, buat akun PEMBELI
+// otomatis dengan kata sandi default.
+export async function findOrCreatePembeliByEmail(client, { email, nama, noHp }) {
+  const existing = await client.pengguna.findUnique({ where: { email } });
+  if (existing) {
+    if (existing.status !== "AKTIF") {
+      throw new CheckoutError("Akun dengan email ini tidak aktif", 403);
+    }
+    return { pengguna: existing, created: false };
+  }
+
+  try {
+    const created = await client.pengguna.create({
+      data: {
+        nama,
+        email,
+        kataSandiHash: hashPassword(DEFAULT_PASSWORD_PEMBELI),
+        noHp: noHp ?? null,
+        peran: "PEMBELI",
+      },
+    });
+    return { pengguna: created, created: true };
+  } catch (err) {
+    if (err?.code === "P2002") {
+      const retry = await client.pengguna.findUnique({ where: { email } });
+      if (retry) {
+        if (retry.status !== "AKTIF") {
+          throw new CheckoutError("Akun dengan email ini tidak aktif", 403);
+        }
+        return { pengguna: retry, created: false };
+      }
+    }
+    throw err;
+  }
+}
+
 // Menyimpan pesanan, item pesanan, pembayaran, dan increment promo
 // dalam satu transaksi agar semuanya berhasil atau gagal bersama.
 export function createOrderWithPayment({
@@ -66,12 +104,21 @@ export function createOrderWithPayment({
   kodePromoKuota,
   metode,
   total,
+  pembeliAkun,
 }) {
   return prisma.$transaction(async (tx) => {
+    // Resolve/buat akun pembeli dari email, lalu tautkan ke pesanan.
+    const { pengguna, created } = await findOrCreatePembeliByEmail(
+      tx,
+      pembeliAkun,
+    );
+
     // Buat pesanan beserta seluruh item-nya.
     const pesanan = await tx.pesanan.create({
       data: {
         ...pesananData,
+        penggunaId: pengguna.id,
+        akunDibuatOtomatis: created,
         item: { create: itemData },
       },
       include: { item: true },

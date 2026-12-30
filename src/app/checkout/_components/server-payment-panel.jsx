@@ -38,9 +38,9 @@ function formatExpiryWib(iso) {
   return `${formatted.replace(".", ":")} WIB`;
 }
 
-async function syncHoldersToServer(orderId, attendees = []) {
+async function syncHoldersToServer(orderId, attendees = [], orderNumber = null) {
   if (!orderId || !Array.isArray(attendees) || attendees.length === 0) return;
-  const detail = await loadBuyerOrderDetail(orderId).catch(() => null);
+  const detail = await loadBuyerOrderDetail(orderId, orderNumber).catch(() => null);
   const items = Array.isArray(detail?.items) ? detail.items : [];
   if (!items.length) return;
 
@@ -65,7 +65,7 @@ async function syncHoldersToServer(orderId, attendees = []) {
       }
     }
     if (pemegang.length > 0) {
-      await updateBuyerTicketHolders(item.id, pemegang).catch(() => null);
+      await updateBuyerTicketHolders(item.id, pemegang, orderNumber).catch(() => null);
     }
   }
 }
@@ -86,7 +86,8 @@ export default function ServerPaymentPanel({
 
   const payment = paymentOverride ?? initialPayment ?? null;
   const pesananId = pesanan?.rawId ?? pesanan?.id;
-  const orderNumber = pesanan?.nomorPesanan || pesanan?.number || `#${pesananId}`;
+  const nomorPesanan = pesanan?.nomorPesanan || pesanan?.number || null;
+  const orderNumber = nomorPesanan || `#${pesananId}`;
   const expiresAt = pesanan?.kedaluwarsaPada || pesanan?.expiresAt || payment?.expiresAt;
   const instructions = Array.isArray(payment?.instructions) ? payment.instructions : [];
   const redirectUrl = payment?.redirectUrl || null;
@@ -135,7 +136,7 @@ export default function ServerPaymentPanel({
     if (!pesananId || creatingPayment) return;
     setCreatingPayment(true);
     try {
-      const res = await createMidtransPaymentApi(pesananId);
+      const res = await createMidtransPaymentApi(pesananId, nomorPesanan);
       if (res?.payment) {
         setPaymentOverride(res.payment);
         await openPayment(res.payment);
@@ -151,8 +152,8 @@ export default function ServerPaymentPanel({
     if (!pesananId || checkingStatus) return;
     setCheckingStatus(true);
     try {
-      const gatewayRes = await getMidtransStatusApi(pesananId).catch(() => null);
-      const detailRes = await loadBuyerOrderDetail(pesananId).catch(() => null);
+      const gatewayRes = await getMidtransStatusApi(pesananId, nomorPesanan).catch(() => null);
+      const detailRes = await loadBuyerOrderDetail(pesananId, nomorPesanan).catch(() => null);
 
       const gatewayStatus = gatewayRes?.status;
       const detailStatus = detailRes?.status;
@@ -164,7 +165,7 @@ export default function ServerPaymentPanel({
       invalidateBuyerOrdersCache();
 
       if (nextStatus === "DIBAYAR") {
-        await syncHoldersToServer(pesananId, attendees);
+        await syncHoldersToServer(pesananId, attendees, nomorPesanan);
         notify.success("Pembayaran terkonfirmasi! E-ticket kamu sudah aktif.");
         onPaidSuccess?.(detailRes || pesanan);
       } else if (nextStatus === "KEDALUWARSA" || nextStatus === "DIBATALKAN") {
@@ -194,7 +195,7 @@ export default function ServerPaymentPanel({
 
     setCancelling(true);
     try {
-      await cancelBuyerOrder(pesananId);
+      await cancelBuyerOrder(pesananId, nomorPesanan);
       notify.toast("Pesanan berhasil dibatalkan.");
       onCancelSuccess?.();
     } catch (err) {

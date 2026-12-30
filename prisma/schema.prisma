@@ -497,6 +497,8 @@ model Pesanan {
   total           Decimal       @db.Decimal(14, 2)
   status          StatusPesanan @default(MENUNGGU)
   kedaluwarsaPada DateTime?     @map("kedaluwarsa_pada")
+  akunDibuatOtomatis  Boolean   @default(false) @map("akun_dibuat_otomatis")
+  kredensialTerkirimPada DateTime? @map("kredensial_terkirim_pada")
   dibuatPada      DateTime      @default(now()) @map("dibuat_pada")
 
   event      Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)

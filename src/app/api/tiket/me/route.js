@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 import { TIKET_INCLUDE, withQrCode, parseId } from "@/lib/tiket/helpers";
 import { issueTicketsForItems } from "@/lib/tiket/issuance";
 
@@ -50,15 +50,17 @@ export async function GET(request) {
 
 // POST /api/tiket/me: melengkapi/menyimpan data pemegang tiket milik PEMBELI.
 // Tiket sudah terbit otomatis saat pembayaran DIBAYAR; endpoint ini tetap
-// idempoten dan dapat dipanggil untuk mengisi nama/no identitas pemegang.
-// Body: { itemPesananId, pemegang?: [{ nama, noIdentitas }] }
 export async function POST(request) {
-  const { user, response } = requireRole(request, "PEMBELI");
-  if (response) return response;
+  const user = getAuthUser(request);
+  if (user && user.peran !== "PEMBELI") {
+    return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+  }
 
   const body = await request.json().catch(() => null);
   const itemPesananId = parseId(body?.itemPesananId);
   if (!itemPesananId) return badRequest("itemPesananId tidak valid");
+  const nomorPesanan =
+    typeof body?.nomorPesanan === "string" ? body.nomorPesanan : null;
 
   const pemegang = Array.isArray(body?.pemegang) ? body.pemegang : [];
 
@@ -84,7 +86,11 @@ export async function POST(request) {
         { status: 404 },
       );
     }
-    if (item.pesanan.penggunaId !== user.id) {
+    if (user) {
+      if (item.pesanan.penggunaId !== user.id) {
+        return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+      }
+    } else if (!nomorPesanan || item.pesanan.nomorPesanan !== nomorPesanan) {
       return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
     }
     if (item.pesanan.status !== "DIBAYAR") {
@@ -100,7 +106,11 @@ export async function POST(request) {
         orderBy: { id: "asc" },
       });
 
-      for (let index = 0; index < rows.length && index < pemegang.length; index++) {
+      for (
+        let index = 0;
+        index < rows.length && index < pemegang.length;
+        index++
+      ) {
         const person = pemegang[index];
         if (!person || typeof person !== "object") continue;
 

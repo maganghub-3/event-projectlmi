@@ -1,6 +1,7 @@
 ﻿import { randomUUID } from "node:crypto";
 import { buildTicketsPdf } from "./ticket-document.js";
-import { sendTicketEmail } from "../email.js";
+import { sendTicketEmail, sendBuyerAccountCreatedEmail } from "../email.js";
+import { DEFAULT_PASSWORD_PEMBELI, buildLoginUrl } from "../pesanan/akun.js";
 
 function buildKodeQr(nomorPesanan, itemPesananId, urutan) {
   const base = String(nomorPesanan || "TIKET").replace(/[^a-zA-Z0-9-]/g, "");
@@ -59,6 +60,8 @@ export async function sendTicketEmailForPesanan(client, pesananId) {
       namaPembeli: true,
       emailPembeli: true,
       total: true,
+      akunDibuatOtomatis: true,
+      kredensialTerkirimPada: true,
       event: { select: { nama: true, mulaiPada: true, lokasi: true, alamat: true } },
       item: {
         select: {
@@ -76,6 +79,15 @@ export async function sendTicketEmailForPesanan(client, pesananId) {
   if (totalTiket === 0) return { sent: false, reason: "no_tickets" };
 
   const pdfBuffer = await buildTicketsPdf({ pesanan });
+  const akunBaru =
+    pesanan.akunDibuatOtomatis && !pesanan.kredensialTerkirimPada
+      ? {
+          email: pesanan.emailPembeli,
+          password: DEFAULT_PASSWORD_PEMBELI,
+          loginUrl: buildLoginUrl(),
+        }
+      : null;
+
   await sendTicketEmail({
     to: pesanan.emailPembeli,
     namaPembeli: pesanan.namaPembeli,
@@ -87,7 +99,53 @@ export async function sendTicketEmailForPesanan(client, pesananId) {
     lokasi: pesanan.event?.lokasi || pesanan.event?.alamat || "-",
     totalTiket,
     pdfBuffer,
+    akunBaru,
   });
+
+  if (akunBaru) {
+    await client.pesanan.update({
+      where: { id: pesanan.id },
+      data: { kredensialTerkirimPada: new Date() },
+    });
+  }
+
+  return { sent: true };
+}
+
+// Kirim email kredensial saja untuk pesanan dengan akun auto-create yang
+// belum pernah menerima kredensial (mis. pesanan dibatalkan/kedaluwarsa).
+export async function sendPendingCredentialEmailForPesanan(client, pesananId) {
+  const pesanan = await client.pesanan.findUnique({
+    where: { id: pesananId },
+    select: {
+      id: true,
+      namaPembeli: true,
+      emailPembeli: true,
+      akunDibuatOtomatis: true,
+      kredensialTerkirimPada: true,
+    },
+  });
+
+  if (
+    !pesanan?.akunDibuatOtomatis ||
+    pesanan.kredensialTerkirimPada ||
+    !pesanan.emailPembeli
+  ) {
+    return { sent: false };
+  }
+
+  await sendBuyerAccountCreatedEmail({
+    nama: pesanan.namaPembeli,
+    email: pesanan.emailPembeli,
+    password: DEFAULT_PASSWORD_PEMBELI,
+    loginUrl: buildLoginUrl(),
+  });
+
+  await client.pesanan.update({
+    where: { id: pesanan.id },
+    data: { kredensialTerkirimPada: new Date() },
+  });
+
   return { sent: true };
 }
 

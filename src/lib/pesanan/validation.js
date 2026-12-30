@@ -85,6 +85,20 @@ export function validateCreatePesanan(body) {
     items.push({ kategoriTiketId, jumlah, paketBundlingId });
   }
 
+  const emailPembeli =
+    body.emailPembeli == null
+      ? ""
+      : String(body.emailPembeli).trim().toLowerCase();
+  if (emailPembeli && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailPembeli)) {
+    return { error: "emailPembeli tidak valid" };
+  }
+  if (emailPembeli.length > 191) {
+    return { error: "emailPembeli terlalu panjang" };
+  }
+
+  const namaPembeli =
+    body.namaPembeli == null ? "" : String(body.namaPembeli).trim();
+
   // Kembalikan data siap pakai. Field promo dan data pembeli diteruskan
   // apa adanya karena pengolahan lanjutannya dilakukan di service.
   return {
@@ -94,8 +108,8 @@ export function validateCreatePesanan(body) {
       metodePembayaran,
       donasi,
       kodePromo: body.kodePromo,
-      namaPembeli: body.namaPembeli,
-      emailPembeli: body.emailPembeli,
+      namaPembeli,
+      emailPembeli,
       teleponPembeli: body.teleponPembeli,
     },
   };
