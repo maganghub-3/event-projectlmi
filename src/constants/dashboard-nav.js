@@ -122,6 +122,7 @@ export const EO_NAV_ITEMS = [
     items: [
       { id: "overview", label: "Dashboard", href: "/dashboard-eo", icon: "dashboard" },
       { id: "events", label: "Acara Saya", href: "/dashboard-eo/events", icon: "ticket" },
+      { id: "promo", label: "Kode Promo", href: "/dashboard-eo/promo", icon: "sparkles" },
       { id: "transaksi", label: "Pesanan", href: "/dashboard-eo/transaksi", icon: "creditCard" },
       { id: "payout", label: "Keuangan", href: "/dashboard-eo/pencairan", icon: "wallet" },
       { id: "laporan", label: "Laporan", href: "/dashboard-eo/laporan", icon: "chartBar" },

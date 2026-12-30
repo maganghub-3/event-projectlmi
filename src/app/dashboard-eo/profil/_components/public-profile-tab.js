@@ -149,6 +149,30 @@ export default function PublicProfileTab({
               <span className="block text-[11px] text-slate-400">
                 JPG/PNG/WebP, maksimal 2 MB, rasio persegi.
               </span>
+              <label className="mt-2 block space-y-1">
+                <span className="text-[11px] font-semibold text-slate-600">
+                  Atau URL logo publik (tersimpan di server, maks. 255 karakter)
+                </span>
+                <Input
+                  value={draft.logo ?? ""}
+                  onChange={(event) => {
+                    onSetField("logo", event.target.value);
+                    if (draft.logoData) onSetField("logoData", "");
+                  }}
+                  className="h-9 rounded-xl text-xs"
+                  maxLength={255}
+                  placeholder="https://domain.id/logo-eo.png"
+                />
+              </label>
+              {String(draft.logoData || "").startsWith("data:") && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                  File logo dari perangkat sementara hanya tampil di browser ini
+                  karena endpoint unggah file logo backend (
+                  <code className="font-semibold">POST /api/penyelenggara/[id]/logo</code>
+                  ) belum tersedia. Untuk menampilkan logo di server saat ini,
+                  isi <strong>URL logo publik</strong> di atas.
+                </p>
+              )}
               <InlineError message={fieldErrors.logo} />
             </div>
 
@@ -205,6 +229,12 @@ export default function PublicProfileTab({
                   </Button>
                 )}
               </div>
+              {String(draft.bannerData || "").startsWith("data:") && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] leading-relaxed text-amber-800">
+                  Banner profil sementara tersimpan lokal di browser ini
+                  (menunggu dukungan kolom &amp; unggah banner di backend).
+                </p>
+              )}
             </div>
           </div>
 

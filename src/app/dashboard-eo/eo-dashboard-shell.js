@@ -38,6 +38,7 @@ import {
 const SECTION_TITLES = {
   overview: "Dashboard",
   events: "Acara Saya",
+  promo: "Kode Promo",
   transaksi: "Pesanan",
   payout: "Keuangan",
   laporan: "Laporan",

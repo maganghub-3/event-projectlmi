@@ -67,6 +67,9 @@ export function mapApiEvent(apiEvent) {
     slug: buildEventSlug(apiEvent),
     title: apiEvent.nama || "Acara",
     venue: apiEvent.lokasi || "",
+    city: apiEvent.kota || apiEvent.city || "",
+    image: apiEvent.poster || apiEvent.image || "",
+    mapUrl: apiEvent.googleMapsLink || apiEvent.mapUrl || "",
     startAt: apiEvent.mulaiPada || null,
     endAt: apiEvent.selesaiPada || null,
     timezone,
@@ -174,6 +177,64 @@ export function mapApiPesananToOrder(pesanan) {
 const ORDERS_CACHE_TTL_MS = 15_000;
 let cachedOrdersSummary = { key: "", at: 0, data: null, promise: null };
 let cachedOrdersDetailed = { key: "", at: 0, data: null, promise: null };
+const eventMetaCache = new Map();
+
+async function fetchPublicEventMeta(eventId) {
+  const numId = Number(eventId);
+  if (!Number.isInteger(numId) || numId <= 0) return null;
+  if (eventMetaCache.has(numId)) return eventMetaCache.get(numId);
+
+  const promise = fetch(`/api/events/${encodeURIComponent(numId)}`, {
+    cache: "no-store",
+  })
+    .then(async (res) => {
+      if (!res.ok) return null;
+      const ev = await res.json().catch(() => null);
+      if (!ev || !ev.id) return null;
+      return {
+        poster: ev.poster || "",
+        kota: ev.kota || "",
+        alamat: ev.alamat || "",
+        googleMapsLink: ev.googleMapsLink || "",
+        mulaiPada: ev.mulaiPada || null,
+        selesaiPada: ev.selesaiPada || null,
+        timezone: ev.timezone || "Asia/Jakarta",
+        format: ev.format || "OFFLINE",
+        organizerName: ev.penyelenggara?.nama || "",
+      };
+    })
+    .catch(() => null);
+
+  eventMetaCache.set(numId, promise);
+  const resolved = await promise;
+  if (resolved) {
+    eventMetaCache.set(numId, resolved);
+  } else {
+    eventMetaCache.delete(numId);
+  }
+  return resolved;
+}
+
+function mergeEventWithMeta(event, meta) {
+  if (!event || !meta) return event;
+  const timezone = event.timezone || meta.timezone || "Asia/Jakarta";
+  const startAt = event.startAt || meta.mulaiPada || null;
+  return {
+    ...event,
+    poster: event.poster || meta.poster || "",
+    image: event.image || meta.poster || "",
+    city: event.city || meta.kota || "",
+    kota: event.kota || meta.kota || "",
+    address: event.address || meta.alamat || "",
+    mapUrl: event.mapUrl || meta.googleMapsLink || "",
+    startAt,
+    endAt: event.endAt || meta.selesaiPada || null,
+    timezone,
+    time: event.time || formatEventTime(startAt, timezone),
+    format: event.format || meta.format || "OFFLINE",
+    organizerName: event.organizerName || meta.organizerName || "",
+  };
+}
 
 export function invalidateBuyerOrdersCache() {
   cachedOrdersSummary = { key: "", at: 0, data: null, promise: null };
@@ -249,7 +310,27 @@ export async function loadBuyerOrders(
       })
     );
 
-    return enriched.filter(Boolean);
+    const mappedList = enriched.filter(Boolean);
+    const uniqueEventIds = Array.from(
+      new Set(
+        mappedList
+          .map((ord) => ord.event?.id)
+          .filter((id) => Number.isInteger(Number(id)) && Number(id) > 0)
+      )
+    );
+    if (uniqueEventIds.length > 0) {
+      const metaEntries = await Promise.all(
+        uniqueEventIds.map(async (eid) => [Number(eid), await fetchPublicEventMeta(eid)])
+      );
+      const metaById = new Map(metaEntries);
+      return mappedList.map((ord) =>
+        ord.event?.id
+          ? { ...ord, event: mergeEventWithMeta(ord.event, metaById.get(Number(ord.event.id))) }
+          : ord
+      );
+    }
+
+    return mappedList;
   })();
 
   cacheBucket.key = cacheKey;
@@ -323,7 +404,11 @@ export async function loadBuyerTicketDetail(ticketId) {
   const raw = json.data || json;
   const itemPesanan = raw.itemPesanan || null;
   const pesanan = itemPesanan?.pesanan || null;
-  const event = mapApiEvent(pesanan?.event);
+  let event = mapApiEvent(pesanan?.event);
+  if (event?.id && !event.image) {
+    const meta = await fetchPublicEventMeta(event.id);
+    event = mergeEventWithMeta(event, meta);
+  }
   return {
     id: raw.id,
     code: raw.kodeQr,

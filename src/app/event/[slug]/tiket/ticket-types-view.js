@@ -14,7 +14,7 @@ import SizeGuideModal, {
   SizeGuideTrigger,
 } from "@/components/booking/size-guide-modal";
 import { isOptimizableImageSrc } from "@/lib/image-utils";
-import { formatEventDateRange } from "@/features/events/api";
+import { formatEventDateRange, isEventEnded } from "@/features/events/api";
 import { availableTickets, createDraft, soldAddonsCount } from "@/lib/booking-store";
 
 const MONTH_NAMES = {
@@ -34,6 +34,7 @@ export default function TicketTypesView({ event }) {
   const [selectedTypeId, setSelectedTypeId] = useState("");
   const [qty, setQty] = useState(0);
   const [available, setAvailable] = useState(event.spotsLeft);
+  const [nowMs, setNowMs] = useState(0);
   const [addonSoldMap, setAddonSoldMap] = useState({});
   // Key: `${addon.id}::${variant}` -> qty
   const [addonCart, setAddonCart] = useState({});
@@ -46,6 +47,7 @@ export default function TicketTypesView({ event }) {
   useEffect(() => {
     Promise.resolve().then(() => {
       setAvailable(availableTickets(event));
+      setNowMs(Date.now());
       const nextMap = {};
       (event.addons || []).forEach((addon) => {
         nextMap[addon.id] = soldAddonsCount(event.slug, addon.id);
@@ -53,6 +55,11 @@ export default function TicketTypesView({ event }) {
       setAddonSoldMap(nextMap);
     });
   }, [event]);
+
+  const eventEnded =
+    nowMs > 0
+      ? isEventEnded(event, nowMs)
+      : String(event.status || "").toUpperCase() === "ENDED";
 
   const ticketTypes = event.ticketTypes || [];
   const selectedType =
@@ -125,6 +132,52 @@ export default function TicketTypesView({ event }) {
   const canContinue = (qty > 0 && qty <= maxQty && Boolean(selectedType)) || totalAddonQty > 0;
   const formattedDate = `${event.day} ${MONTH_NAMES[event.month] || event.month} ${event.year}`;
 
+  // Acara sudah berakhir: kunci pemesanan tiket dan merchandise.
+  if (eventEnded) {
+    return (
+      <main className="max-w-3xl mx-auto w-full px-4 sm:px-6 py-10 pb-16">
+        <Link
+          href={`/event/${event.slug}`}
+          className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-700 hover:underline"
+        >
+          <Icon name="arrowLeft" className="h-4 w-4" />
+          Kembali ke Detail Event
+        </Link>
+
+        <div className="mt-6 rounded-3xl border border-slate-200 bg-slate-50/80 p-8 text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-200 text-slate-600">
+            <Icon name="calendar" className="h-7 w-7" />
+          </div>
+          <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-slate-900 px-3 py-1 text-[11px] font-bold text-white">
+            Acara Telah Berakhir
+          </span>
+          <h1 className="mt-3 text-xl font-extrabold text-slate-800">
+            Pemesanan tiket sudah ditutup
+          </h1>
+          <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
+            <span className="font-semibold text-slate-700">{event.title}</span> sudah selesai
+            dilaksanakan ({formatEventDateRange(event)}). Anda masih dapat melihat detail
+            acara atau menjelajahi acara aktif lainnya.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              href={`/event/${event.slug}`}
+              className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:bg-slate-100"
+            >
+              Lihat Detail Acara
+            </Link>
+            <Link
+              href="/explore"
+              className="inline-flex items-center justify-center rounded-xl bg-brand-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-brand-800"
+            >
+              Jelajahi Acara Lain
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   // Tidak ada tiket DAN tidak ada merchandise yang bisa dibeli.
   if (ticketTypes.length === 0 && eventAddons.length === 0) {
     return (
@@ -156,6 +209,10 @@ export default function TicketTypesView({ event }) {
   }
 
   const handleContinue = () => {
+    if (isEventEnded(event)) {
+      notify.error("Acara ini telah berakhir. Pemesanan tiket sudah ditutup.");
+      return;
+    }
     if (qty > 0 && qty > maxQty) {
       notify.error("Maaf, jumlah tiket yang dipilih melebihi ketersediaan saat ini.");
       return;
@@ -198,6 +255,7 @@ export default function TicketTypesView({ event }) {
               src={event.image}
               alt={event.alt || event.title}
               fill
+              loading="eager"
               sizes="112px"
               unoptimized={!isOptimizableImageSrc(event.image)}
               className="object-cover"
@@ -536,8 +594,8 @@ export default function TicketTypesView({ event }) {
         </section>
 
         {/* Ringkasan & lanjut */}
-        <aside className="lg:col-span-4">
-          <div className="lg:sticky lg:top-24 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+        <aside className="min-w-0 lg:col-span-4 lg:sticky lg:top-24">
+          <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
             <h2 className="text-sm font-extrabold text-slate-900">Ringkasan Pesanan</h2>
 
             <div className="mt-4 rounded-2xl bg-brand-50/60 p-4">
@@ -662,13 +720,7 @@ export default function TicketTypesView({ event }) {
                 : "Lanjut Isi Detail Pemesan"}
             </button>
 
-            <Link
-              href={`/event/${event.slug}`}
-              className="mt-3 hidden lg:flex items-center justify-center gap-1.5 text-xs font-bold text-slate-500 hover:text-brand-700"
-            >
-              <Icon name="arrowLeft" className="h-3.5 w-3.5" />
-              Kembali ke detail event
-            </Link>
+            
           </div>
         </aside>
       </div>

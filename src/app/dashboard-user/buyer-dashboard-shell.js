@@ -112,9 +112,9 @@ export default function BuyerDashboardShell({ children }) {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F6F9] text-slate-800 font-sans selection:bg-brand-200 selection:text-brand-900">
+    <div className="min-h-screen flex flex-col bg-[#F4F6F9] text-slate-800 font-sans selection:bg-brand-200 selection:text-brand-900 print:bg-white">
       {/* 1. PROFILE HERO BANNER */}
-      <section className="relative overflow-hidden bg-linear-to-r from-brand-800 via-brand-700 to-brand-600 text-white">
+      <section className="relative overflow-hidden bg-linear-to-r from-brand-800 via-brand-700 to-brand-600 text-white print:hidden">
         {/* Dekorasi halus */}
         <div
           aria-hidden="true"
@@ -235,7 +235,7 @@ export default function BuyerDashboardShell({ children }) {
       </section>
 
       {/* 2. HORIZONTAL TAB NAVIGATION BAR */}
-      <div className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xs">
+      <div className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md shadow-2xs print:hidden">
         <div className="mx-auto max-w-5xl px-4 sm:px-6">
           <nav
             aria-label="Menu akun pembeli"
@@ -283,7 +283,7 @@ export default function BuyerDashboardShell({ children }) {
       </div>
 
       {/* 3. MAIN CENTERED CONTENT */}
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-10">
+      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-10 print:p-0">
         {user?.demo && (
           <p className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs sm:text-sm font-medium text-amber-900">
             Mode contoh aktif. Pesanan dan tiket di halaman ini adalah data simulasi.

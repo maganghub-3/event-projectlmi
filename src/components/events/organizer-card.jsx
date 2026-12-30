@@ -6,6 +6,7 @@ import Link from "next/link";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
 import { organizerSlug } from "@/lib/slug";
+import { isValidImageSrc } from "@/lib/image-utils";
 import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
 import { CONTACT_ORGANIZER_CONFIG } from "@/constants/contact-organizer";
 
@@ -67,6 +68,9 @@ export default function OrganizerCard({
     (contactChannels.displayRole || "").trim() ||
     CONTACT_ORGANIZER_CONFIG.defaultDisplayRole;
   const whatsappUrl = !contactHidden ? contactChannels.whatsappUrl || "" : "";
+  const safeLogoSrc = isValidImageSrc(organizer.logo)
+    ? String(organizer.logo).trim()
+    : "/images/LMIbiru.png";
 
   return (
     <div
@@ -111,7 +115,7 @@ export default function OrganizerCard({
             className="flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 transition hover:border-brand-300"
           >
             <img
-              src={organizer.logo || "/images/LMIbiru.png"}
+              src={safeLogoSrc}
               alt={`Logo penyelenggara ${organizer.name || "LMI Event"}`}
               width={52}
               height={52}
@@ -126,7 +130,7 @@ export default function OrganizerCard({
         ) : (
           <div className="flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
             <img
-              src={organizer.logo || "/images/LMIbiru.png"}
+              src={safeLogoSrc}
               alt={`Logo penyelenggara ${organizer.name || "LMI Event"}`}
               width={52}
               height={52}
@@ -167,7 +171,7 @@ export default function OrganizerCard({
 
       {/* Deskripsi Singkat Organisasi */}
       {organizer.tagline || organizer.description ? (
-        <p className="mt-3.5 line-clamp-2 text-xs leading-relaxed text-slate-500">
+        <p className="mt-3.5 line-clamp-2 text-xs leading-relaxed text-slate-500 wrap-anywhere">
           {organizer.tagline || organizer.description}
         </p>
       ) : null}

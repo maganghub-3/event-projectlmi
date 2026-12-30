@@ -4,6 +4,24 @@ const OPTIMIZABLE_REMOTE_HOSTS = new Set([
 ]);
 
 /**
+ * Memastikan string sumber gambar aman dirender oleh `<Image>` / `<img>`
+ * (path relatif diawali `/`, URL `http(s)://`, `data:image/...`, atau `blob:`).
+ */
+export function isValidImageSrc(src) {
+  if (!src || typeof src !== "string") return false;
+  const trimmed = src.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+  if (trimmed.startsWith("data:image/") || trimmed.startsWith("blob:")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Menentukan apakah URL gambar aman dioptimalkan melalui `/_next/image`.
  * - Path lokal raster (`/images/...` selain `.svg`) → true
  * - Host eksternal yang terdaftar di `next.config.mjs` (`remotePatterns`) → true

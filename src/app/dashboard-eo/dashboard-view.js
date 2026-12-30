@@ -15,11 +15,10 @@ import {
 } from "@/components/ui/select";
 import notify from "@/lib/sweetalert";
 import { escapeHtml } from "@/lib/auth-utils";
+import { downloadCsv, formatFilenameDate } from "@/lib/export-csv";
+import { exportEoSummaryPdf } from "@/lib/export-pdf";
 import { useRequireRole } from "@/lib/useRequireRole";
 import {
-  EO_DEMOGRAPHICS,
-  EO_FINANCE_SUMMARY,
-  EO_PAYOUT_HISTORY,
   EO_TASKS,
   duplicateEvent,
   formatRupiah,
@@ -33,9 +32,14 @@ import {
   updateEvent,
 } from "@/app/dashboard-eo/_data/eo-dashboard-data";
 import {
+  computeEoFinanceSummary,
+  createEoPayout,
+  getActivePlatformFees,
   getEoDashboardOverviewData,
+  getEoPayouts,
   validateEoTicketCheckIn,
 } from "@/features/events/eo-api";
+import { getPenyelenggaraById } from "@/features/organizers/api";
 import { SalesChart } from "./event/[id]/event-panels";
 import ProfileView from "./profile-view";
 import { maskBankNumber } from "@/lib/organizer-profile-config";
@@ -59,6 +63,35 @@ function getOrderStatusBadgeVariant(status) {
   if (status === "DIBATALKAN") return "destructive";
   return "secondary";
 }
+
+function buildDistribution(rows, getLabel, getWeight = () => 1) {
+  const counts = new Map();
+  let total = 0;
+  for (const row of rows) {
+    const label = String(getLabel(row) || "").trim();
+    if (!label || label === "-") continue;
+    const weight = Math.max(0, Number(getWeight(row) || 0));
+    if (weight <= 0) continue;
+    counts.set(label, (counts.get(label) || 0) + weight);
+    total += weight;
+  }
+  if (total <= 0) return [];
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([label, count]) => ({
+      label,
+      count,
+      value: Math.round((count / total) * 100),
+    }));
+}
+
+const ORDER_STATUS_DISPLAY = {
+  DIBAYAR: "Dibayar",
+  MENUNGGU: "Menunggu",
+  DIBATALKAN: "Dibatalkan",
+  KEDALUWARSA: "Kedaluwarsa",
+};
 
 function PageHeader({ label, title, description, children }) {
   return (
@@ -116,11 +149,18 @@ export default function DashboardView({ section, initialTab }) {
   );
   const [reloadTick, setReloadTick] = useState(0);
   const [checkingInId, setCheckingInId] = useState(null);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [payoutAmount, setPayoutAmount] = useState("");
+  const [submittingPayout, setSubmittingPayout] = useState(false);
   const [apiState, setApiState] = useState({
     loadedKey: "",
     events: [],
     orderRows: [],
+    rawOrders: [],
     dailySales: [],
+    payouts: [],
+    platformFees: [],
+    organizerRemote: null,
     error: "",
   });
 
@@ -137,14 +177,29 @@ export default function DashboardView({ section, initialTab }) {
   useEffect(() => {
     if (!targetKey) return;
     let active = true;
-    getEoDashboardOverviewData()
-      .then((data) => {
+    const isFinanceSection = section === "pencairan";
+
+    Promise.all([
+      getEoDashboardOverviewData(),
+      isFinanceSection ? getEoPayouts().catch(() => []) : Promise.resolve([]),
+      isFinanceSection
+        ? getActivePlatformFees().catch(() => [])
+        : Promise.resolve([]),
+      isFinanceSection && Number(ownerId) > 0
+        ? getPenyelenggaraById(Number(ownerId)).catch(() => null)
+        : Promise.resolve(null),
+    ])
+      .then(([data, payouts, platformFees, organizerRemote]) => {
         if (!active) return;
         setApiState({
           loadedKey: targetKey,
           events: data.events,
           orderRows: data.orderRows,
+          rawOrders: data.rawOrders || [],
           dailySales: data.dailySales,
+          payouts: Array.isArray(payouts) ? payouts : [],
+          platformFees: Array.isArray(platformFees) ? platformFees : [],
+          organizerRemote: organizerRemote || null,
           error: "",
         });
       })
@@ -159,7 +214,7 @@ export default function DashboardView({ section, initialTab }) {
     return () => {
       active = false;
     };
-  }, [targetKey]);
+  }, [ownerId, section, targetKey]);
 
   const isLoadingApi = Boolean(targetKey && apiState.loadedKey !== targetKey);
 
@@ -215,11 +270,15 @@ export default function DashboardView({ section, initialTab }) {
         return;
       }
       if (row.checkedIn) {
-        notify.info("Seluruh tiket pada pesanan ini sudah tercatat hadir di server.");
+        notify.warning("Tiket sudah digunakan", {
+          description: "Seluruh tiket pada pesanan ini telah tercatat check-in sebelumnya.",
+        });
         return;
       }
       if (!row.firstTicketCode) {
-        notify.info("Kode tiket belum tersedia. Buka detail acara untuk memeriksa daftar peserta.");
+        notify.info("Kode tiket belum tersedia", {
+          description: "Buka halaman detail acara untuk memeriksa daftar peserta.",
+        });
         return;
       }
 
@@ -230,9 +289,20 @@ export default function DashboardView({ section, initialTab }) {
           metode: "MANUAL",
         });
         setReloadTick((t) => t + 1);
-        notify.toast(`Check-in ${row.firstTicketCode} berhasil dicatat.`);
+        notify.success("Check-in berhasil dikonfirmasi", {
+          description: `${row.name} (${row.firstTicketCode})`,
+        });
       } catch (err) {
-        notify.error(err?.message || "Gagal mencatat check-in peserta.");
+        if (err?.status === 409) {
+          setReloadTick((t) => t + 1);
+          notify.warning("Tiket sudah digunakan", {
+            description: `${err?.message || "Tiket telah tercatat check-in sebelumnya."} (${row.firstTicketCode})`,
+          });
+        } else {
+          notify.error("Validasi tiket gagal", {
+            description: err?.message || "Gagal mencatat check-in peserta.",
+          });
+        }
       } finally {
         setCheckingInId(null);
       }
@@ -244,25 +314,67 @@ export default function DashboardView({ section, initialTab }) {
     notify.toast(`Status check-in ${orderId} diperbarui`);
   };
 
-  const handlePayout = async (event) => {
-    if (event.balance <= 0) {
-      notify.info("Event ini belum memiliki saldo untuk dicairkan.");
+  const financeSummary = useMemo(
+    () =>
+      computeEoFinanceSummary({
+        orders: apiState.rawOrders,
+        payouts: apiState.payouts,
+        platformFees: apiState.platformFees,
+      }),
+    [apiState.payouts, apiState.platformFees, apiState.rawOrders]
+  );
+
+  const handleRequestPayout = async (e) => {
+    e?.preventDefault?.();
+    if (submittingPayout) return;
+
+    const amount = Number(String(payoutAmount || "").replace(/[^\d.]/g, ""));
+    if (!Number.isFinite(amount) || amount <= 0) {
+      notify.error("Masukkan nominal penarikan yang valid (lebih dari Rp 0).");
+      return;
+    }
+    if (amount > financeSummary.availableBalance) {
+      notify.error(
+        `Nominal melebihi saldo tersedia (${formatRupiah(financeSummary.availableBalance)}).`
+      );
+      return;
+    }
+
+    const remoteOrg = apiState.organizerRemote;
+    const localOrg = getOrganization(ownerId);
+    const bankName = remoteOrg?.namaBank || localOrg?.bank?.name || "";
+    const bankNumber = remoteOrg?.nomorRekening || localOrg?.bank?.number || "";
+    const bankHolder = remoteOrg?.namaPemilikRekening || localOrg?.bank?.holder || "";
+
+    if (!bankName || !bankNumber || !bankHolder) {
+      notify.warning(
+        "Data rekening belum lengkap. Lengkapi rekening organisasi di menu Profil Organisasi terlebih dahulu."
+      );
       return;
     }
 
     const confirmed = await notify.confirm({
-      title: "Ajukan Pencairan Dana?",
-      html: `<p>Dana sebesar <strong>${formatRupiah(event.balance)}</strong> dari event <strong>${escapeHtml(
-        event.title
-      )}</strong> akan ditransfer ke rekening BCA •••• 4821.</p>`,
-      confirmText: "Ya, Cairkan",
+      title: "Ajukan Penarikan Dana?",
+      html: `<p>Dana sebesar <strong>${formatRupiah(amount)}</strong> akan diajukan ke rekening <strong>${escapeHtml(
+        bankName
+      )}</strong> (${escapeHtml(maskBankNumber(bankNumber))}) a.n. <strong>${escapeHtml(
+        bankHolder
+      )}</strong>.</p>`,
+      confirmText: "Ya, Ajukan Penarikan",
       cancelText: "Batal",
     });
+    if (!confirmed) return;
 
-    if (confirmed) {
-      updateEvent(event.id, { balance: 0 });
-      setLocalEvents(getEventsSnapshot(ownerId));
-      notify.success(`Pencairan dana event "${event.title}" diajukan.`);
+    setSubmittingPayout(true);
+    try {
+      await createEoPayout({ jumlah: amount });
+      setPayoutAmount("");
+      setReloadTick((t) => t + 1);
+      notify.success("Pengajuan penarikan dana berhasil dikirim ke Super Admin.");
+    } catch (err) {
+      notify.error(err?.message || "Gagal mengajukan penarikan dana.");
+    } finally {
+      setSubmittingPayout(false);
     }
   };
 
@@ -317,27 +429,92 @@ export default function DashboardView({ section, initialTab }) {
   };
 
   const exportOrdersCSV = () => {
-    const header = ["Kode", "Tanggal", "Pembeli", "Email", "Acara", "Tiket", "Total", "Status"];
-    const rows = orderRows.map((row) => [
-      row.id,
-      row.orderDate,
-      row.name,
-      row.email,
-      eventTitleById.get(row.eventId) ?? row.eventTitle ?? "-",
-      row.qty,
-      row.total,
-      resolveOrderStatus(row),
-    ]);
-    const csv = [header, ...rows]
-      .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "laporan-pesanan-eo.csv";
-    link.click();
-    URL.revokeObjectURL(url);
-    notify.toast("Laporan pesanan diekspor ke CSV.");
+    const sourceRows = section === "transaksi" ? orderRows : attendees;
+    if (!sourceRows.length) {
+      notify.info("Belum ada data pesanan untuk diekspor.");
+      return;
+    }
+
+    const headers = [
+      "No",
+      "Kode Pesanan",
+      "Tanggal",
+      "Pembeli",
+      "Email",
+      "Acara",
+      "Jenis Tiket",
+      "Jumlah Tiket",
+      "Metode Bayar",
+      "Total (Rp)",
+      "Status Pembayaran",
+      "Check-in",
+    ];
+    const rows = sourceRows.map((row, idx) => {
+      const status = resolveOrderStatus(row);
+      return [
+        idx + 1,
+        row.id || "-",
+        row.orderDate || "-",
+        row.name || "-",
+        row.email || "-",
+        eventTitleById.get(row.eventId) ?? row.eventTitle ?? "-",
+        row.ticketType || "Tiket",
+        Number(row.qty || 1),
+        row.payment || "-",
+        Number(row.total || 0),
+        ORDER_STATUS_DISPLAY[status] || status,
+        row.checkedIn ? "Sudah Masuk" : "Belum Masuk",
+      ];
+    });
+
+    downloadCsv({
+      filename: `laporan-pesanan-eo-${formatFilenameDate()}.csv`,
+      headers,
+      rows,
+    });
+    notify.success("Laporan pesanan CSV berhasil diunduh.");
+  };
+
+  const exportSummaryPDF = async () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      const org = ownerId ? getOrganization(ownerId) : null;
+      const orgName = org?.name || user?.name || "Penyelenggara LMI Event";
+      const paymentDistribution = buildDistribution(
+        attendees.filter((row) => resolveOrderStatus(row) === "DIBAYAR"),
+        (row) => row.payment || "Lainnya"
+      );
+
+      await exportEoSummaryPdf({
+        organizationName: orgName,
+        stats: {
+          totalRevenue,
+          totalSold,
+          totalOrders: attendees.length,
+          totalEvents: events.length,
+        },
+        events: events.map((ev) => ({
+          ...ev,
+          statusLabel: getStatusLabel(ev.status),
+        })),
+        orders: attendees.map((row) => {
+          const status = resolveOrderStatus(row);
+          return {
+            ...row,
+            eventTitle: eventTitleById.get(row.eventId) ?? row.eventTitle ?? "-",
+            orderStatus: status,
+            statusLabel: ORDER_STATUS_DISPLAY[status] || status,
+          };
+        }),
+        paymentDistribution,
+      });
+      notify.success("Laporan PDF berhasil diunduh.");
+    } catch (err) {
+      notify.error(err?.message || "Gagal membuat file PDF laporan.");
+    } finally {
+      setExportingPdf(false);
+    }
   };
 
   const createButton = (
@@ -584,7 +761,7 @@ export default function DashboardView({ section, initialTab }) {
                     </div>
                     <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
-                        className="h-full rounded-full bg-gradient-to-r from-brand-600 to-brand-500"
+                        className="h-full rounded-full bg-linear-to-r from-brand-600 to-brand-500"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -848,116 +1025,340 @@ export default function DashboardView({ section, initialTab }) {
 
   /* -------------------------------- KEUANGAN ------------------------------ */
   if (section === "pencairan") {
-    const bank = getOrganization(ownerId)?.bank ?? EO_FINANCE_SUMMARY.bank;
+    const remoteOrg = apiState.organizerRemote;
+    const localOrg = getOrganization(ownerId);
+    const bank = {
+      name: remoteOrg?.namaBank || localOrg?.bank?.name || "",
+      number: remoteOrg?.nomorRekening || localOrg?.bank?.number || "",
+      holder: remoteOrg?.namaPemilikRekening || localOrg?.bank?.holder || "",
+    };
+    const bankComplete = Boolean(bank.name && bank.number && bank.holder);
+
+    const PAYOUT_STATUS_META = {
+      MENUNGGU: { label: "Menunggu Review", variant: "warning" },
+      DISETUJUI: { label: "Disetujui", variant: "secondary" },
+      DICAIRKAN: { label: "Dicairkan", variant: "success" },
+      DITOLAK: { label: "Ditolak", variant: "destructive" },
+    };
 
     return (
       <div className="space-y-8">
         <PageHeader
           label="Keuangan"
           title="Keuangan & Penarikan Dana"
-          description="Pantau saldo, ajukan penarikan, dan lihat riwayat pencairan dana."
-        />
+          description="Pantau saldo riil penjualan tiket, ajukan penarikan ke rekening organisasi, dan cek status pencairan."
+        >
+          <Button
+            variant="outline"
+            size="sm"
+            rounded="xl"
+            onClick={() => setReloadTick((t) => t + 1)}
+          >
+            Segarkan
+          </Button>
+        </PageHeader>
 
-        <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {apiState.error && (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-800">
+            {apiState.error}
+          </div>
+        )}
+
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            { label: "Saldo Tersedia", value: formatRupiah(totalBalance), tone: "text-emerald-700", sub: "siap dicairkan" },
-            { label: "Saldo Tertahan", value: formatRupiah(EO_FINANCE_SUMMARY.held), tone: "text-amber-700", sub: "menunggu verifikasi" },
-            { label: "Biaya Layanan", value: `${EO_FINANCE_SUMMARY.serviceFeePercent}%`, tone: "text-slate-900", sub: "dari setiap transaksi" },
+            {
+              label: "Saldo Tersedia",
+              value: formatRupiah(financeSummary.availableBalance),
+              tone: "text-emerald-700",
+              sub: "siap diajukan penarikan",
+            },
+            {
+              label: "Dalam Proses",
+              value: formatRupiah(financeSummary.pendingAmount),
+              tone: "text-amber-700",
+              sub: "menunggu review / transfer",
+            },
+            {
+              label: "Sudah Dicairkan",
+              value: formatRupiah(financeSummary.withdrawnAmount),
+              tone: "text-brand-700",
+              sub: "total dana ditransfer",
+            },
+            {
+              label: "Total Pendapatan Event",
+              value: formatRupiah(financeSummary.grossEventRevenue),
+              tone: "text-slate-900",
+              sub: `${financeSummary.paidOrderCount} pesanan lunas (di luar infaq)`,
+            },
           ].map((item) => (
-            <div key={item.label} className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm">
+            <div
+              key={item.label}
+              className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm"
+            >
               <p className="text-xs font-semibold text-slate-500">{item.label}</p>
-              <p className={`mt-1 text-2xl font-black ${item.tone}`}>{item.value}</p>
+              <p className={`mt-1 text-2xl font-black tabular-nums ${item.tone}`}>
+                {item.value}
+              </p>
               <p className="mt-0.5 text-[11px] text-slate-400">{item.sub}</p>
             </div>
           ))}
         </section>
 
+        {/* Form Pengajuan Penarikan Dana */}
         <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
-          <h3 className="text-lg font-extrabold text-slate-900">Ajukan Penarikan per Acara</h3>
-          <p className="text-xs text-slate-500">Saldo penjualan tiket dicairkan dari masing-masing acara.</p>
-          <div className="mt-4 space-y-3">
-            {events.map((ev) => (
-              <div
-                key={ev.id}
-                className="flex flex-col gap-4 rounded-2xl border border-slate-200/90 bg-slate-50/50 p-4 sm:flex-row sm:items-center sm:justify-between"
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-extrabold text-slate-900">
+                Ajukan Penarikan Dana
+              </h3>
+              <p className="text-xs text-slate-500">
+                Dana penjualan tiket (di luar infaq donasi) akan ditransfer ke rekening
+                terdaftar organisasi setelah diverifikasi Super Admin.
+              </p>
+            </div>
+            {financeSummary.availableBalance > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                rounded="xl"
+                onClick={() =>
+                  setPayoutAmount(String(Math.floor(financeSummary.availableBalance)))
+                }
               >
-                <div>
-                  <p className="text-sm font-extrabold text-slate-900">{ev.title}</p>
-                  <p className="text-xs text-slate-500">
-                    Saldo acara: <strong className="text-slate-800">{formatRupiah(ev.balance || 0)}</strong>
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    rounded="lg"
-                    onClick={() => handlePayout(ev)}
-                    disabled={(ev.balance || 0) <= 0}
-                  >
-                    Ajukan Pencairan
-                  </Button>
-                  <Button variant="outline" size="sm" rounded="lg" href={`/dashboard-eo/event/${ev.id}`}>
-                    Detail
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {events.length === 0 && (
-              <p className="text-xs text-slate-400">Belum ada acara dengan saldo.</p>
+                Tarik Semua ({formatRupiah(financeSummary.availableBalance)})
+              </Button>
             )}
           </div>
+
+          {!bankComplete && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+              <p>
+                <strong>Rekening tujuan belum lengkap.</strong> Lengkapi nama bank,
+                nomor rekening, dan nama pemilik rekening di Profil Organisasi sebelum
+                mengajukan penarikan.
+              </p>
+              <Button
+                href="/dashboard-eo/profil?tab=verifikasi"
+                variant="outline"
+                size="sm"
+                rounded="xl"
+                className="bg-white"
+              >
+                Lengkapi Rekening
+              </Button>
+            </div>
+          )}
+
+          <form
+            onSubmit={handleRequestPayout}
+            className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+          >
+            <div>
+              <label
+                htmlFor="eo-payout-amount"
+                className="block text-xs font-bold text-slate-700"
+              >
+                Nominal Penarikan (Rp)
+              </label>
+              <Input
+                id="eo-payout-amount"
+                type="number"
+                min={1}
+                max={Math.floor(financeSummary.availableBalance) || undefined}
+                step={1000}
+                value={payoutAmount}
+                onChange={(e) => setPayoutAmount(e.target.value)}
+                disabled={!bankComplete || financeSummary.availableBalance <= 0}
+                placeholder={
+                  financeSummary.availableBalance > 0
+                    ? `Maksimal ${formatRupiah(financeSummary.availableBalance)}`
+                    : "Belum ada saldo tersedia"
+                }
+                className="mt-1.5 h-11 rounded-xl text-sm font-bold"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="primary"
+              size="md"
+              rounded="xl"
+              isLoading={submittingPayout}
+              disabled={
+                !bankComplete ||
+                financeSummary.availableBalance <= 0 ||
+                !Number(payoutAmount)
+              }
+              className="h-11"
+            >
+              Ajukan Penarikan
+            </Button>
+          </form>
         </section>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          {/* Riwayat Penarikan Riil dari /api/penarikan-dana */}
           <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
-            <h3 className="text-lg font-extrabold text-slate-900">Riwayat Payout</h3>
-            <p className="text-xs text-slate-500">Penarikan dana yang pernah diajukan.</p>
-            <div className="mt-4 divide-y divide-slate-100">
-              {EO_PAYOUT_HISTORY.map((row) => (
-                <div key={row.id} className="flex items-center justify-between gap-3 py-3 text-xs">
-                  <div className="min-w-0">
-                    <p className="font-bold text-slate-900">{row.id}</p>
-                    <p className="truncate text-[11px] text-slate-400">{row.event} • {row.date}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-bold text-slate-900">{formatRupiah(row.amount)}</p>
-                    <Badge variant={row.status === "DICAIRKAN" ? "success" : "warning"}>
-                      {row.status}
-                    </Badge>
-                  </div>
-                </div>
-              ))}
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-extrabold text-slate-900">
+                  Riwayat Penarikan Dana
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Data langsung dari sistem pencairan LMI Event.
+                </p>
+              </div>
+              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
+                {apiState.payouts.length} pengajuan
+              </span>
             </div>
+
+            {isLoadingApi && apiState.payouts.length === 0 ? (
+              <div className="mt-4 space-y-3">
+                {[1, 2].map((n) => (
+                  <div key={n} className="h-16 animate-pulse rounded-2xl bg-slate-100" />
+                ))}
+              </div>
+            ) : apiState.payouts.length === 0 ? (
+              <p className="mt-5 rounded-2xl border border-dashed border-slate-200 p-6 text-center text-xs text-slate-400">
+                Belum ada riwayat penarikan dana.
+              </p>
+            ) : (
+              <div className="mt-4 divide-y divide-slate-100">
+                {apiState.payouts.map((row) => {
+                  const meta = PAYOUT_STATUS_META[row.status] || {
+                    label: row.status,
+                    variant: "secondary",
+                  };
+                  return (
+                    <div
+                      key={row.id}
+                      className="flex items-start justify-between gap-3 py-3.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono font-extrabold text-slate-900">
+                          {row.code}
+                        </p>
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500">
+                          {row.namaBank} • {maskBankNumber(row.nomorRekening)} •{" "}
+                          {row.diajukanLabel}
+                        </p>
+                        {row.catatan && (
+                          <p className="mt-1 rounded-lg bg-slate-50 px-2 py-1 text-[11px] text-slate-600">
+                            Catatan: {row.catatan}
+                          </p>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-black text-slate-900 tabular-nums">
+                          {formatRupiah(row.jumlah)}
+                        </p>
+                        <div className="mt-1">
+                          <Badge variant={meta.variant}>{meta.label}</Badge>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
 
           <div className="space-y-6">
-            <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
-              <h3 className="text-lg font-extrabold text-slate-900">Rincian Biaya Layanan</h3>
-              <div className="mt-4 space-y-2 text-xs">
-                {[
-                  ["Biaya platform", `${EO_FINANCE_SUMMARY.serviceFeePercent}%`],
-                  ["Biaya gateway pembayaran", "2%"],
-                  ["Biaya administrasi", "Rp 2.000 / pesanan"],
-                ].map(([label, value]) => (
-                  <div key={label} className="flex items-center justify-between border-b border-slate-100 pb-2">
-                    <span className="text-slate-500">{label}</span>
-                    <strong className="text-slate-800">{value}</strong>
-                  </div>
-                ))}
-              </div>
-            </section>
-
+            {/* Rekening Tujuan */}
             <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-extrabold text-slate-900">Data Rekening</h3>
-                <Button variant="link" size="sm" rounded="lg" href="/dashboard-eo/profil">
+                <h3 className="text-lg font-extrabold text-slate-900">
+                  Rekening Tujuan Pencairan
+                </h3>
+                <Button
+                  variant="link"
+                  size="sm"
+                  rounded="lg"
+                  href="/dashboard-eo/profil?tab=verifikasi"
+                >
                   Ubah
                 </Button>
               </div>
-              <div className="mt-3 space-y-1 text-xs text-slate-600">
-                <p><strong className="text-slate-800">{bank?.name || "-"}</strong> • {maskBankNumber(bank?.number || "")}</p>
-                <p>a.n. {bank?.holder || "-"}</p>
+              {bankComplete ? (
+                <div className="mt-3 space-y-1 text-xs text-slate-600">
+                  <p>
+                    <strong className="text-slate-900">{bank.name}</strong> •{" "}
+                    <span className="font-mono font-semibold">
+                      {maskBankNumber(bank.number)}
+                    </span>
+                  </p>
+                  <p>a.n. {bank.holder}</p>
+                </div>
+              ) : (
+                <p className="mt-3 text-xs text-amber-700">
+                  Belum diatur — silakan isi data rekening di Profil Organisasi.
+                </p>
+              )}
+            </section>
+
+            {/* Rincian Biaya Platform Aktif */}
+            <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
+              <h3 className="text-lg font-extrabold text-slate-900">
+                Biaya Platform Aktif
+              </h3>
+              <p className="text-xs text-slate-500">
+                Diterapkan otomatis sesuai pengaturan platform LMI Event.
+              </p>
+              <div className="mt-4 space-y-2 text-xs">
+                {financeSummary.activeFees.length > 0 ? (
+                  financeSummary.activeFees.map((fee) => (
+                    <div
+                      key={fee.id}
+                      className="flex items-center justify-between border-b border-slate-100 pb-2"
+                    >
+                      <span className="text-slate-600">{fee.nama}</span>
+                      <strong className="text-slate-900 tabular-nums">
+                        {formatRupiah(fee.nilaiBiaya ?? fee.nominal ?? 0)}
+                      </strong>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-slate-400">
+                    Tidak ada potongan biaya platform aktif saat ini.
+                  </p>
+                )}
+                {financeSummary.totalDonasi > 0 && (
+                  <div className="flex items-center justify-between pt-1 text-emerald-700">
+                    <span>Infaq Terkumpul (dikelola LMI)</span>
+                    <strong className="tabular-nums">
+                      {formatRupiah(financeSummary.totalDonasi)}
+                    </strong>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Ringkasan Pendapatan per Acara */}
+            <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
+              <h3 className="text-lg font-extrabold text-slate-900">
+                Pendapatan per Acara
+              </h3>
+              <div className="mt-3 divide-y divide-slate-100">
+                {events.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex items-center justify-between gap-3 py-2.5 text-xs"
+                  >
+                    <Link
+                      href={`/dashboard-eo/event/${ev.id}/laporan`}
+                      className="truncate font-bold text-slate-800 hover:text-brand-700 hover:underline"
+                    >
+                      {ev.title}
+                    </Link>
+                    <strong className="shrink-0 text-slate-900 tabular-nums">
+                      {formatRupiah(ev.revenue || 0)}
+                    </strong>
+                  </div>
+                ))}
+                {events.length === 0 && (
+                  <p className="py-3 text-xs text-slate-400">Belum ada acara.</p>
+                )}
               </div>
             </section>
           </div>
@@ -978,8 +1379,13 @@ export default function DashboardView({ section, initialTab }) {
           <Button variant="outline" rounded="xl" onClick={exportOrdersCSV}>
             Ekspor CSV
           </Button>
-          <Button variant="primary" rounded="xl" onClick={() => window.print()}>
-            Cetak / PDF
+          <Button
+            variant="primary"
+            rounded="xl"
+            isLoading={exportingPdf}
+            onClick={exportSummaryPDF}
+          >
+            Ekspor PDF
           </Button>
         </PageHeader>
 
@@ -1006,30 +1412,64 @@ export default function DashboardView({ section, initialTab }) {
         </section>
 
         <section className="rounded-3xl border border-slate-200/90 bg-white p-6 shadow-sm">
-          <h3 className="text-lg font-extrabold text-slate-900">Demografi Pembeli</h3>
-          <p className="text-xs text-slate-500">Distribusi pembeli berdasarkan data contoh.</p>
+          <h3 className="text-lg font-extrabold text-slate-900">Ringkasan Distribusi Transaksi</h3>
+          <p className="text-xs text-slate-500">
+            Dihitung langsung dari pesanan masuk lintas acara Anda.
+          </p>
           <div className="mt-5 grid grid-cols-1 gap-6 md:grid-cols-3">
             {[
-              { title: "Kota", data: EO_DEMOGRAPHICS.cities },
-              { title: "Usia", data: EO_DEMOGRAPHICS.ages },
-              { title: "Metode Bayar", data: EO_DEMOGRAPHICS.payments },
+              {
+                title: "Metode Bayar (Lunas)",
+                unit: "pesanan",
+                data: buildDistribution(
+                  attendees.filter((row) => resolveOrderStatus(row) === "DIBAYAR"),
+                  (row) => row.payment || "Lainnya"
+                ),
+              },
+              {
+                title: "Tiket Terjual per Acara",
+                unit: "tiket",
+                data: buildDistribution(
+                  attendees.filter((row) => resolveOrderStatus(row) === "DIBAYAR"),
+                  (row) => eventTitleById.get(row.eventId) ?? row.eventTitle ?? "Acara",
+                  (row) => Number(row.qty || 1)
+                ),
+              },
+              {
+                title: "Status Pesanan",
+                unit: "pesanan",
+                data: buildDistribution(
+                  attendees,
+                  (row) =>
+                    ORDER_STATUS_DISPLAY[resolveOrderStatus(row)] ||
+                    resolveOrderStatus(row)
+                ),
+              },
             ].map((group) => (
               <div key={group.title} className="space-y-3">
                 <p className="text-xs font-bold text-slate-700">{group.title}</p>
-                {group.data.map((item) => (
-                  <div key={item.label} className="space-y-1">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="text-slate-600">{item.label}</span>
-                      <span className="font-bold text-slate-800">{item.value}%</span>
+                {group.data.length > 0 ? (
+                  group.data.map((item) => (
+                    <div key={item.label} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="truncate text-slate-600">{item.label}</span>
+                        <span className="shrink-0 font-bold text-slate-800">
+                          {item.value}% ({item.count} {group.unit})
+                        </span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                        <div
+                          className="h-full rounded-full bg-brand-600"
+                          style={{ width: `${item.value}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className="h-full rounded-full bg-brand-600"
-                        style={{ width: `${item.value}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="rounded-xl border border-dashed border-slate-200 px-3 py-4 text-center text-[11px] text-slate-400">
+                    Belum ada data transaksi.
+                  </p>
+                )}
               </div>
             ))}
           </div>

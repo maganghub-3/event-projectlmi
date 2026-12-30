@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isOptimizableImageSrc } from "../src/lib/image-utils.js";
+import {
+  isOptimizableImageSrc,
+  isValidImageSrc,
+} from "../src/lib/image-utils.js";
 
 test("isOptimizableImageSrc returns true for local raster images", () => {
   assert.equal(isOptimizableImageSrc("/images/banner/lmi1.jpg"), true);
@@ -38,4 +41,17 @@ test("isOptimizableImageSrc allows configured remote hosts only", () => {
     isOptimizableImageSrc("http://event.lmizakat.id/uploads/cover.jpg"),
     false
   );
+});
+
+test("isValidImageSrc validates safe relative, http(s), data:image, and blob URLs", () => {
+  assert.equal(isValidImageSrc("/images/LMIbiru.png"), true);
+  assert.equal(isValidImageSrc("/api/penyelenggara/2/logo/file?name=a.png"), true);
+  assert.equal(isValidImageSrc("https://event.lmizakat.id/logo.png"), true);
+  assert.equal(isValidImageSrc("http://example.com/logo.png"), true);
+  assert.equal(isValidImageSrc("data:image/jpeg;base64,abc"), true);
+  assert.equal(isValidImageSrc("blob:https://event.lmizakat.id/1"), true);
+  assert.equal(isValidImageSrc(""), false);
+  assert.equal(isValidImageSrc("logo-tanpa-slash.png"), false);
+  assert.equal(isValidImageSrc("//cdn.example.com/logo.png"), false);
+  assert.equal(isValidImageSrc("javascript:alert(1)"), false);
 });

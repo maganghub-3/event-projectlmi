@@ -9,7 +9,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { ClipboardList, Shirt } from "lucide-react";
 import Navbar from "@/app/landing/Navbar";
 import Icon from "@/app/landing/Icon";
-import SiteFooter from "@/components/layout/site-footer";
 import BookingSteps from "@/components/booking/booking-steps";
 import BookingCountdown from "@/components/booking/booking-countdown";
 import MobileBottomBar from "@/components/booking/mobile-bottom-bar";
@@ -38,7 +37,8 @@ import notify from "@/lib/sweetalert";
 import { isOptimizableImageSrc } from "@/lib/image-utils";
 import { formatEventDateRange, getPublicEventBySlug } from "@/features/events/api";
 import { resolveLandingEventBySlug } from "@/lib/public-event-store";
-import { getSession } from "@/lib/session";
+import { getSession, saveSession } from "@/lib/session";
+import { authFetch, getToken } from "@/lib/authClient";
 import {
   EMPTY_ATTENDEE,
   EMPTY_BUYER,
@@ -224,10 +224,34 @@ export default function PemesanView() {
         return;
       }
 
-      const foundEvent =
-        resolveLandingEventBySlug(draft.eventSlug) ||
-        (await getPublicEventBySlug(draft.eventSlug).catch(() => null));
+      const session = getSession();
+      const cachedPhone =
+        draft.buyer?.phone ||
+        session?.phone ||
+        session?.whatsapp ||
+        session?.noHp ||
+        "";
+
+      const [foundEvent, meProfile] = await Promise.all([
+        Promise.resolve(resolveLandingEventBySlug(draft.eventSlug)).then(
+          (local) => local || getPublicEventBySlug(draft.eventSlug).catch(() => null)
+        ),
+        !cachedPhone && getToken()
+          ? authFetch("/api/me", { cache: "no-store" })
+              .then((res) => (res.ok ? res.json().catch(() => null) : null))
+              .catch(() => null)
+          : Promise.resolve(null),
+      ]);
       if (!active) return;
+
+      if (meProfile?.noHp && session) {
+        saveSession({
+          ...session,
+          phone: meProfile.noHp,
+          whatsapp: meProfile.noHp,
+        });
+      }
+
       const ticketCount = Math.max(0, Number(draft.qty || 0)) * Number(draft.ticketCount || 1);
       const hasAddons = Array.isArray(draft.addons) && draft.addons.length > 0;
       if (
@@ -250,12 +274,12 @@ export default function PemesanView() {
             }))
           : makeAttendees(ticketCount);
 
-      const session = getSession();
       const initialBuyer = {
         ...EMPTY_BUYER,
         ...(draft.buyer || {}),
-        name: draft.buyer?.name || session?.name || "",
-        email: draft.buyer?.email || session?.email || "",
+        name: draft.buyer?.name || session?.name || meProfile?.nama || "",
+        email: draft.buyer?.email || session?.email || meProfile?.email || "",
+        phone: cachedPhone || meProfile?.noHp || "",
       };
 
       reset({ buyer: initialBuyer, attendees: initialAttendees });
@@ -407,6 +431,7 @@ export default function PemesanView() {
                     src={event.image}
                     alt={event.alt || event.title}
                     fill
+                    loading="eager"
                     sizes="(max-width: 640px) 80px, 112px"
                     unoptimized={!isOptimizableImageSrc(event.image)}
                     className="object-cover"
@@ -868,8 +893,8 @@ export default function PemesanView() {
                   </p>
                 </section>
 
-                <aside className="lg:col-span-4">
-                  <div className="lg:sticky lg:top-24 rounded-3xl border border-slate-200/80 bg-white p-6">
+                <aside className="min-w-0 lg:col-span-4 lg:sticky lg:top-24">
+                  <div className="rounded-3xl border border-slate-200/80 bg-white p-6">
                     <h2 className="text-sm font-extrabold text-slate-900">Ringkasan Pesanan</h2>
                     <p className="mt-0.5 font-mono text-[11px] text-slate-400">{order.id}</p>
 
@@ -1030,8 +1055,6 @@ export default function PemesanView() {
         sizeGuide={sizeGuideState?.sizeGuide}
         selectedSize={sizeGuideState?.selectedSize}
       />
-
-      <SiteFooter />
     </div>
   );
 }

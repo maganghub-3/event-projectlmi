@@ -7,6 +7,7 @@ import {
   Ban,
   Copy,
   ExternalLink,
+  Lock,
   MoreVertical,
   PauseCircle,
   PlayCircle,
@@ -43,13 +44,16 @@ import {
   subscribeEvents,
   toWorkspaceEvent,
 } from "@/app/dashboard-eo/_data/event-wizard-store";
-import { deleteBackendEvent } from "@/features/events/api";
+import { deleteBackendEvent, isEventEnded } from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import { unpublishPublicEvent } from "@/lib/public-event-store";
 import {
+  buildDailySalesSeries,
   extractNumericRemoteEventId,
   getEoEventWorkspaceData,
   getEoOrders,
   getEoTickets,
+  getEoTicketValidationLogs,
   mapApiPesananToEoOrderRows,
   mapApiTicketsToAttendeeRows,
   validateEoTicketCheckIn,
@@ -141,6 +145,7 @@ function buildLiveOrderAttendees(slug) {
 export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const router = useRouter();
   const { user } = useRequireRole("organizer");
+  const nowMs = useClientNow();
 
   const wizardRecord = useSyncExternalStore(
     subscribeEvents,
@@ -161,6 +166,10 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     event: null,
     orders: [],
     attendees: [],
+    validationLogs: [],
+    dailySales: [],
+    paidSold: 0,
+    paidRevenue: 0,
     done: false,
   });
   const [reloadTick, setReloadTick] = useState(0);
@@ -195,11 +204,27 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
           : null;
         if (!active) return;
 
+        const dailySales = buildDailySalesSeries(matchingOrders);
+        const paidSold = dailySales.reduce(
+          (sum, d) => sum + Number(d.sold || 0),
+          0,
+        );
+        const paidRevenue = dailySales.reduce(
+          (sum, d) => sum + Number(d.revenue || 0),
+          0,
+        );
+
         setRemoteState({
           key: remoteKey,
           event: remoteWorkspace,
           orders: mapApiPesananToEoOrderRows(matchingOrders, matchingTickets),
           attendees: mapApiTicketsToAttendeeRows(matchingTickets),
+          validationLogs: Array.isArray(validationRes?.data)
+            ? validationRes.data
+            : [],
+          dailySales,
+          paidSold,
+          paidRevenue,
           done: true,
         });
       })
@@ -217,8 +242,24 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const remoteLoading = Boolean(
     !hasLocalSource && remoteNumericId && remoteState.key !== remoteKey,
   );
-  const source = localSource ?? remoteEvent;
-  const event = localEvent ?? source;
+  const baseEvent = localEvent ?? localSource ?? remoteEvent;
+  const event =
+    baseEvent && (remoteDailySales.length > 0 || remotePaidSold > 0)
+      ? {
+          ...baseEvent,
+          dailySales:
+            remoteDailySales.length > 0
+              ? remoteDailySales
+              : baseEvent.dailySales || [],
+          salesDaily:
+            remoteDailySales.length > 0
+              ? remoteDailySales
+              : baseEvent.salesDaily || [],
+          sold: Math.max(Number(baseEvent.sold || 0), remotePaidSold),
+          revenue: Math.max(Number(baseEvent.revenue || 0), remotePaidRevenue),
+          balance: Math.max(Number(baseEvent.balance || 0), remotePaidRevenue),
+        }
+      : baseEvent;
 
   useEffect(() => {
     let active = true;
@@ -287,7 +328,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
   const isOwned =
     Boolean(user?.penyelenggaraId) &&
-    Number(source?.penyelenggaraId) === Number(user.penyelenggaraId);
+    Number(event?.penyelenggaraId) === Number(user.penyelenggaraId);
 
   if (remoteLoading) {
     return (
@@ -298,7 +339,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     );
   }
 
-  if (!source || !isOwned) {
+  if (!event || !isOwned) {
     return (
       <div className="rounded-3xl border border-slate-200/90 bg-white p-10 text-center shadow-sm">
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
@@ -322,9 +363,66 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     );
   }
 
-  const handleToggleCheckIn = async (ticketId) => {
-    const row = attendees.find((item) => item.id === ticketId);
-    if (!row) return;
+  const handleToggleCheckIn = async (
+    ticketId,
+    { metode = "MANUAL", allowDirectServerScan = false } = {},
+  ) => {
+    const cleanCode = String(ticketId || "").trim();
+    const row = attendees.find((item) => item.id === cleanCode);
+
+    if (!row) {
+      if (!allowDirectServerScan || !remoteNumericId || !cleanCode) {
+        notify.error("Tiket tidak valid", {
+          description: `Kode "${cleanCode}" tidak terdaftar pada acara ini.`,
+        });
+        return {
+          status: "error",
+          title: "Tiket Tidak Terdaftar",
+          detail: `Kode "${cleanCode}" tidak ditemukan pada daftar peserta acara ini.`,
+        };
+      }
+      try {
+        const res = await validateEoTicketCheckIn({
+          kodeQr: cleanCode,
+          metode,
+        });
+        const tiket = res?.data?.tiket;
+        const holder = tiket?.namaPemegang || "Peserta";
+        const tier = tiket?.itemPesanan?.kategoriTiket?.nama || "Tiket";
+        setReloadTick((n) => n + 1);
+        notify.success("Check-in berhasil dikonfirmasi", {
+          description: `${holder} · ${tier} (${cleanCode})`,
+        });
+        return {
+          status: "success",
+          title: "Check-in Berhasil Dikonfirmasi",
+          detail: `${holder} · ${tier} — Peserta dipersilakan masuk.`,
+        };
+      } catch (err) {
+        const isConflict = err?.status === 409;
+        const message =
+          err?.message || "Validasi tiket tidak dapat diproses saat ini.";
+        if (isConflict) {
+          setReloadTick((n) => n + 1);
+          notify.warning("Tiket sudah digunakan", {
+            description: `${message} (${cleanCode})`,
+          });
+          return {
+            status: "warning",
+            title: "Check-in Ditolak — Tiket Sudah Digunakan",
+            detail: `${message}. Mohon lakukan verifikasi ulang kepada peserta.`,
+          };
+        }
+        notify.error("Validasi tiket gagal", {
+          description: `${message} (${cleanCode})`,
+        });
+        return {
+          status: "error",
+          title: "Validasi Tiket Gagal",
+          detail: message,
+        };
+      }
+    }
 
     if (row.isServerTicket) {
       if (row.checkedIn) {
@@ -334,13 +432,40 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
         return;
       }
       try {
-        await validateEoTicketCheckIn({ kodeQr: row.id, metode: "MANUAL" });
+        await validateEoTicketCheckIn({ kodeQr: row.id, metode });
         setReloadTick((n) => n + 1);
-        notify.success(`${row.name} (${ticketId}) berhasil check-in!`);
+        notify.success("Check-in berhasil dikonfirmasi", {
+          description: `${row.name} · ${row.ticketType} (${row.id})`,
+        });
+        return {
+          status: "success",
+          title: "Check-in Berhasil Dikonfirmasi",
+          detail: `${row.name} · ${row.ticketType} — Peserta dipersilakan masuk.`,
+        };
       } catch (err) {
-        notify.error(err?.message || `Gagal memvalidasi tiket ${ticketId}.`);
+        const isConflict = err?.status === 409;
+        const message =
+          err?.message || "Validasi tiket tidak dapat diproses saat ini.";
+        if (isConflict) {
+          setReloadTick((n) => n + 1);
+          notify.warning("Tiket sudah digunakan", {
+            description: `${row.name} (${row.id}) telah tercatat check-in sebelumnya.`,
+          });
+          return {
+            status: "warning",
+            title: "Check-in Ditolak — Tiket Sudah Digunakan",
+            detail: `${row.name} · ${row.ticketType} telah tercatat masuk sebelumnya. Mohon lakukan verifikasi ulang kepada peserta.`,
+          };
+        }
+        notify.error("Validasi tiket gagal", {
+          description: `${message} (${row.id})`,
+        });
+        return {
+          status: "error",
+          title: "Validasi Tiket Gagal",
+          detail: message,
+        };
       }
-      return;
     }
 
     const nextState = !row.checkedIn;
@@ -348,7 +473,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
       setOrderTicketCheckIn(row.orderId, row.id, nextState);
       setLiveAttendees(buildLiveOrderAttendees(event?.slug));
     } else {
-      setAttendeeCheckedIn(ticketId, nextState);
+      setAttendeeCheckedIn(row.id, nextState);
       setMockAttendees(getAttendeesByEvent(eventId));
     }
     notify.toast(
@@ -489,9 +614,11 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const canCancel = event.status !== "draft" && event.status !== "batal";
 
   const shared = {
-    event,
+    event: { ...event, status: displayStatus },
     attendees,
     orders: workspaceOrders,
+    validationLogs,
+    onRefreshLogs: () => setReloadTick((n) => n + 1),
     onToggleCheckIn: handleToggleCheckIn,
     onToggleMerchRedeem: handleToggleMerchRedeem,
   };
@@ -514,8 +641,8 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
             <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
               {event.category}
             </span>
-            <Badge variant={getStatusVariant(event.status)}>
-              {getStatusLabel(event.status)}
+            <Badge variant={getStatusVariant(displayStatus)}>
+              {getStatusLabel(displayStatus)}
             </Badge>
           </div>
           <h2 className="mt-1.5 truncate text-2xl font-black tracking-tight text-slate-900">
@@ -644,24 +771,48 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
       {/* Menu Tingkat 2 ada di sidebar kiri (lihat eo-dashboard-shell.js) */}
 
+      {isEnded && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+          <Lock
+            className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
+            aria-hidden="true"
+          />
+          <p className="leading-relaxed">
+            <strong className="text-slate-800">Acara telah selesai.</strong>{" "}
+            Detail acara dikunci untuk menjaga keutuhan riwayat transaksi &amp;
+            e-ticket peserta. Anda tetap dapat meninjau laporan, mengekspor data
+            peserta, atau menggandakan acara ini sebagai acara baru.
+          </p>
+        </div>
+      )}
+
       {tab === "ringkasan" && <RingkasanPanel {...shared} />}
       {tab === "info" && (
         <InfoPanel
-          event={event}
+          event={shared.event}
           isWizard={isWizard}
           bankVerified={bankVerified}
           user={user}
+          readOnly={isEnded}
         />
       )}
-      {tab === "tiket" && <TiketPanel event={event} />}
+      {tab === "tiket" && <TiketPanel event={shared.event} />}
       {tab === "pesanan" && <PesananPanel {...shared} />}
       {tab === "peserta" && <PesertaPanel {...shared} />}
-      {tab === "laporan" && <LaporanPanel {...shared} />}
+      {tab === "laporan" && (
+        <LaporanPanel
+          {...shared}
+          organizationName={
+            orgProfile?.name || user?.name || "Penyelenggara LMI Event"
+          }
+        />
+      )}
       {tab === "pengaturan" && (
         <PengaturanPanel
-          event={event}
+          event={shared.event}
           onEventChange={handleEventChange}
           onDeleted={handleDeleted}
+          readOnly={isEnded}
         />
       )}
     </div>

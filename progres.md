@@ -116,6 +116,11 @@
    - `POST /api/auth/reset-password` → Halaman reset password publik.
 
 ### Fitur Frontend yang Masih Menunggu Endpoint Backend
+- **Upload file logo & banner Penyelenggara (EO) — lihat detail spesifikasi di [`docs/backend-eo-logo-upload.md`](docs/backend-eo-logo-upload.md):**
+  - Kolom `Penyelenggara.logo` di `prisma/schema.prisma` bertipe `VarChar(255)` sehingga file unggahan base64 tidak bisa disimpan via `PUT /api/penyelenggara/[id]`, dan di database server nilainya masih `null` sehingga logo EO tidak tampil di halaman Event maupun Detail EO (`/penyelenggara/[slug]`).
+  - Disarankan menambah `POST /api/penyelenggara/[id]/logo` (`multipart/form-data`, JPG/PNG/WEBP maks. 2 MB) & `GET /api/penyelenggara/[id]/logo/file?name=...` (publik), meniru pola `POST /api/events/[id]/poster` + `GET /api/events/[id]/poster/file`.
+  - *(Opsional untuk banner EO)*: tambah kolom `banner String? @db.VarChar(255)` pada model `Penyelenggara` + endpoint `/banner` & `/banner/file`.
+  - *(Workaround sementara di frontend)*: form Profil Organisasi EO sudah mendukung input **URL Logo Publik** (≤ 255 karakter) yang langsung tersimpan ke server, disertai keterangan jelas untuk unggahan file lokal.
 - **Upload gambar berita/event dari lokal:** butuh `POST /api/upload` (mengembalikan URL < 255 karakter) atau dukungan `multipart/form-data` di `/api/berita`.
 - **Undangan aktivasi EO & aksi lanjutan review EO:**
   - `PATCH /api/verifikasi-penyelenggara/[id]` masih membuat `kataSandiSementara` di backend (`src/app/api/verifikasi-penyelenggara/[id]/route.js:111,215` — frontend sudah sengaja mengabaikannya). Perlu diubah ke token undangan aktivasi sekali pakai (72 jam).

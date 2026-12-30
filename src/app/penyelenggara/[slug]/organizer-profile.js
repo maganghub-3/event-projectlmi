@@ -10,10 +10,16 @@ import { Badge } from "@/components/ui/badge";
 import Navbar from "@/app/landing/Navbar";
 import { INITIAL_EVENTS } from "@/app/landing/data";
 import { organizerSlug } from "@/lib/slug";
+import { isValidImageSrc } from "@/lib/image-utils";
 import { VERIFICATION_BADGES } from "@/lib/organizer-profile-config";
 import { CONTACT_ORGANIZER_CONFIG } from "@/constants/contact-organizer";
 import { getPublicPenyelenggaraBySlug } from "@/features/organizers/api";
-import { getPublicEvents } from "@/features/events/api";
+import {
+  getPublicEvents,
+  isEventEnded,
+  sortActiveEventsFirst,
+} from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import { mapRemotePenyelenggaraToProfile } from "@/features/organizers/profile-mapper";
 import {
   getPublicEventsServerSnapshot,
@@ -58,6 +64,9 @@ function landingEventsFor(name) {
       city: event.city,
       price: event.price,
       soldLabel: `${event.attendeesCount} tiket terjual`,
+      startAt: event.startAt || "",
+      endAt: event.endAt || "",
+      status: event.status || "",
     })
   );
 }
@@ -83,6 +92,9 @@ function socialLinksFromHandles(socials = {}) {
 }
 
 export default function OrganizerProfile({ slug }) {
+  const nowMs = useClientNow();
+  const [failedLogoSrc, setFailedLogoSrc] = useState("");
+  const [failedBannerSrc, setFailedBannerSrc] = useState("");
   const matched = useSyncExternalStore(
     subscribeProfiles,
     () => getOrganizationBySlug(slug),
@@ -215,6 +227,9 @@ export default function OrganizerProfile({ slug }) {
         city: item.city,
         price: prices.length ? Math.min(...prices) : 0,
         soldLabel: `${sold} tiket terjual`,
+        startAt: item.startAt || "",
+        endAt: item.endAt || "",
+        status: item.status || "",
       };
     });
 
@@ -236,34 +251,54 @@ export default function OrganizerProfile({ slug }) {
       city: event.city,
       price: event.price,
       soldLabel: `${event.attendeesCount || 0} tiket terjual`,
+      startAt: event.startAt || "",
+      endAt: event.endAt || "",
+      status: event.status || "",
     }));
 
   const seenSlugs = new Set();
-  const events = [
-    ...remoteMatchedEvents,
-    ...publishedEvents,
-    ...(mergedOrganizer
-      ? EO_EVENTS.filter(
-          (event) =>
-            resolvedOwnerId != null && String(event.penyelenggaraId) === String(resolvedOwnerId)
-        ).map((event) => ({
-          id: event.id,
-          slug: event.slug,
-          title: event.title,
-          category: event.category,
-          date: event.date,
-          venue: event.venue,
-          city: event.city,
-          price: event.price,
-          soldLabel: `${event.sold} tiket terjual`,
-        }))
-      : landingEventsFor(landingOrganizer.name)),
-  ].filter((item) => {
-    const key = item.slug || String(item.id);
-    if (seenSlugs.has(key)) return false;
-    seenSlugs.add(key);
-    return true;
-  });
+  const events = sortActiveEventsFirst(
+    [
+      ...remoteMatchedEvents,
+      ...publishedEvents,
+      ...(mergedOrganizer
+        ? EO_EVENTS.filter(
+            (event) =>
+              resolvedOwnerId != null && String(event.penyelenggaraId) === String(resolvedOwnerId)
+          ).map((event) => ({
+            id: event.id,
+            slug: event.slug,
+            title: event.title,
+            category: event.category,
+            date: event.date,
+            venue: event.venue,
+            city: event.city,
+            price: event.price,
+            soldLabel: `${event.sold} tiket terjual`,
+            startAt: event.startAt || "",
+            endAt: event.endAt || "",
+            status: event.status || "",
+          }))
+        : landingEventsFor(landingOrganizer.name)),
+    ].filter((item) => {
+      const key = item.slug || String(item.id);
+      if (seenSlugs.has(key)) return false;
+      seenSlugs.add(key);
+      return true;
+    }),
+    nowMs
+  );
+
+  const showBanner = Boolean(
+    profile.banner &&
+      isValidImageSrc(profile.banner) &&
+      failedBannerSrc !== profile.banner
+  );
+  const showLogo = Boolean(
+    profile.logo &&
+      isValidImageSrc(profile.logo) &&
+      failedLogoSrc !== profile.logo
+  );
 
   return (
     <div className="min-h-screen bg-[#F7F8FC] text-slate-800 flex flex-col font-sans">
@@ -272,15 +307,25 @@ export default function OrganizerProfile({ slug }) {
       <main className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 sm:py-14">
         {/* Banner */}
         <div className="mb-6 h-32 w-full overflow-hidden rounded-3xl border border-slate-200 bg-gradient-to-br from-brand-600 to-brand-400 sm:h-44">
-          {profile.banner ? (
-            <img src={profile.banner} alt={`Banner ${profile.name}`} className="h-full w-full object-cover" />
+          {showBanner ? (
+            <img
+              src={profile.banner}
+              alt={`Banner ${profile.name}`}
+              onError={() => setFailedBannerSrc(profile.banner)}
+              className="h-full w-full object-cover"
+            />
           ) : null}
         </div>
 
         <section className="flex flex-col gap-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:p-8">
           <div className="relative h-28 w-28 shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 sm:h-36 sm:w-36">
-            {profile.logo ? (
-              <img src={profile.logo} alt={`Logo ${profile.name}`} className="h-full w-full object-cover" />
+            {showLogo ? (
+              <img
+                src={profile.logo}
+                alt={`Logo ${profile.name}`}
+                onError={() => setFailedLogoSrc(profile.logo)}
+                className="h-full w-full object-cover"
+              />
             ) : (
               <div className="flex h-full w-full items-center justify-center text-slate-400">
                 <Icon name="building" className="h-10 w-10" />
@@ -305,7 +350,7 @@ export default function OrganizerProfile({ slug }) {
                 </Badge>
               </span>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-500">
+            <p className="mt-2 text-sm leading-relaxed text-slate-500 wrap-anywhere">
               {profile.description || "Penyelenggara event mitra LMI Event."}
             </p>
             <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500">
@@ -367,22 +412,50 @@ export default function OrganizerProfile({ slug }) {
                 const href = event.slug
                   ? `/event/${event.slug}`
                   : `/sub-kategori?c=${CATEGORY_KEYS[event.category] || "all"}`;
+                const ended = isEventEnded(event, nowMs);
 
                 return (
                   <Link
                     key={event.id}
                     href={href}
-                    className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md"
+                    className={`group rounded-2xl border p-5 shadow-sm transition hover:shadow-md ${
+                      ended
+                        ? "border-slate-200 bg-slate-50/75 opacity-85 hover:border-slate-300"
+                        : "border-slate-200 bg-white hover:border-brand-300"
+                    }`}
                   >
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-brand-700">
-                      {event.category}
-                    </span>
-                    <h3 className="mt-1 text-base font-extrabold text-slate-900">{event.title}</h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-[11px] font-bold uppercase tracking-wider ${
+                          ended ? "text-slate-400" : "text-brand-700"
+                        }`}
+                      >
+                        {event.category}
+                      </span>
+                      {ended && (
+                        <span className="rounded-full bg-slate-200/90 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                          Berakhir
+                        </span>
+                      )}
+                    </div>
+                    <h3
+                      className={`mt-1 text-base font-extrabold ${
+                        ended ? "text-slate-600" : "text-slate-900"
+                      }`}
+                    >
+                      {event.title}
+                    </h3>
                     <p className="mt-1 text-xs text-slate-500">
                       {event.date} • {event.venue}, {event.city}
                     </p>
                     <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
-                      <span className="font-bold text-brand-700">{formatRupiah(event.price)}</span>
+                      <span
+                        className={`font-bold ${
+                          ended ? "text-slate-400 line-through" : "text-brand-700"
+                        }`}
+                      >
+                        {formatRupiah(event.price)}
+                      </span>
                       <span className="text-slate-400">{event.soldLabel || `${event.sold} tiket terjual`}</span>
                     </div>
                   </Link>

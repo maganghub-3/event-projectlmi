@@ -57,6 +57,30 @@ export function validateDescription(value = "") {
   return null;
 }
 
+export function validateLogoUrl(value = "") {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  if (raw.startsWith("data:") || raw.startsWith("blob:")) {
+    return "Masukkan URL gambar publik (https://... atau /...), bukan data base64.";
+  }
+  if (raw.length > 255) {
+    return "URL logo maksimal 255 karakter (batas kolom database).";
+  }
+  if (raw.startsWith("/") && !raw.startsWith("//")) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return "URL logo harus diawali https://, http://, atau /.";
+    }
+    if (!parsed.hostname.includes(".")) {
+      return "URL logo tidak valid.";
+    }
+    return null;
+  } catch {
+    return "URL logo tidak valid. Contoh: https://domain.id/logo.png";
+  }
+}
+
 export function normalizeWhatsapp(value = "") {
   return normalizePhone(value) || "";
 }

@@ -29,6 +29,7 @@ import {
   validateDescription,
   validateDocumentFile,
   validateImageFile,
+  validateLogoUrl,
   validateOrganizerName,
   validateOrganizerSlug,
   validatePublicContact,
@@ -49,6 +50,7 @@ import {
   syncCurrentUserProfileMeta,
   updatePenyelenggaraProfile,
 } from "@/features/organizers/api";
+import { invalidatePublicEventsCache } from "@/features/events/api";
 import {
   mapCategoryIdsToBackendLabel,
   mapEoTypeToBackendJenis,
@@ -437,6 +439,12 @@ export default function ProfileView({
     const descError = validateDescription(draft.description || "");
     if (descError) ok = failField("description", descError);
 
+    const logoUrl = String(draft.logo || "").trim();
+    if (!draft.logoData && logoUrl) {
+      const logoUrlError = validateLogoUrl(logoUrl);
+      if (logoUrlError) ok = failField("logo", logoUrlError);
+    }
+
     if (!draft.kota?.trim()) ok = failField("kota", "Kota/domisili wajib diisi.");
 
     const contactErrors = validatePublicContact({
@@ -473,6 +481,7 @@ export default function ProfileView({
       name,
       picName: verified ? saved.picName : String(draft.picName || "").trim(),
       slug,
+      logo: String(draft.logo || "").trim(),
       description: String(draft.description || "").trim(),
       kota: draft.kota.trim(),
       publicEmail: String(draft.publicEmail || "").trim(),
@@ -480,12 +489,17 @@ export default function ProfileView({
       socials: normalizeSocials(draft.socials || {}),
     };
 
+    const hasLocalOnlyLogo = String(nextProfile.logoData || "").startsWith("data:");
+
     const numericId = Number(effectiveOwnerId);
     if (Number.isInteger(numericId) && numericId > 0) {
       setSavingProfil(true);
       try {
         // Jangan kirim field `nama` jika EO sudah terverifikasi / nama tidak berubah
         // agar backend PR #12 tidak menganggapnya sebagai pengajuan perubahan data sensitif.
+        // TODO (Backend): Setelah `POST /api/penyelenggara/[id]/logo` tersedia
+        // (lihat docs/backend-eo-logo-upload.md), unggah file biner logo ke endpoint
+        // tersebut dan simpan URL pendeknya ke `nextProfile.logo`.
         const directPayload = {
           deskripsi: nextProfile.description,
           emailKontak: nextProfile.publicEmail,
@@ -499,6 +513,7 @@ export default function ProfileView({
           directPayload.nama = nextProfile.name;
         }
         await updatePenyelenggaraProfile(numericId, directPayload);
+        invalidatePublicEventsCache();
         await syncCurrentUserProfileMeta({
           noHp: nextProfile.whatsapp,
           kota: nextProfile.kota,
@@ -509,6 +524,14 @@ export default function ProfileView({
       } finally {
         setSavingProfil(false);
       }
+    }
+
+    if (hasLocalOnlyLogo && Number.isInteger(numericId) && numericId > 0) {
+      commit(nextProfile, "");
+      notify.warning(
+        "Profil publik tersimpan ke server, namun file logo dari perangkat hanya tersimpan lokal di browser ini karena endpoint upload logo backend belum tersedia. Isi URL logo publik agar logo tampil di server."
+      );
+      return;
     }
 
     commit(nextProfile, "Profil publik berhasil disimpan.");

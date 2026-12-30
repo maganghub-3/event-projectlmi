@@ -125,7 +125,8 @@ async function loginWithPassword(email, password) {
 
   let penyelenggaraId = result.penyelenggaraId ?? null;
   let accountStatus = result.status ?? "AKTIF";
-  if (result.token && penyelenggaraId == null && result.peran === "ADMIN_EVENT") {
+  let accountPhone = result.noHp ?? result.phone ?? "";
+  if (result.token) {
     try {
       const meRes = await fetch("/api/me", {
         headers: { Authorization: `Bearer ${result.token}` },
@@ -139,6 +140,9 @@ async function loginWithPassword(email, password) {
         }
         if (meJson.status) {
           accountStatus = meJson.status;
+        }
+        if (meJson.noHp) {
+          accountPhone = meJson.noHp;
         }
       }
     } catch {
@@ -163,6 +167,7 @@ async function loginWithPassword(email, password) {
       id: result.id,
       name: result.nama,
       email: result.email,
+      phone: accountPhone || "",
       status: accountStatus,
       penyelenggaraId,
       peran: result.peran,

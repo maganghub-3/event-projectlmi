@@ -1,5 +1,10 @@
 import { authFetch } from "../../lib/authClient.js";
-import { buildEventSlug, formatEventDateRange, getMyEvents } from "./api.js";
+import {
+  buildEventSlug,
+  formatEventDateRange,
+  getMyEvents,
+  isEventEnded,
+} from "./api.js";
 
 function formatShortDateId(iso) {
   if (!iso) return "-";
@@ -21,9 +26,12 @@ export function extractNumericRemoteEventId(rawId) {
   return null;
 }
 
-function mapBackendEventStatus(status) {
+function mapBackendEventStatus(status, apiEvent = null) {
   const upper = String(status || "").toUpperCase();
-  if (upper === "PUBLISH" || upper === "PUBLISHED") return "aktif";
+  if (upper === "PUBLISH" || upper === "PUBLISHED") {
+    return apiEvent && isEventEnded(apiEvent) ? "selesai" : "aktif";
+  }
+  if (upper === "ENDED" || upper === "SELESAI") return "selesai";
   if (upper === "DRAFT") return "draft";
   if (upper === "DIHAPUS" || upper === "DIBATALKAN") return "batal";
   return "draft";
@@ -208,13 +216,25 @@ export function buildDailySalesSeries(orders = []) {
 
   for (const order of orders) {
     if (String(order?.status || "").toUpperCase() !== "DIBAYAR") continue;
-    const rawDate = order.dibuatPada || order.createdAt;
+    const rawDate =
+      order.dibuatPada ||
+      order.createdAt ||
+      (Array.isArray(order.pembayaran) ? order.pembayaran[0]?.dibayarPada : null);
     if (!rawDate) continue;
     const parsed = new Date(rawDate);
     if (Number.isNaN(parsed.getTime())) continue;
 
-    const key = parsed.toISOString().slice(0, 10);
+    // Kelompokkan berdasarkan tanggal kalender WIB (Asia/Jakarta)
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jakarta",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(parsed);
+    const pick = (type) => parts.find((p) => p.type === type)?.value || "00";
+    const key = `${pick("year")}-${pick("month")}-${pick("day")}`;
     const label = parsed.toLocaleDateString("id-ID", {
+      timeZone: "Asia/Jakarta",
       day: "2-digit",
       month: "short",
     });
@@ -364,7 +384,7 @@ export function mapApiEventToWorkspaceEvent(
     ageLimit: apiEvent.batasUsia || "",
     faq: [],
     changeHistory: [],
-    status: mapBackendEventStatus(apiEvent.status),
+    status: mapBackendEventStatus(apiEvent.status, apiEvent),
     price: minPrice,
     sold: totalSold,
     quota: totalQuota,
@@ -481,4 +501,280 @@ export async function getEoEventWorkspaceData(rawEventId, { orders = [] } = {}) 
     bundles,
     orders,
   });
+}
+
+/* --------------------- Kode Promo EO (/api/kode-promo) -------------------- */
+
+export function mapApiPromoCode(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const kuota = Number(raw.kuota || 0);
+  const jumlahDipakai = Number(raw.jumlahDipakai || 0);
+  const jenisPotongan = String(raw.jenisPotongan || "NOMINAL").toUpperCase();
+  const nilaiPotongan = Number(raw.nilaiPotongan || 0);
+
+  return {
+    id: raw.id,
+    eventId: raw.eventId ?? raw.event?.id ?? null,
+    eventName: raw.event?.nama || "Acara",
+    eventStatus: raw.event?.status || "",
+    kode: String(raw.kode || "").trim(),
+    jenisPotongan,
+    nilaiPotongan,
+    discountLabel:
+      jenisPotongan === "PERSEN"
+        ? `${nilaiPotongan}%`
+        : `Rp ${Math.round(nilaiPotongan).toLocaleString("id-ID")}`,
+    kuota,
+    jumlahDipakai,
+    sisaKuota: Math.max(0, kuota - jumlahDipakai),
+    berlakuDari: raw.berlakuDari || null,
+    berlakuSampai: raw.berlakuSampai || null,
+    aktif: Boolean(raw.aktif),
+  };
+}
+
+export async function getEoPromoCodes({ eventId = null, ownedEventIds = null } = {}) {
+  const qs = eventId != null ? `?eventId=${encodeURIComponent(eventId)}` : "";
+  const res = await authFetch(`/api/kode-promo${qs}`, { cache: "no-store" });
+  const json = await res.json().catch(() => []);
+  if (!res.ok) {
+    throw new Error(json?.error || "Gagal mengambil daftar kode promo.");
+  }
+  const rawList = Array.isArray(json)
+    ? json
+    : Array.isArray(json?.data)
+      ? json.data
+      : [];
+
+  const mapped = rawList.map(mapApiPromoCode).filter(Boolean);
+  if (Array.isArray(ownedEventIds)) {
+    const allowed = new Set(ownedEventIds.map((id) => Number(id)));
+    return mapped.filter((item) => allowed.has(Number(item.eventId)));
+  }
+  return mapped;
+}
+
+export async function createEoPromoCode(payload) {
+  const res = await authFetch("/api/kode-promo", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json?.error || "Gagal membuat kode promo.");
+    err.status = res.status;
+    throw err;
+  }
+  return mapApiPromoCode(json?.data || json);
+}
+
+export async function updateEoPromoCode(id, payload) {
+  const res = await authFetch(`/api/kode-promo/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json?.error || "Gagal memperbarui kode promo.");
+    err.status = res.status;
+    throw err;
+  }
+  return mapApiPromoCode(json?.data || json);
+}
+
+export async function deleteEoPromoCode(id) {
+  const res = await authFetch(`/api/kode-promo/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json?.error || "Gagal menghapus kode promo.");
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+/* ------------------ Penarikan Dana EO (/api/penarikan-dana) --------------- */
+
+export function mapApiPayoutRow(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  return {
+    id: raw.id,
+    code: `WD-${String(raw.id ?? "").padStart(4, "0")}`,
+    penyelenggaraId: raw.penyelenggaraId ?? null,
+    jumlah: Number(raw.jumlah || 0),
+    namaBank: raw.namaBank || "-",
+    nomorRekening: raw.nomorRekening || "",
+    namaPemilikRekening: raw.namaPemilikRekening || "-",
+    status: String(raw.status || "MENUNGGU").toUpperCase(),
+    catatan: raw.catatan || "",
+    diajukanPada: raw.diajukanPada || null,
+    diajukanLabel: formatShortDateId(raw.diajukanPada),
+    diprosesPada: raw.diprosesPada || null,
+    diprosesLabel: raw.diprosesPada ? formatShortDateId(raw.diprosesPada) : "-",
+  };
+}
+
+export function computeEoFinanceSummary({
+  orders = [],
+  payouts = [],
+  platformFees = [],
+} = {}) {
+  let grossEventRevenue = 0;
+  let totalDonasi = 0;
+  let paidOrderCount = 0;
+
+  for (const order of Array.isArray(orders) ? orders : []) {
+    if (String(order?.status || "").toUpperCase() !== "DIBAYAR") continue;
+    paidOrderCount += 1;
+    const total = Number(order?.total || 0);
+    const donasi = Number(order?.donasi || 0);
+    grossEventRevenue += Math.max(0, total - donasi);
+    totalDonasi += Math.max(0, donasi);
+  }
+
+  let withdrawnAmount = 0;
+  let pendingAmount = 0;
+  for (const payout of Array.isArray(payouts) ? payouts : []) {
+    const status = String(payout?.status || "").toUpperCase();
+    const amount = Number(payout?.jumlah || 0);
+    if (status === "DICAIRKAN") withdrawnAmount += amount;
+    else if (status === "MENUNGGU" || status === "DISETUJUI") pendingAmount += amount;
+  }
+
+  // Selaras dengan hitungBiayaAdmin di server: jumlahkan biaya platform aktif.
+  const activeFees = (Array.isArray(platformFees) ? platformFees : []).filter(
+    (fee) => fee && fee.aktif !== false
+  );
+  const platformFeeTotal = activeFees.reduce((sum, fee) => {
+    const nominal = Number(fee?.nilaiBiaya ?? fee?.nominal ?? 0);
+    return sum + (Number.isFinite(nominal) ? Math.max(0, nominal) : 0);
+  }, 0);
+
+  const availableBalance = Math.max(
+    0,
+    Math.round((grossEventRevenue - withdrawnAmount - pendingAmount - platformFeeTotal) * 100) / 100
+  );
+
+  return {
+    grossEventRevenue,
+    totalDonasi,
+    paidOrderCount,
+    withdrawnAmount,
+    pendingAmount,
+    platformFeeTotal,
+    availableBalance,
+    activeFees,
+  };
+}
+
+export async function getEoPayouts() {
+  const res = await authFetch("/api/penarikan-dana", { cache: "no-store" });
+  const json = await res.json().catch(() => []);
+  if (!res.ok) {
+    throw new Error(json?.error || "Gagal mengambil riwayat penarikan dana.");
+  }
+  const rawList = Array.isArray(json)
+    ? json
+    : Array.isArray(json?.data)
+      ? json.data
+      : [];
+  return rawList.map(mapApiPayoutRow).filter(Boolean);
+}
+
+export async function createEoPayout({ jumlah }) {
+  const res = await authFetch("/api/penarikan-dana", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ jumlah: Number(jumlah) }),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json?.error || "Gagal mengajukan penarikan dana.");
+    err.status = res.status;
+    throw err;
+  }
+  return mapApiPayoutRow(json?.data || json);
+}
+
+export async function getActivePlatformFees() {
+  const res = await authFetch("/api/biaya-platform", { cache: "no-store" });
+  if (!res.ok) return [];
+  const json = await res.json().catch(() => []);
+  const rawList = Array.isArray(json)
+    ? json
+    : Array.isArray(json?.data)
+      ? json.data
+      : [];
+  return rawList.filter((item) => item && item.aktif !== false);
+}
+
+/* -------------- Riwayat Validasi Tiket (/api/validasi-tiket) -------------- */
+
+function formatDateTimeWibShort(iso) {
+  if (!iso) return "-";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "-";
+  const formatted = new Intl.DateTimeFormat("id-ID", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Asia/Jakarta",
+  }).format(date);
+  return `${formatted.replace(".", ":")} WIB`;
+}
+
+export function mapApiValidationLogRow(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const tiket = raw.tiket || {};
+  const item = tiket.itemPesanan || {};
+  const pesanan = item.pesanan || {};
+  const event = pesanan.event || {};
+
+  return {
+    id: raw.id,
+    tiketId: raw.tiketId ?? tiket.id ?? null,
+    kodeQr: tiket.kodeQr || "-",
+    namaPemegang: tiket.namaPemegang || "Peserta",
+    kategoriTiket: item.kategoriTiket?.nama || "Tiket",
+    nomorPesanan: pesanan.nomorPesanan || "-",
+    eventId: event.id ?? null,
+    eventName: event.nama || "Acara",
+    metode: String(raw.metode || "OTOMATIS").toUpperCase(),
+    hasil: String(raw.hasil || "BERHASIL").toUpperCase(),
+    dipindaiPada: raw.dipindaiPada || null,
+    dipindaiLabel: formatDateTimeWibShort(raw.dipindaiPada),
+    pemindaiNama: raw.pemindai?.nama || "Panitia",
+  };
+}
+
+export async function getEoTicketValidationLogs({
+  eventId = null,
+  hasil = "",
+  page = 1,
+  limit = 100,
+} = {}) {
+  const params = new URLSearchParams();
+  params.set("page", String(page));
+  params.set("limit", String(limit));
+  if (eventId != null) params.set("eventId", String(eventId));
+  if (hasil) params.set("hasil", String(hasil).toUpperCase());
+
+  const res = await authFetch(`/api/validasi-tiket?${params.toString()}`, {
+    cache: "no-store",
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(json?.error || "Gagal mengambil riwayat validasi tiket.");
+  }
+  const rows = Array.isArray(json?.data) ? json.data : [];
+  return {
+    data: rows.map(mapApiValidationLogRow).filter(Boolean),
+    meta: json?.meta || { page, limit, total: rows.length, totalPages: 1 },
+  };
 }

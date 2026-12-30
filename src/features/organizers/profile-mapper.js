@@ -367,9 +367,12 @@ export function mapRemotePenyelenggaraToProfile(remote, existing = {}) {
     ? false
     : existing.payoutLocked ?? true;
 
+  const remoteLogo = String(remote.logo ?? "").trim();
   const existingLogo =
     existing.logo === "/images/lmi-logo.png" ? "" : String(existing.logo ?? "").trim();
-  const logo = String(remote.logo ?? "").trim() || existingLogo;
+  const logo = remoteLogo || existingLogo;
+  // Jika server sudah punya URL/path logo resmi, bersihkan cache logoData lama agar logo server selalu menang.
+  const logoData = remoteLogo ? "" : String(existing.logoData ?? "");
 
   return {
     ...existing,
@@ -378,6 +381,7 @@ export function mapRemotePenyelenggaraToProfile(remote, existing = {}) {
     picName,
     description,
     logo,
+    logoData,
     kota,
     kategori,
     eoType,

@@ -114,6 +114,43 @@ function slugifyText(value = "") {
     .replace(/-+/g, "-");
 }
 
+export function isEventEnded(event, nowMs) {
+  if (!event) return false;
+  const statusUpper = String(event.status || "").toUpperCase();
+  if (statusUpper === "ENDED" || statusUpper === "SELESAI") return true;
+
+  // Saat SSR/prerender (nowMs === 0 atau null), jangan panggil Date.now()
+  // agar tidak memicu error blocking-prerender-current-time-client Next.js 16.
+  if (nowMs === 0 || nowMs === null) return false;
+  const referenceMs = typeof nowMs === "number" ? nowMs : Date.now();
+  if (!Number.isFinite(referenceMs) || referenceMs <= 0) return false;
+
+  const endRaw = event.endAt || event.selesaiPada;
+  if (endRaw) {
+    const endTime = new Date(endRaw).getTime();
+    if (Number.isFinite(endTime)) return endTime < referenceMs;
+  }
+
+  const startRaw = event.startAt || event.mulaiPada;
+  if (startRaw) {
+    const startTime = new Date(startRaw).getTime();
+    if (Number.isFinite(startTime)) return startTime + 86_400_000 < referenceMs;
+  }
+
+  return false;
+}
+
+export function sortActiveEventsFirst(events = [], nowMs) {
+  if (!Array.isArray(events) || events.length <= 1) return Array.isArray(events) ? events : [];
+  const active = [];
+  const ended = [];
+  for (const ev of events) {
+    if (isEventEnded(ev, nowMs)) ended.push(ev);
+    else active.push(ev);
+  }
+  return [...active, ...ended];
+}
+
 export function buildEventSlug(apiEvent) {
   if (!apiEvent) return "";
   if (apiEvent.slug) return String(apiEvent.slug).trim().toLowerCase();
@@ -384,7 +421,10 @@ export function mapApiEventToLandingEvent(
       id: organizer?.id ?? apiEvent.penyelenggaraId ?? null,
       name: orgName,
       logo: String(organizer?.logo || "").trim(),
+      kota: String(organizer?.kota || "").trim(),
+      verified: String(organizer?.status || "").toUpperCase() === "AKTIF",
       tagline: organizer?.deskripsi || "Penyelenggara mitra LMI Event.",
+      description: String(organizer?.deskripsi || "").trim(),
       socials: organizer?.website
         ? [{ name: "Website", icon: "globe", href: organizer.website }]
         : [],

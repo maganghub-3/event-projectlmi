@@ -3,8 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  Camera,
   CheckCircle2,
   Circle,
+  ClipboardList,
   Copy,
   Download,
   ExternalLink,
@@ -12,6 +14,7 @@ import {
   Mail,
   Package,
   QrCode,
+  RefreshCw,
   Shirt,
   ShoppingBag,
   Tag,
@@ -21,6 +24,7 @@ import {
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import Icon from "@/app/landing/Icon";
 import Button from "@/components/ui/button";
+import QrCameraScannerModal from "@/components/events/qr-camera-scanner";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
@@ -41,6 +45,8 @@ import {
   formatDateTimeId,
 } from "@/lib/schemas/event-wizard";
 import notify from "@/lib/sweetalert";
+import { downloadCsv, formatFilenameDate } from "@/lib/export-csv";
+import { exportEoEventReportPdf } from "@/lib/export-pdf";
 import {
   formatRupiah,
   getEventStats,
@@ -51,9 +57,19 @@ import {
 const SALES_CHART_MARGIN = { top: 12, right: 8, left: 0, bottom: 0 };
 const SALES_AXIS_TICK = { fill: "#94a3b8", fontSize: 11 };
 const SALES_LEGEND_STYLE = { fontSize: 11, color: "#64748b" };
-const SALES_ACTIVE_DOT_TICKETS = { r: 5, fill: "#4f46e5" };
-const SALES_ACTIVE_DOT_REVENUE = { r: 4, fill: "#b93506ff" };
-const formatRevenueAxis = (value) => `${Math.round(value / 1000000)} jt`;
+const SALES_DOT_TICKETS = { r: 4, fill: "#4f46e5", stroke: "#ffffff", strokeWidth: 2 };
+const SALES_DOT_REVENUE = { r: 3.5, fill: "#db510cff", stroke: "#ffffff", strokeWidth: 2 };
+const SALES_ACTIVE_DOT_TICKETS = { r: 6, fill: "#4f46e5" };
+const SALES_ACTIVE_DOT_REVENUE = { r: 5, fill: "#b93506ff" };
+const formatRevenueAxis = (value) => {
+  const num = Number(value || 0);
+  if (num >= 1_000_000) {
+    const jt = num / 1_000_000;
+    return `${Number.isInteger(jt) ? jt : jt.toFixed(1).replace(".", ",")} jt`;
+  }
+  if (num >= 1_000) return `${Math.round(num / 1_000)} rb`;
+  return `Rp ${num}`;
+};
 const formatSalesTooltip = (value, entry) =>
   entry.dataKey === "revenue" ? formatRupiah(value) : `${value} tiket`;
 
@@ -66,9 +82,15 @@ export function SalesChart({ data }) {
     );
   }
 
+  // Jika penjualan baru tercatat di 1 tanggal, tambahkan titik awal 0 agar kurva & area tetap tergambar jelas.
+  const chartData =
+    data.length === 1
+      ? [{ date: "Sebelumnya", sold: 0, revenue: 0 }, data[0]]
+      : data;
+
   return (
     <ChartContainer height={300}>
-      <AreaChart data={data} margin={SALES_CHART_MARGIN}>
+      <AreaChart data={chartData} margin={SALES_CHART_MARGIN}>
         <defs>
           <linearGradient id="salesGradient" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#4f46e5" stopOpacity={0.4} />
@@ -118,6 +140,7 @@ export function SalesChart({ data }) {
           stroke="#4f46e5"
           strokeWidth={3}
           fill="url(#salesGradient)"
+          dot={SALES_DOT_TICKETS}
           activeDot={SALES_ACTIVE_DOT_TICKETS}
         />
         <Area
@@ -129,6 +152,7 @@ export function SalesChart({ data }) {
           strokeWidth={2}
           strokeDasharray="5 4"
           fill="none"
+          dot={SALES_DOT_REVENUE}
           activeDot={SALES_ACTIVE_DOT_REVENUE}
         />
       </AreaChart>
@@ -328,11 +352,19 @@ function ticketBadgeMeta(ticket) {
   return { label: "Berakhir", variant: "secondary" };
 }
 
-export function InfoPanel({ event, isWizard = false, bankVerified = false, user }) {
-  const editStepHref = (step) =>
-    isWizard || event.isServerEvent
+export function InfoPanel({
+  event,
+  isWizard = false,
+  bankVerified = false,
+  user,
+  readOnly = false,
+}) {
+  const editStepHref = (step) => {
+    if (readOnly) return null;
+    return isWizard || event.isServerEvent
       ? `/dashboard-eo/event/${event.id}/edit?step=${step}`
       : `/dashboard-eo/event/${event.id}/pengaturan`;
+  };
 
   const formatLabel =
     FORMATS.find((f) => f.id === event.format)?.label || event.format || "Offline";
@@ -405,7 +437,7 @@ export function InfoPanel({ event, isWizard = false, bankVerified = false, user 
   return (
     <div className="space-y-6">
       {/* 2. Bilah kesiapan (draft) / baris ringkas (terbit) */}
-      {event.status === "draft" ? (
+      {!readOnly && event.status === "draft" ? (
         <section className="rounded-3xl border border-amber-200/80 bg-amber-50/50 p-5 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -469,12 +501,14 @@ export function InfoPanel({ event, isWizard = false, bankVerified = false, user 
             ) : (
               <div className="flex h-56 w-full flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-center">
                 <span className="text-xs font-semibold text-slate-400">Poster belum diisi</span>
-                <Link
-                  href={editStepHref(1)}
-                  className="text-xs font-bold text-brand-700 hover:underline"
-                >
-                  Isi sekarang
-                </Link>
+                {!readOnly && editStepHref(1) && (
+                  <Link
+                    href={editStepHref(1)}
+                    className="text-xs font-bold text-brand-700 hover:underline"
+                  >
+                    Isi sekarang
+                  </Link>
+                )}
               </div>
             )}
           </div>
@@ -1001,12 +1035,17 @@ export function PesananPanel({ event, attendees, orders }) {
 export function PesertaPanel({
   event,
   attendees,
+  validationLogs = [],
+  onRefreshLogs,
   onToggleCheckIn,
   onToggleMerchRedeem,
 }) {
   const [query, setQuery] = useState("");
   const [scanCode, setScanCode] = useState("");
   const [scanMode, setScanMode] = useState("checkin"); // "checkin" | "redeem"
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const [viewTab, setViewTab] = useState("peserta"); // "peserta" | "audit"
+  const [logFilter, setLogFilter] = useState("ALL"); // "ALL" | "BERHASIL" | "DITOLAK"
 
   const eventHasMerchCatalog =
     (event?.addons || []).length > 0 ||
@@ -1030,81 +1069,192 @@ export function PesertaPanel({
     (row) => row.hasMerch || eventHasMerchCatalog
   ).length;
   const merchRedeemedCount = attendees.filter((row) => row.merchRedeemed).length;
+  const rejectedLogsCount = validationLogs.filter((l) => l.hasil === "DITOLAK").length;
+  const filteredLogs = useMemo(() => {
+    if (logFilter === "ALL") return validationLogs;
+    return validationLogs.filter((l) => l.hasil === logFilter);
+  }, [logFilter, validationLogs]);
 
-  const handleQuickScan = (e) => {
-    e.preventDefault();
-    const code = scanCode.trim().toLowerCase();
-    if (!code) return;
+  const handleExportLogsCsv = () => {
+    if (!filteredLogs.length) {
+      notify.info("Belum ada riwayat validasi untuk diekspor.");
+      return;
+    }
+    const safeSlug = String(event.slug || event.id || "acara")
+      .replace(/[^a-z0-9-_]/gi, "-")
+      .slice(0, 40);
+    downloadCsv({
+      filename: `log-validasi-${safeSlug}-${formatFilenameDate()}.csv`,
+      headers: [
+        "No",
+        "Waktu Pindai",
+        "Kode Tiket",
+        "Nama Pemegang",
+        "Kategori Tiket",
+        "No. Pesanan",
+        "Metode",
+        "Petugas Pemindai",
+        "Hasil",
+      ],
+      rows: filteredLogs.map((log, idx) => [
+        idx + 1,
+        log.dipindaiLabel || "-",
+        log.kodeQr || "-",
+        log.namaPemegang || "-",
+        log.kategoriTiket || "-",
+        log.nomorPesanan || "-",
+        log.metode === "OTOMATIS" ? "Kamera QR" : "Manual",
+        log.pemindaiNama || "-",
+        log.hasil === "BERHASIL" ? "Berhasil" : "Ditolak",
+      ]),
+    });
+    notify.success("Riwayat validasi CSV berhasil diunduh.");
+  };
+
+  const processScanCode = async (rawCode, { metode = "MANUAL" } = {}) => {
+    const trimmed = String(rawCode || "").trim();
+    const code = trimmed.toLowerCase();
+    if (!code) {
+      return {
+        status: "error",
+        title: "Kode QR kosong",
+        detail: "Masukkan atau pindai kode tiket terlebih dahulu.",
+      };
+    }
+
     const matched = attendees.find(
       (row) =>
         row.id.toLowerCase() === code ||
         row.id.toLowerCase().includes(code) ||
         String(row.orderId || "").toLowerCase() === code
     );
-    if (!matched) {
-      notify.error(`Kode tiket "${scanCode.trim()}" tidak ditemukan pada acara ini.`);
-      return;
-    }
 
     if (scanMode === "checkin") {
+      if (!matched) {
+        return (
+          (await onToggleCheckIn?.(trimmed, {
+            metode,
+            allowDirectServerScan: true,
+          })) || {
+            status: "error",
+            title: "Tiket tidak ditemukan",
+            detail: `Kode tiket "${trimmed}" tidak ditemukan pada acara ini.`,
+          }
+        );
+      }
       if (matched.checkedIn) {
-        notify.warning(
-          `Tiket ${matched.id} (${matched.name}) sudah pernah check-in sebelumnya.`
-        );
-      } else {
-        onToggleCheckIn?.(matched.id);
+        notify.warning("Tiket sudah digunakan", {
+          description: `${matched.name} (${matched.id}) telah tercatat check-in sebelumnya.`,
+        });
+        return {
+          status: "warning",
+          title: "Check-in Ditolak — Tiket Sudah Digunakan",
+          detail: `${matched.name} · ${matched.ticketType} telah tercatat masuk sebelumnya. Mohon lakukan verifikasi ulang kepada peserta.`,
+        };
       }
-    } else {
-      if (!matched.hasMerch && !eventHasMerchCatalog) {
-        notify.info(`Peserta ${matched.name} tidak memiliki item merchandise.`);
-      } else if (matched.merchRedeemed) {
-        notify.warning(
-          `Merchandise untuk ${matched.id} (${matched.name}) SUDAH DIAMBIL sebelumnya — cegah klaim ganda.`
-        );
-      } else {
-        onToggleMerchRedeem?.(matched.id);
-      }
+      return (
+        (await onToggleCheckIn?.(matched.id, { metode })) || {
+          status: "success",
+          title: "Check-in Berhasil Dikonfirmasi",
+          detail: `${matched.name} · ${matched.ticketType} — Peserta dipersilakan masuk.`,
+        }
+      );
     }
+
+    if (!matched) {
+      notify.error("Tiket tidak valid", {
+        description: `Kode "${trimmed}" tidak terdaftar pada acara ini.`,
+      });
+      return {
+        status: "error",
+        title: "Tiket Tidak Terdaftar",
+        detail: `Kode "${trimmed}" tidak ditemukan pada daftar peserta acara ini.`,
+      };
+    }
+
+    if (!matched.hasMerch && !eventHasMerchCatalog) {
+      notify.info("Tidak ada item merchandise", {
+        description: `Tiket atas nama ${matched.name} tidak menyertakan merchandise.`,
+      });
+      return {
+        status: "warning",
+        title: "Merchandise Tidak Tersedia",
+        detail: `Tiket atas nama ${matched.name} tidak menyertakan item merchandise.`,
+      };
+    }
+    if (matched.merchRedeemed) {
+      notify.warning("Merchandise sudah diambil", {
+        description: `${matched.name} (${matched.id}) telah melakukan pengambilan sebelumnya.`,
+      });
+      return {
+        status: "warning",
+        title: "Redeem Ditolak — Merchandise Sudah Diambil",
+        detail: `${matched.name} telah mengambil merchandise sebelumnya. Klaim ganda tidak diperbolehkan.`,
+      };
+    }
+    onToggleMerchRedeem?.(matched.id);
+    return {
+      status: "success",
+      title: "Pengambilan Merchandise Dikonfirmasi",
+      detail: `${matched.name} · ${matched.ticketType} — Merchandise berhasil dicatat.`,
+    };
+  };
+
+  const handleQuickScan = async (e) => {
+    e.preventDefault();
+    if (!scanCode.trim()) return;
+    await processScanCode(scanCode, { metode: "MANUAL" });
     setScanCode("");
   };
 
   const handleExport = () => {
-    const header = [
-      "Kode",
-      "Nama",
+    if (!attendees.length) {
+      notify.info("Belum ada data peserta untuk diekspor.");
+      return;
+    }
+
+    const headers = [
+      "No",
+      "Kode Tiket",
+      "No. Pesanan",
+      "Nama Pemegang",
       "Email",
+      "No. Identitas",
       "Jenis Tiket",
-      "Status",
-      "Check-in",
+      "Status Tiket",
+      "Status Check-in",
       "Merchandise",
       "Status Ambil Merch",
     ];
-    const body = attendees.map((row) => [
-      row.id,
-      row.name,
-      row.email,
-      row.ticketType,
-      row.ticketStatus,
-      row.checkedIn ? "Sudah masuk" : "Belum",
+    const body = attendees.map((row, idx) => [
+      idx + 1,
+      row.id || "-",
+      row.orderId || "-",
+      row.name || "-",
+      row.email || "-",
+      row.identityNumber || "-",
+      row.ticketType || "Tiket",
+      row.ticketStatus || "aktif",
+      row.checkedIn ? "Sudah Masuk" : "Belum Masuk",
       Array.isArray(row.merchItems) && row.merchItems.length
         ? row.merchItems.join(" | ")
         : "-",
       row.merchRedeemed
-        ? "Sudah diambil"
+        ? "Sudah Diambil"
         : row.hasMerch || eventHasMerchCatalog
-          ? "Belum diambil"
+          ? "Belum Diambil"
           : "-",
     ]);
-    const csv = [header, ...body]
-      .map((line) => line.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
-      .join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `peserta-${event.id}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-    notify.toast("Data peserta berhasil diekspor.");
+
+    const safeSlug = String(event.slug || event.id || "acara")
+      .replace(/[^a-z0-9-_]/gi, "-")
+      .slice(0, 40);
+    downloadCsv({
+      filename: `peserta-${safeSlug}-${formatFilenameDate()}.csv`,
+      headers,
+      rows: body,
+    });
+    notify.success("Data peserta CSV berhasil diunduh.");
   };
 
   return (
@@ -1184,118 +1334,295 @@ export function PesertaPanel({
             }
             className="h-10 rounded-xl bg-white text-xs font-mono"
           />
-          <Button type="submit" size="sm" variant="primary" rounded="xl" className="shrink-0">
-            {scanMode === "checkin" ? "Proses Check-in" : "Proses Redeem Merch"}
-          </Button>
+          <div className="flex shrink-0 gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              rounded="xl"
+              onClick={() => setScannerOpen(true)}
+              leftIcon={<Camera className="h-4 w-4 text-brand-700" />}
+              className="flex-1 bg-white sm:flex-none"
+            >
+              Scan Kamera QR
+            </Button>
+            <Button
+              type="submit"
+              size="sm"
+              variant="primary"
+              rounded="xl"
+              className="flex-1 sm:flex-none"
+            >
+              {scanMode === "checkin" ? "Proses Check-in" : "Proses Redeem"}
+            </Button>
+          </div>
         </div>
       </form>
 
-      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="max-w-xs">
-          <Input
-            type="search"
-            placeholder="Cari nama atau kode tiket..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="h-10 rounded-xl text-xs"
-          />
-        </div>
-        <Button variant="outline" size="sm" rounded="lg" onClick={handleExport}>
-          Ekspor CSV
-        </Button>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-xs sm:text-sm">
-          <thead>
-            <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              <th className="py-3 pr-4">Kode</th>
-              <th className="py-3 pr-4">Pemegang Tiket</th>
-              <th className="py-3 pr-4">Jenis</th>
-              <th className="py-3 pr-4">Check-in</th>
-              <th className="py-3 pr-4">Merchandise</th>
-              <th className="py-3 text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((row) => {
-              const showMerchControl = row.hasMerch || eventHasMerchCatalog;
-              return (
-                <tr key={row.id} className="hover:bg-slate-50/70">
-                  <td className="py-3.5 pr-4 font-mono font-bold text-slate-700">{row.id}</td>
-                  <td className="py-3.5 pr-4">
-                    <div className="font-bold text-slate-900">{row.name}</div>
-                    <div className="text-[11px] text-slate-400">{row.email}</div>
-                  </td>
-                  <td className="py-3.5 pr-4 text-slate-600">{row.ticketType}</td>
-                  <td className="py-3.5 pr-4">
-                    <Badge variant={row.checkedIn ? "success" : "warning"}>
-                      {row.checkedIn ? "Sudah masuk" : "Belum check-in"}
-                    </Badge>
-                  </td>
-                  <td className="py-3.5 pr-4">
-                    {showMerchControl ? (
-                      <div className="space-y-1">
-                        <Badge variant={row.merchRedeemed ? "success" : "secondary"}>
-                          {row.merchRedeemed ? "Merch Diambil" : "Belum Diambil"}
-                        </Badge>
-                        {Array.isArray(row.merchItems) && row.merchItems.length > 0 && (
-                          <div className="flex flex-wrap gap-1">
-                            {row.merchItems.map((label, idx) => (
-                              <span
-                                key={`${row.id}-m-${idx}`}
-                                className="inline-flex rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700"
-                              >
-                                {label}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-[11px] text-slate-400">Tidak ada merch</span>
-                    )}
-                  </td>
-                  <td className="py-3.5 text-right">
-                    <div className="inline-flex flex-wrap justify-end gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        rounded="lg"
-                        onClick={() => onToggleCheckIn?.(row.id)}
-                      >
-                        {row.checkedIn ? "Batal Hadir" : "Tandai Hadir"}
-                      </Button>
-                      {showMerchControl && (
-                        <Button
-                          size="sm"
-                          variant={row.merchRedeemed ? "ghost" : "outline"}
-                          rounded="lg"
-                          onClick={() => onToggleMerchRedeem?.(row.id)}
-                        >
-                          {row.merchRedeemed ? "Batal Ambil" : "Tandai Diambil"}
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {rows.length === 0 && (
-              <tr>
-                <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
-                  Belum ada peserta yang cocok.
-                </td>
-              </tr>
+      <QrCameraScannerModal
+        open={scannerOpen}
+        onClose={() => setScannerOpen(false)}
+        scanMode={scanMode}
+        onScanModeChange={setScanMode}
+        onDetected={(code) => processScanCode(code, { metode: "OTOMATIS" })}
+      />
+
+      {/* Sub-tab Daftar Peserta vs Riwayat Validasi (Audit Log) */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+        <div className="inline-flex rounded-2xl bg-slate-100 p-1">
+          <button
+            type="button"
+            onClick={() => setViewTab("peserta")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
+              viewTab === "peserta"
+                ? "bg-white text-brand-700 shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Users className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Daftar Peserta ({attendees.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewTab("audit")}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
+              viewTab === "audit"
+                ? "bg-white text-brand-700 shadow-2xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Riwayat Validasi ({validationLogs.length})</span>
+            {rejectedLogsCount > 0 && (
+              <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-black text-rose-700">
+                {rejectedLogsCount} ditolak
+              </span>
             )}
-          </tbody>
-        </table>
+          </button>
+        </div>
+
+        {viewTab === "audit" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {onRefreshLogs && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                rounded="lg"
+                onClick={onRefreshLogs}
+                leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+              >
+                Segarkan
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              rounded="lg"
+              onClick={handleExportLogsCsv}
+              leftIcon={<Download className="h-3.5 w-3.5" />}
+            >
+              Ekspor Log CSV
+            </Button>
+          </div>
+        )}
       </div>
+
+      {viewTab === "audit" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {[
+              { id: "ALL", label: `Semua (${validationLogs.length})` },
+              {
+                id: "BERHASIL",
+                label: `Berhasil (${validationLogs.filter((l) => l.hasil === "BERHASIL").length})`,
+              },
+              { id: "DITOLAK", label: `Ditolak (${rejectedLogsCount})` },
+            ].map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setLogFilter(item.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                  logFilter === item.id
+                    ? "bg-brand-700 text-white"
+                    : "bg-slate-100 text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <th className="py-3 pr-4">Waktu Pindai</th>
+                  <th className="py-3 pr-4">Kode Tiket</th>
+                  <th className="py-3 pr-4">Pemegang</th>
+                  <th className="py-3 pr-4">Metode</th>
+                  <th className="py-3 pr-4">Petugas</th>
+                  <th className="py-3 text-right">Hasil</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredLogs.map((log) => (
+                  <tr key={log.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 pr-4 whitespace-nowrap text-xs font-semibold text-slate-600">
+                      {log.dipindaiLabel}
+                    </td>
+                    <td className="py-3 pr-4 font-mono text-xs font-bold text-slate-800">
+                      {log.kodeQr}
+                    </td>
+                    <td className="py-3 pr-4">
+                      <div className="font-bold text-slate-900">{log.namaPemegang}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {log.kategoriTiket} · {log.nomorPesanan}
+                      </div>
+                    </td>
+                    <td className="py-3 pr-4">
+                      <Badge variant="outline">
+                        {log.metode === "OTOMATIS" ? "Kamera QR" : "Manual"}
+                      </Badge>
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-slate-600">
+                      {log.pemindaiNama}
+                    </td>
+                    <td className="py-3 text-right">
+                      <Badge variant={log.hasil === "BERHASIL" ? "success" : "destructive"}>
+                        {log.hasil === "BERHASIL" ? "Berhasil" : "Ditolak"}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+                {filteredLogs.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                      Belum ada riwayat pemindaian validasi tiket pada acara ini.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="max-w-xs">
+              <Input
+                type="search"
+                placeholder="Cari nama atau kode tiket..."
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="h-10 rounded-xl text-xs"
+              />
+            </div>
+            <Button variant="outline" size="sm" rounded="lg" onClick={handleExport}>
+              Ekspor CSV
+            </Button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                  <th className="py-3 pr-4">Kode</th>
+                  <th className="py-3 pr-4">Pemegang Tiket</th>
+                  <th className="py-3 pr-4">Jenis</th>
+                  <th className="py-3 pr-4">Check-in</th>
+                  <th className="py-3 pr-4">Merchandise</th>
+                  <th className="py-3 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((row) => {
+                  const showMerchControl = row.hasMerch || eventHasMerchCatalog;
+                  return (
+                    <tr key={row.id} className="hover:bg-slate-50/70">
+                      <td className="py-3.5 pr-4 font-mono font-bold text-slate-700">{row.id}</td>
+                      <td className="py-3.5 pr-4">
+                        <div className="font-bold text-slate-900">{row.name}</div>
+                        <div className="text-[11px] text-slate-400">{row.email}</div>
+                      </td>
+                      <td className="py-3.5 pr-4 text-slate-600">{row.ticketType}</td>
+                      <td className="py-3.5 pr-4">
+                        <Badge variant={row.checkedIn ? "success" : "warning"}>
+                          {row.checkedIn ? "Sudah masuk" : "Belum check-in"}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        {showMerchControl ? (
+                          <div className="space-y-1">
+                            <Badge variant={row.merchRedeemed ? "success" : "secondary"}>
+                              {row.merchRedeemed ? "Merch Diambil" : "Belum Diambil"}
+                            </Badge>
+                            {Array.isArray(row.merchItems) && row.merchItems.length > 0 && (
+                              <div className="flex flex-wrap gap-1">
+                                {row.merchItems.map((label, idx) => (
+                                  <span
+                                    key={`${row.id}-m-${idx}`}
+                                    className="inline-flex rounded-md bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700"
+                                  >
+                                    {label}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Tidak ada merch</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            rounded="lg"
+                            onClick={() => onToggleCheckIn?.(row.id)}
+                          >
+                            {row.checkedIn ? "Batal Hadir" : "Tandai Hadir"}
+                          </Button>
+                          {showMerchControl && (
+                            <Button
+                              size="sm"
+                              variant={row.merchRedeemed ? "ghost" : "outline"}
+                              rounded="lg"
+                              onClick={() => onToggleMerchRedeem?.(row.id)}
+                            >
+                              {row.merchRedeemed ? "Batal Ambil" : "Tandai Diambil"}
+                            </Button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {rows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-xs text-slate-400">
+                      Belum ada peserta yang cocok.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </SectionCard>
   );
 }
 
-export function LaporanPanel({ event, attendees }) {
+export function LaporanPanel({
+  event,
+  attendees,
+  organizationName = "Penyelenggara LMI Event",
+}) {
   const [paidOrders, setPaidOrders] = useState([]);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -1347,35 +1674,148 @@ export function LaporanPanel({ event, attendees }) {
     }
   };
 
+  const dailySalesList = Array.isArray(event.dailySales)
+    ? event.dailySales
+    : Array.isArray(event.salesDaily)
+      ? event.salesDaily
+      : [];
+
+  const handleExportEventCsv = () => {
+    if (!attendees.length && !dailySalesList.length) {
+      notify.info("Belum ada data laporan untuk diekspor.");
+      return;
+    }
+
+    const safeSlug = String(event.slug || event.id || "acara")
+      .replace(/[^a-z0-9-_]/gi, "-")
+      .slice(0, 40);
+
+    if (attendees.length > 0) {
+      downloadCsv({
+        filename: `laporan-${safeSlug}-${formatFilenameDate()}.csv`,
+        headers: [
+          "No",
+          "Kode Tiket",
+          "No. Pesanan",
+          "Tanggal Pesan",
+          "Nama Pemegang",
+          "Email",
+          "Kategori Tiket",
+          "Metode Bayar",
+          "Nominal (Rp)",
+          "Status Check-in",
+        ],
+        rows: attendees.map((row, idx) => [
+          idx + 1,
+          row.id || "-",
+          row.orderId || "-",
+          row.orderDate || "-",
+          row.name || "-",
+          row.email || "-",
+          row.ticketType || "Tiket",
+          row.payment || "-",
+          Number(row.total || 0),
+          row.checkedIn ? "Sudah Masuk" : "Belum Masuk",
+        ]),
+      });
+    } else {
+      downloadCsv({
+        filename: `laporan-${safeSlug}-${formatFilenameDate()}.csv`,
+        headers: ["Tanggal", "Tiket Terjual", "Pendapatan (Rp)"],
+        rows: dailySalesList.map((day) => [
+          day.date || "-",
+          Number(day.sold || 0),
+          Number(day.revenue || 0),
+        ]),
+      });
+    }
+    notify.success("Laporan acara CSV berhasil diunduh.");
+  };
+
+  const handleExportEventPdf = async () => {
+    if (exportingPdf) return;
+    setExportingPdf(true);
+    try {
+      await exportEoEventReportPdf({
+        organizationName,
+        event: {
+          ...event,
+          revenue: stats.revenue,
+          statusLabel: getStatusLabel(event.status),
+        },
+        attendees,
+        dailySales: dailySalesList,
+        paymentMethods: methods,
+      });
+      notify.success("Laporan acara PDF berhasil diunduh.");
+    } catch (err) {
+      notify.error(err?.message || "Gagal membuat file PDF laporan acara.");
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const handleExportMerchCsv = () => {
-    const rows = [
-      ["Merchandise", "Label Varian", "Varian", "Jumlah Pesanan"],
-      ...merchRecap.flatMap((item) =>
-        item.counts.map((c) => [
-          item.name,
-          item.variantLabel,
-          c.variant,
-          String(c.count),
-        ])
-      ),
-    ];
-    const csv = rows
-      .map((cols) =>
-        cols.map((col) => `"${String(col).replace(/"/g, '""')}"`).join(",")
-      )
-      .join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `rekap-varian-${event.slug || event.id}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-    notify.toast("CSV rekap varian merchandise berhasil diunduh.");
+    if (!merchRecap.length) {
+      notify.info("Belum ada data varian merchandise untuk diekspor.");
+      return;
+    }
+    const safeSlug = String(event.slug || event.id || "acara")
+      .replace(/[^a-z0-9-_]/gi, "-")
+      .slice(0, 40);
+    downloadCsv({
+      filename: `rekap-varian-${safeSlug}-${formatFilenameDate()}.csv`,
+      headers: ["No", "Merchandise", "Label Varian", "Varian", "Jumlah Pesanan"],
+      rows: merchRecap
+        .flatMap((item) =>
+          item.counts.map((c) => [
+            item.name,
+            item.variantLabel,
+            c.variant,
+            Number(c.count || 0),
+          ])
+        )
+        .map((cols, idx) => [idx + 1, ...cols]),
+    });
+    notify.success("CSV rekap varian merchandise berhasil diunduh.");
   };
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white px-5 py-4 shadow-xs">
+        <div>
+          <p className="text-xs font-extrabold text-slate-900">
+            Unduh Laporan Acara
+          </p>
+          <p className="text-[11px] text-slate-500">
+            Ekspor rekap penjualan harian, metode bayar, dan daftar peserta dalam format CSV atau PDF.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            rounded="xl"
+            onClick={handleExportEventCsv}
+            leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+          >
+            Ekspor CSV
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            rounded="xl"
+            isLoading={exportingPdf}
+            onClick={handleExportEventPdf}
+            leftIcon={<Download className="h-3.5 w-3.5" aria-hidden="true" />}
+          >
+            Ekspor PDF
+          </Button>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           { title: "Total Pendapatan", value: formatRupiah(stats.revenue) },
@@ -1618,7 +2058,13 @@ export function LaporanPanel({ event, attendees }) {
   );
 }
 
-export function PengaturanPanel({ event, onEventChange, onDeleted }) {
+export function PengaturanPanel({
+  event,
+  onEventChange,
+  onDeleted,
+  readOnly = false,
+}) {
+  const isLocked = readOnly || event?.status === "selesai";
   const handlePublish = async () => {
     const confirmed = await notify.confirm({
       title: "Publikasikan Acara?",
@@ -1688,21 +2134,37 @@ export function PengaturanPanel({ event, onEventChange, onDeleted }) {
         </div>
       </SectionCard>
 
-      <SectionCard title="Aksi Penyelenggara" subtitle="Perubahan akan langsung tercermin di Acara Saya.">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Button variant="primary" rounded="xl" onClick={handlePublish}>
-            Publikasikan
-          </Button>
-          <Button variant="outline" rounded="xl" onClick={handleClose}>
-            Tutup Penjualan
-          </Button>
-          <Button variant="danger" rounded="xl" onClick={handleCancel}>
-            Batalkan Acara
-          </Button>
-          <Button variant="ghost" rounded="xl" onClick={handleDelete}>
-            Hapus Draft
-          </Button>
-        </div>
+      <SectionCard
+        title="Aksi Penyelenggara"
+        subtitle={
+          isLocked
+            ? "Pengaturan perubahan status dikunci setelah acara selesai."
+            : "Perubahan akan langsung tercermin di Acara Saya."
+        }
+      >
+        {isLocked ? (
+          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">
+            Acara ini sudah berstatus <strong className="text-slate-800">Selesai</strong>,
+            sehingga status publikasi, jadwal, dan penghapusan acara tidak dapat diubah lagi.
+            Gunakan menu <strong>Laporan</strong> untuk melihat ringkasan transaksi atau{" "}
+            <strong>Duplikat acara</strong> bila ingin membuat acara baru dari data ini.
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Button variant="primary" rounded="xl" onClick={handlePublish}>
+              Publikasikan
+            </Button>
+            <Button variant="outline" rounded="xl" onClick={handleClose}>
+              Tutup Penjualan
+            </Button>
+            <Button variant="danger" rounded="xl" onClick={handleCancel}>
+              Batalkan Acara
+            </Button>
+            <Button variant="ghost" rounded="xl" onClick={handleDelete}>
+              Hapus Draft
+            </Button>
+          </div>
+        )}
       </SectionCard>
     </div>
   );

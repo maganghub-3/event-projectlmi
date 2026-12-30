@@ -24,7 +24,9 @@ import {
   buildEventSlug,
   deleteBackendEvent,
   getMyEvents,
+  isEventEnded,
 } from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import { unpublishPublicEvent } from "@/lib/public-event-store";
 
 const STATUS_META = {
@@ -50,10 +52,19 @@ const FILTERS = [
   { id: "CANCELLED", label: "Dibatalkan" },
 ];
 
-function statusOf(event) {
+function effectiveStatusOf(event, nowMs = 0) {
+  const raw = String(event?.status || "");
+  if (["PUBLISHED", "PUBLISH", "aktif"].includes(raw) && isEventEnded(event, nowMs)) {
+    return "ENDED";
+  }
+  return raw;
+}
+
+function statusOf(event, nowMs = 0) {
+  const status = effectiveStatusOf(event, nowMs);
   return (
-    STATUS_META[event.status] ?? {
-      label: String(event.status || "-"),
+    STATUS_META[status] ?? {
+      label: String(status || "-"),
       variant: "secondary",
     }
   );
@@ -70,7 +81,8 @@ function mapRemoteEoEvent(apiEvent) {
     venueName: apiEvent.lokasi || "",
     city: apiEvent.kota || "",
     startAt: apiEvent.mulaiPada || "",
-    timezone: "Asia/Jakarta",
+    endAt: apiEvent.selesaiPada || "",
+    timezone: apiEvent.timezone || "Asia/Jakarta",
     status: apiEvent.status === "PUBLISH" ? "PUBLISHED" : apiEvent.status || "DRAFT",
     isRemoteOnly: true,
   };
@@ -78,6 +90,7 @@ function mapRemoteEoEvent(apiEvent) {
 
 export default function EventsView() {
   const { user, loading } = useRequireRole("organizer");
+  const nowMs = useClientNow();
   const ownerId = user?.penyelenggaraId;
   const [filter, setFilter] = useState("semua");
   const [query, setQuery] = useState("");
@@ -150,12 +163,16 @@ export default function EventsView() {
       })
       .filter((event) => {
         if (filter === "semua") return true;
+        const effective = effectiveStatusOf(event, nowMs);
         if (filter === "PUBLISHED") {
-          return ["PUBLISHED", "PUBLISH", "aktif"].includes(event.status);
+          return ["PUBLISHED", "PUBLISH", "aktif"].includes(effective);
+        }
+        if (filter === "ENDED") {
+          return ["ENDED", "ditutup", "selesai"].includes(effective);
         }
         return (
-          event.status === filter ||
-          String(event.status).toLowerCase() === filter.toLowerCase()
+          effective === filter ||
+          String(effective).toLowerCase() === filter.toLowerCase()
         );
       })
       .filter((event) => {
@@ -164,10 +181,10 @@ export default function EventsView() {
         return (
           String(event.title || "").toLowerCase().includes(needle) ||
           String(event.city || "").toLowerCase().includes(needle) ||
-          statusOf(event).label.toLowerCase().includes(needle)
+          statusOf(event, nowMs).label.toLowerCase().includes(needle)
         );
       });
-  }, [filter, legacyEvents, query, remoteEvents, wizardEvents]);
+  }, [filter, legacyEvents, nowMs, query, remoteEvents, wizardEvents]);
 
   const handleDuplicate = (event) => {
     const result = String(event.id).startsWith("evt-w-")
@@ -334,7 +351,9 @@ export default function EventsView() {
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {events.map((event) => {
-            const status = statusOf(event);
+            const effectiveStatus = effectiveStatusOf(event, nowMs);
+            const isEnded = effectiveStatus === "ENDED";
+            const status = statusOf(event, nowMs);
             const when = event.startAt
               ? formatDateTimeId(event.startAt, event.timezone || "Asia/Jakarta")
               : event.date || "Jadwal belum diisi";
@@ -345,7 +364,11 @@ export default function EventsView() {
             return (
               <article
                 key={event.id}
-                className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm transition hover:border-brand-300 hover:shadow-md"
+                className={`space-y-4 rounded-2xl border p-5 shadow-sm transition hover:shadow-md ${
+                  isEnded
+                    ? "border-slate-200/80 bg-slate-50/60 hover:border-slate-300"
+                    : "border-slate-200/90 bg-white hover:border-brand-300"
+                }`}
               >
                 <Link
                   href={primaryHref}
@@ -364,7 +387,7 @@ export default function EventsView() {
                       {event.city ? `, ${event.city}` : ""}
                     </p>
                     <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-brand-700">
-                      Kelola acara &amp; peserta
+                      {isEnded ? "Lihat laporan & peserta" : "Kelola acara & peserta"}
                       <Icon
                         name="arrowRight"
                         className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
@@ -375,9 +398,20 @@ export default function EventsView() {
                 </Link>
 
                 <div className="flex flex-wrap items-center gap-2 border-t border-slate-200/70 pt-3">
-                  <Button variant="outline" size="sm" rounded="lg" href={editHref(event)}>
-                    Ubah
-                  </Button>
+                  {isEnded ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      rounded="lg"
+                      href={`/dashboard-eo/event/${event.id}/laporan`}
+                    >
+                      Lihat laporan
+                    </Button>
+                  ) : (
+                    <Button variant="outline" size="sm" rounded="lg" href={editHref(event)}>
+                      Ubah
+                    </Button>
+                  )}
                   {isPublished && event.slug && (
                     <Button
                       variant="outline"
@@ -398,17 +432,19 @@ export default function EventsView() {
                       Gandakan
                     </Button>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    rounded="lg"
-                    isLoading={deletingKey === String(event.id)}
-                    onClick={() => handleDelete(event)}
-                    className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
-                  >
-                    Hapus
-                  </Button>
-                  {isWizard && (
+                  {!isEnded && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      rounded="lg"
+                      isLoading={deletingKey === String(event.id)}
+                      onClick={() => handleDelete(event)}
+                      className="text-rose-600 hover:bg-rose-50 hover:text-rose-700"
+                    >
+                      Hapus
+                    </Button>
+                  )}
+                  {isWizard && !isEnded && (
                     <Link
                       href={`/dashboard-eo/event/${event.id}/edit?step=1`}
                       className="ml-auto inline-flex items-center gap-1 text-[11px] font-bold text-brand-700 hover:underline"

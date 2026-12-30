@@ -34,6 +34,8 @@ import {
   extractNumericRemoteEventId,
   getEoEventWorkspaceData,
 } from "@/features/events/eo-api";
+import { isEventEnded } from "@/features/events/api";
+import { useClientNow } from "@/lib/use-client-now";
 import { formatDateTimeId, getWizardProgress } from "@/lib/schemas/event-wizard";
 
 // Sementara dinonaktifkan agar EO bisa langsung melompat/melewati langkah
@@ -86,6 +88,7 @@ const FIELD_LABELS = {
 export default function EventWizard({ eventId, initialStep = 1 }) {
   const router = useRouter();
   const { user, loading } = useRequireRole("organizer");
+  const nowMs = useClientNow();
   const step = Math.min(5, Math.max(1, Number(initialStep) || 1));
   const [draft, setDraft] = useState(null);
   const [saveState, setSaveState] = useState("idle");
@@ -365,6 +368,45 @@ export default function EventWizard({ eventId, initialStep = 1 }) {
         <Button href="/dashboard-eo/events" variant="outline" rounded="xl" className="mt-5">
           Kembali ke Acara Saya
         </Button>
+      </div>
+    );
+  }
+
+  const isEndedEvent = Boolean(
+    event.status === "ENDED" ||
+      event.status === "selesai" ||
+      (["PUBLISHED", "PUBLISH", "aktif"].includes(event.status) &&
+        isEventEnded(event, nowMs))
+  );
+
+  if (isEndedEvent) {
+    return (
+      <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+          <Icon name="calendar" className="h-7 w-7" />
+        </div>
+        <span className="mt-4 inline-flex rounded-full bg-slate-100 px-3 py-1 text-[11px] font-extrabold text-slate-600">
+          Acara Telah Selesai
+        </span>
+        <h2 className="mt-3 text-xl font-extrabold text-slate-900">
+          Acara tidak dapat diubah lagi
+        </h2>
+        <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
+          Detail acara <strong className="text-slate-700">{event.title}</strong> dikunci
+          setelah jadwal selesai agar riwayat transaksi dan e-ticket peserta tetap konsisten.
+        </p>
+        <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+          <Button
+            href={`/dashboard-eo/event/${eventId}/laporan`}
+            variant="primary"
+            rounded="xl"
+          >
+            Lihat Laporan Acara
+          </Button>
+          <Button href="/dashboard-eo/events" variant="outline" rounded="xl">
+            Kembali ke Acara Saya
+          </Button>
+        </div>
       </div>
     );
   }
