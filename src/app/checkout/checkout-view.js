@@ -303,20 +303,6 @@ export default function CheckoutView() {
     }
 
     if (resolvedBackendIds.isBackendTicketOrder) {
-      if (!hasBuyerToken) {
-        const goLogin = await notify.confirm({
-          title: "Masuk Akun Pembeli Diperlukan",
-          text:
-            "Saat ini server mewajibkan akun Pembeli untuk memproses pembayaran dan menyimpan riwayat tiket. Masuk sekarang? (Pesananmu tetap tersimpan.)",
-          confirmText: "Masuk / Daftar",
-          cancelText: "Nanti",
-        });
-        if (goLogin) {
-          router.push("/authentication/login?redirect=/checkout");
-        }
-        return;
-      }
-
       setPaying(true);
       try {
         const buyer = order.buyer || attendees[0] || {};
@@ -895,28 +881,13 @@ export default function CheckoutView() {
                   )}
 
                   {resolvedBackendIds.isBackendTicketOrder ? (
-                    !hasBuyerToken ? (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-                        <p className="flex-1 min-w-52 leading-relaxed">
-                          <strong>Masuk sebagai Pembeli diperlukan:</strong> untuk menyimpan
-                          riwayat pesanan &amp; e-ticket QR ke akun Anda, masuk terlebih dahulu
-                          sebelum membayar.
-                        </p>
-                        <Button
-                          href="/authentication/login?redirect=/checkout"
-                          variant="primary"
-                          size="sm"
-                          rounded="xl"
-                        >
-                          Masuk / Daftar
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="rounded-3xl border border-brand-200 bg-brand-50/70 p-4 text-[11px] leading-relaxed text-brand-900">
-                        <strong>Pembayaran Terintegrasi:</strong> pesanan dan e-ticket QR akan
-                        langsung tersimpan di akun Anda dan diproses melalui Midtrans.
-                      </div>
-                    )
+                    <div className="rounded-3xl border border-brand-200 bg-brand-50/70 p-4 text-[11px] leading-relaxed text-brand-900">
+                      <strong>Checkout sebagai tamu:</strong> Anda bisa bayar tanpa login. Jika
+                      email belum terdaftar, akun pembeli dibuat otomatis (password awal{" "}
+                      <span className="font-mono font-bold">12345</span>) dan kredensial akan
+                      dikirim ke email bersama detail tiket setelah pembayaran berhasil. Segera
+                      ubah password setelah masuk.
+                    </div>
                   ) : (
                     <div className="rounded-3xl border border-amber-200 bg-amber-50 p-4 text-[11px] leading-relaxed text-amber-800">
                       <strong>Catatan simulasi:</strong> pesanan khusus merchandise atau acara

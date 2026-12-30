@@ -1052,11 +1052,14 @@ export async function createPesananApi(payload) {
  * Buat atau segarkan transaksi Midtrans Snap untuk pesanan berstatus MENUNGGU
  * via POST /api/payment/midtrans.
  */
-export async function createMidtransPaymentApi(pesananId) {
+export async function createMidtransPaymentApi(pesananId, nomorPesanan) {
   const res = await authFetch("/api/payment/midtrans", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ pesananId: Number(pesananId) }),
+    body: JSON.stringify({
+      pesananId: Number(pesananId),
+      ...(nomorPesanan ? { nomorPesanan } : {}),
+    }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -1070,9 +1073,11 @@ export async function createMidtransPaymentApi(pesananId) {
 /**
  * Cek status transaksi Midtrans terkini untuk pesanan via GET /api/payment/midtrans.
  */
-export async function getMidtransStatusApi(pesananId) {
+export async function getMidtransStatusApi(pesananId, nomorPesanan) {
+  const params = new URLSearchParams({ pesananId: String(pesananId) });
+  if (nomorPesanan) params.set("nomorPesanan", nomorPesanan);
   const res = await authFetch(
-    `/api/payment/midtrans?pesananId=${encodeURIComponent(pesananId)}`,
+    `/api/payment/midtrans?${params.toString()}`,
     { cache: "no-store" }
   );
   const json = await res.json().catch(() => ({}));

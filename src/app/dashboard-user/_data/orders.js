@@ -351,10 +351,16 @@ export async function loadBuyerOrders(
 /**
  * Ambil detail 1 pesanan pembeli dari GET /api/pesanan/[id].
  */
-export async function loadBuyerOrderDetail(id) {
-  const res = await authFetch(`/api/pesanan/${encodeURIComponent(id)}`, {
-    cache: "no-store",
-  });
+export async function loadBuyerOrderDetail(id, nomorPesanan) {
+  const query = nomorPesanan
+    ? `?nomorPesanan=${encodeURIComponent(nomorPesanan)}`
+    : "";
+  const res = await authFetch(
+    `/api/pesanan/${encodeURIComponent(id)}${query}`,
+    {
+      cache: "no-store",
+    }
+  );
   if (res.status === 404) return null;
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -366,11 +372,14 @@ export async function loadBuyerOrderDetail(id) {
 /**
  * Batalkan pesanan berstatus MENUNGGU lewat PATCH /api/pesanan/[id].
  */
-export async function cancelBuyerOrder(id) {
+export async function cancelBuyerOrder(id, nomorPesanan) {
   const res = await authFetch(`/api/pesanan/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status: "DIBATALKAN" }),
+    body: JSON.stringify({
+      status: "DIBATALKAN",
+      ...(nomorPesanan ? { nomorPesanan } : {}),
+    }),
   });
   const json = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -430,13 +439,18 @@ export async function loadBuyerTicketDetail(ticketId) {
 /**
  * Perbarui daftar pemegang tiket untuk 1 item pesanan lewat POST /api/tiket/me.
  */
-export async function updateBuyerTicketHolders(itemPesananId, pemegang = []) {
+export async function updateBuyerTicketHolders(
+  itemPesananId,
+  pemegang = [],
+  nomorPesanan
+) {
   const res = await authFetch("/api/tiket/me", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       itemPesananId: Number(itemPesananId),
       pemegang,
+      ...(nomorPesanan ? { nomorPesanan } : {}),
     }),
   });
   const json = await res.json().catch(() => ({}));

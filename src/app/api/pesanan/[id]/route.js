@@ -1,13 +1,14 @@
 // Endpoint detail pesanan dan pembaruan status pesanan.
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser } from "@/lib/authMiddleware";
 import { CheckoutError } from "@/lib/pesanan/errors";
 import { STATUS_PESANAN, validateStatusTransition } from "@/lib/pesanan/status";
 import { applyPromoCompensation } from "@/lib/pesanan/status-service";
 import {
   issueTicketsForPesanan,
   sendTicketEmailForPesanan,
+  sendPendingCredentialEmailForPesanan,
 } from "@/lib/tiket/issuance";
 
 function badRequest(error) {
@@ -44,15 +45,17 @@ const includeDetail = {
 
 // GET /api/pesanan/[id]: detail pesanan (PEMBELI own, ADMIN_EVENT own event, SUPER_ADMIN all).
 export async function GET(request, context) {
-  const { user, response } = requireRole(request, [
-    "PEMBELI",
-    "ADMIN_EVENT",
-    "SUPER_ADMIN",
-  ]);
-  if (response) return response;
+  const user = getAuthUser(request);
+  if (
+    user &&
+    !["PEMBELI", "ADMIN_EVENT", "SUPER_ADMIN"].includes(user.peran)
+  ) {
+    return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+  }
 
   const id = parseId((await context.params).id);
   if (!id) return badRequest("ID pesanan tidak valid");
+  const nomorPesanan = request.nextUrl.searchParams.get("nomorPesanan");
 
   try {
     const pesanan = await prisma.pesanan.findUnique({
@@ -66,7 +69,11 @@ export async function GET(request, context) {
       );
     }
 
-    if (user.peran === "PEMBELI") {
+    if (!user) {
+      if (!nomorPesanan || pesanan.nomorPesanan !== nomorPesanan) {
+        return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+      }
+    } else if (user.peran === "PEMBELI") {
       if (pesanan.penggunaId !== user.id) {
         return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
       }
@@ -94,8 +101,10 @@ export async function GET(request, context) {
 
 // PATCH /api/pesanan/[id]: ADMIN_EVENT status workflow; PEMBELI cancel own MENUNGGU.
 export async function PATCH(request, context) {
-  const { user, response } = requireRole(request, ["PEMBELI", "ADMIN_EVENT"]);
-  if (response) return response;
+  const user = getAuthUser(request);
+  if (user && !["PEMBELI", "ADMIN_EVENT"].includes(user.peran)) {
+    return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+  }
 
   const id = parseId((await context.params).id);
   if (!id) return badRequest("ID pesanan tidak valid");
@@ -116,6 +125,7 @@ export async function PATCH(request, context) {
         status: true,
         kodePromoId: true,
         penggunaId: true,
+        nomorPesanan: true,
         event: { select: { penyelenggaraId: true } },
       },
     });
@@ -126,7 +136,20 @@ export async function PATCH(request, context) {
       );
     }
 
-    if (user.peran === "PEMBELI") {
+    if (!user) {
+      if (
+        typeof body.nomorPesanan !== "string" ||
+        existing.nomorPesanan !== body.nomorPesanan
+      ) {
+        return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+      }
+      if (body.status !== "DIBATALKAN") {
+        return badRequest("Pembeli hanya dapat membatalkan pesanan");
+      }
+      if (existing.status !== "MENUNGGU") {
+        return badRequest("Hanya pesanan MENUNGGU yang dapat dibatalkan pembeli");
+      }
+    } else if (user.peran === "PEMBELI") {
       if (existing.penggunaId !== user.id) {
         return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
       }
@@ -186,6 +209,14 @@ export async function PATCH(request, context) {
         await sendTicketEmailForPesanan(prisma, id);
       } catch (emailErr) {
         console.error("[ticket-email] gagal kirim email tiket:", emailErr);
+      }
+    }
+
+    if (body.status === "DIBATALKAN" || body.status === "KEDALUWARSA") {
+      try {
+        await sendPendingCredentialEmailForPesanan(prisma, id);
+      } catch (emailErr) {
+        console.error("[ticket-email] gagal kirim email akun pembeli:", emailErr);
       }
     }
 

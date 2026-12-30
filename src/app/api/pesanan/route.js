@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser, requireRole } from "@/lib/authMiddleware";
 import { validateCreatePesanan } from "@/lib/pesanan/validation";
 import { createPesanan } from "@/lib/pesanan/service";
 import { CheckoutError, PaymentGatewayError } from "@/lib/pesanan/errors";
@@ -86,10 +86,13 @@ export async function GET(request) {
 }
 
 // Handler POST /api/pesanan: membuat pesanan baru untuk pembeli.
+// Checkout boleh tanpa login (guest); akun pembeli di-resolve dari email.
 export async function POST(request) {
-  // Pastikan peminta sudah login dan memiliki peran PEMBELI.
-  const { user, response } = requireRole(request, "PEMBELI");
-  if (response) return response;
+  const authUser = getAuthUser(request);
+  if (authUser && authUser.peran !== "PEMBELI") {
+    return NextResponse.json({ error: "Akses ditolak" }, { status: 403 });
+  }
+  const user = authUser || null;
 
   // Ambil body request; jika JSON tidak valid, body menjadi null.
   const body = await request.json().catch(() => null);

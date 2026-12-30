@@ -81,13 +81,14 @@ const WIZARD_STATUS_MAP = {
 function buildLiveOrderAttendees(slug) {
   if (!slug) return [];
   const orders = readOrders().filter(
-    (order) => order.status === "paid" && order.eventSlug === slug
+    (order) => order.status === "paid" && order.eventSlug === slug,
   );
   const rows = [];
   for (const order of orders) {
-    const tickets = Array.isArray(order.tickets) && order.tickets.length
-      ? order.tickets
-      : [order.merchCode || `${order.id}-1`];
+    const tickets =
+      Array.isArray(order.tickets) && order.tickets.length
+        ? order.tickets
+        : [order.merchCode || `${order.id}-1`];
     const orderAddons = Array.isArray(order.addons) ? order.addons : [];
     const includedItems = Array.isArray(order.includedItems)
       ? order.includedItems
@@ -119,7 +120,9 @@ function buildLiveOrderAttendees(slug) {
         email: person.email || order.buyer?.email || "-",
         ticketType: order.ticketTypeName || "Tiket",
         qty: 1,
-        total: Math.round(Number(order.total || 0) / Math.max(1, tickets.length)),
+        total: Math.round(
+          Number(order.total || 0) / Math.max(1, tickets.length),
+        ),
         payment: order.paymentMethod || "qris",
         orderDate: order.paidAt
           ? new Date(order.paidAt).toLocaleDateString("id-ID", {
@@ -147,10 +150,12 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const wizardRecord = useSyncExternalStore(
     subscribeEvents,
     () => getEventDraftSnapshot(eventId),
-    getEventDraftServerSnapshot
+    getEventDraftServerSnapshot,
   );
   const legacyEvent = getEventById(eventId);
-  const localSource = wizardRecord ? toWorkspaceEvent(wizardRecord) : legacyEvent;
+  const localSource = wizardRecord
+    ? toWorkspaceEvent(wizardRecord)
+    : legacyEvent;
   const hasLocalSource = Boolean(localSource);
   const isWizard = Boolean(wizardRecord);
   const remoteNumericId =
@@ -172,7 +177,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   const [mockAttendees, setMockAttendees] = useState(() =>
-    getAttendeesByEvent(eventId)
+    getAttendeesByEvent(eventId),
   );
   const [liveAttendees, setLiveAttendees] = useState([]);
 
@@ -181,21 +186,16 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   useEffect(() => {
     if (!user?.penyelenggaraId || !remoteNumericId) return undefined;
     let active = true;
-    Promise.all([
-      getEoOrders().catch(() => []),
-      getEoTickets().catch(() => []),
-      getEoTicketValidationLogs({ eventId: remoteNumericId, limit: 100 }).catch(
-        () => ({ data: [] })
-      ),
-    ])
-      .then(async ([allOrders, allTickets, validationRes]) => {
+    Promise.all([getEoOrders().catch(() => []), getEoTickets().catch(() => [])])
+      .then(async ([allOrders, allTickets]) => {
         if (!active) return;
         const matchingOrders = allOrders.filter(
-          (o) => Number(o.eventId ?? o.event?.id) === Number(remoteNumericId)
+          (o) => Number(o.eventId ?? o.event?.id) === Number(remoteNumericId),
         );
         const matchingTickets = allTickets.filter(
           (t) =>
-            Number(t.itemPesanan?.pesanan?.event?.id) === Number(remoteNumericId)
+            Number(t.itemPesanan?.pesanan?.event?.id) ===
+            Number(remoteNumericId),
         );
         const remoteWorkspace = !hasLocalSource
           ? await getEoEventWorkspaceData(remoteNumericId, {
@@ -205,8 +205,14 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
         if (!active) return;
 
         const dailySales = buildDailySalesSeries(matchingOrders);
-        const paidSold = dailySales.reduce((sum, d) => sum + Number(d.sold || 0), 0);
-        const paidRevenue = dailySales.reduce((sum, d) => sum + Number(d.revenue || 0), 0);
+        const paidSold = dailySales.reduce(
+          (sum, d) => sum + Number(d.sold || 0),
+          0,
+        );
+        const paidRevenue = dailySales.reduce(
+          (sum, d) => sum + Number(d.revenue || 0),
+          0,
+        );
 
         setRemoteState({
           key: remoteKey,
@@ -232,16 +238,9 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     };
   }, [hasLocalSource, remoteKey, remoteNumericId, user?.penyelenggaraId]);
 
-  const remoteEvent =
-    remoteState.key === remoteKey ? remoteState.event : null;
-  const remoteDailySales =
-    remoteState.key === remoteKey ? remoteState.dailySales : [];
-  const remotePaidSold =
-    remoteState.key === remoteKey ? remoteState.paidSold : 0;
-  const remotePaidRevenue =
-    remoteState.key === remoteKey ? remoteState.paidRevenue : 0;
+  const remoteEvent = remoteState.key === remoteKey ? remoteState.event : null;
   const remoteLoading = Boolean(
-    !hasLocalSource && remoteNumericId && remoteState.key !== remoteKey
+    !hasLocalSource && remoteNumericId && remoteState.key !== remoteKey,
   );
   const baseEvent = localEvent ?? localSource ?? remoteEvent;
   const event =
@@ -275,10 +274,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
   const serverAttendees =
     remoteState.key === remoteKey ? remoteState.attendees : [];
-  const serverOrders =
-    remoteState.key === remoteKey ? remoteState.orders : [];
-  const validationLogs =
-    remoteState.key === remoteKey ? remoteState.validationLogs : [];
+  const serverOrders = remoteState.key === remoteKey ? remoteState.orders : [];
 
   const dedupeById = (rows) => {
     const seen = new Set();
@@ -305,7 +301,8 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
   useEffect(() => {
     if (!menuOpen) return;
     const onDocClick = (e) => {
-      if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+      if (menuRef.current && !menuRef.current.contains(e.target))
+        setMenuOpen(false);
     };
     const onKeyDown = (e) => {
       if (e.key === "Escape") setMenuOpen(false);
@@ -323,8 +320,10 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     : null;
   const bankVerified = Boolean(
     orgProfile?.bankVerification === "Terverifikasi" ||
-      (!orgProfile?.bankVerification &&
-        (orgProfile?.documents || []).some((doc) => doc.status === "Terverifikasi"))
+    (!orgProfile?.bankVerification &&
+      (orgProfile?.documents || []).some(
+        (doc) => doc.status === "Terverifikasi",
+      )),
   );
 
   const isOwned =
@@ -352,7 +351,12 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
         <p className="mt-1 text-sm text-slate-500">
           Event yang Anda cari tidak tersedia atau bukan milik akun Anda.
         </p>
-        <Button href="/dashboard-eo" variant="primary" rounded="xl" className="mt-5">
+        <Button
+          href="/dashboard-eo"
+          variant="primary"
+          rounded="xl"
+          className="mt-5"
+        >
           Kembali ke Dashboard EO
         </Button>
       </div>
@@ -361,7 +365,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
   const handleToggleCheckIn = async (
     ticketId,
-    { metode = "MANUAL", allowDirectServerScan = false } = {}
+    { metode = "MANUAL", allowDirectServerScan = false } = {},
   ) => {
     const cleanCode = String(ticketId || "").trim();
     const row = attendees.find((item) => item.id === cleanCode);
@@ -378,7 +382,10 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
         };
       }
       try {
-        const res = await validateEoTicketCheckIn({ kodeQr: cleanCode, metode });
+        const res = await validateEoTicketCheckIn({
+          kodeQr: cleanCode,
+          metode,
+        });
         const tiket = res?.data?.tiket;
         const holder = tiket?.namaPemegang || "Peserta";
         const tier = tiket?.itemPesanan?.kategoriTiket?.nama || "Tiket";
@@ -419,14 +426,10 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
     if (row.isServerTicket) {
       if (row.checkedIn) {
-        notify.warning("Tiket sudah digunakan", {
-          description: `${row.name} (${row.id}) telah tercatat check-in sebelumnya.`,
-        });
-        return {
-          status: "warning",
-          title: "Check-in Ditolak — Tiket Sudah Digunakan",
-          detail: `${row.name} · ${row.ticketType} telah tercatat masuk sebelumnya. Mohon lakukan verifikasi ulang kepada peserta.`,
-        };
+        notify.info(
+          `Tiket ${ticketId} sudah tercatat check-in di server dan tidak dapat dibatalkan.`,
+        );
+        return;
       }
       try {
         await validateEoTicketCheckIn({ kodeQr: row.id, metode });
@@ -473,24 +476,11 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
       setAttendeeCheckedIn(row.id, nextState);
       setMockAttendees(getAttendeesByEvent(eventId));
     }
-    if (nextState) {
-      notify.success("Check-in berhasil dikonfirmasi", {
-        description: `${row.name} · ${row.ticketType} (${row.id})`,
-      });
-    } else {
-      notify.info("Status check-in diperbarui", {
-        description: `Kehadiran ${row.name} (${row.id}) dibatalkan.`,
-      });
-    }
-    return {
-      status: "success",
-      title: nextState
-        ? "Check-in Berhasil Dikonfirmasi"
-        : "Status Check-in Diperbarui",
-      detail: nextState
-        ? `${row.name} · ${row.ticketType} — Peserta dipersilakan masuk.`
-        : `Kehadiran ${row.name} dibatalkan.`,
-    };
+    notify.toast(
+      nextState
+        ? `${row.name} (${ticketId}) ditandai hadir.`
+        : `Status check-in ${ticketId} dibatalkan.`,
+    );
   };
 
   const handleToggleMerchRedeem = (ticketId) => {
@@ -508,7 +498,7 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     notify.toast(
       nextState
         ? `Merchandise ${row.name} (${ticketId}) ditandai sudah diambil.`
-        : `Status ambil merchandise ${ticketId} dibatalkan.`
+        : `Status ambil merchandise ${ticketId} dibatalkan.`,
     );
   };
 
@@ -544,7 +534,9 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
   const handleDuplicate = () => {
     setMenuOpen(false);
-    const copy = isWizard ? duplicateEventForWizard(eventId) : duplicateEvent(eventId);
+    const copy = isWizard
+      ? duplicateEventForWizard(eventId)
+      : duplicateEvent(eventId);
     if (!copy) return;
     notify.toast(`Acara "${copy.title}" dibuat sebagai draft.`);
     router.push(`/dashboard-eo/event/${copy.id}/info`);
@@ -564,7 +556,9 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     });
     if (!confirmed) return;
     handleEventChange({ status: isPaused ? "aktif" : "jeda" });
-    notify.toast(isPaused ? "Penjualan tiket dibuka kembali." : "Penjualan tiket dijeda.");
+    notify.toast(
+      isPaused ? "Penjualan tiket dibuka kembali." : "Penjualan tiket dijeda.",
+    );
   };
 
   const handleCancelEvent = async () => {
@@ -610,17 +604,14 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
     router.push("/dashboard-eo/events");
   };
 
-  const isEnded = Boolean(
-    event.status === "selesai" ||
-      (["aktif", "jeda", "ditutup"].includes(event.status) &&
-        isEventEnded(event, nowMs))
+  const isPublished = ["aktif", "jeda", "ditutup", "selesai"].includes(
+    event.status,
   );
-  const displayStatus = isEnded ? "selesai" : event.status;
-  const isPublished = ["aktif", "jeda", "ditutup", "selesai"].includes(displayStatus);
   const canPauseToggle =
-    !isEnded &&
-    (event.status === "aktif" || event.status === "jeda" || event.status === "ditutup");
-  const canCancel = !isEnded && event.status !== "draft" && event.status !== "batal";
+    event.status === "aktif" ||
+    event.status === "jeda" ||
+    event.status === "ditutup";
+  const canCancel = event.status !== "draft" && event.status !== "batal";
 
   const shared = {
     event: { ...event, status: displayStatus },
@@ -666,30 +657,34 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!isEnded && (
-            <Button
-              variant="primary"
-              size="sm"
-              rounded="lg"
-              className="min-h-10"
-              href={
-                isWizard || event.isServerEvent
-                  ? `/dashboard-eo/event/${eventId}/edit?step=1`
-                  : `/dashboard-eo/event/${eventId}/info`
-              }
-              leftIcon={<Icon name="edit" className="h-4 w-4" />}
-            >
-              Ubah info
-            </Button>
-          )}
+          <Button
+            variant="primary"
+            size="sm"
+            rounded="lg"
+            className="min-h-10"
+            href={
+              isWizard || event.isServerEvent
+                ? `/dashboard-eo/event/${eventId}/edit?step=1`
+                : `/dashboard-eo/event/${eventId}/info`
+            }
+            leftIcon={<Icon name="edit" className="h-4 w-4" />}
+          >
+            Ubah info
+          </Button>
           <Button
             variant="outline"
             size="sm"
             rounded="lg"
             className="min-h-10"
             disabled={!isPublished || !event.slug}
-            href={isPublished && event.slug ? `/event/${event.slug}` : undefined}
-            title={!isPublished ? "Tersedia setelah acara terbit" : "Lihat halaman publik"}
+            href={
+              isPublished && event.slug ? `/event/${event.slug}` : undefined
+            }
+            title={
+              !isPublished
+                ? "Tersedia setelah acara terbit"
+                : "Lihat halaman publik"
+            }
             leftIcon={<ExternalLink className="h-4 w-4" />}
           >
             Lihat halaman publik
@@ -778,12 +773,15 @@ export default function EventWorkspace({ eventId, tab = "ringkasan" }) {
 
       {isEnded && (
         <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+          <Lock
+            className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
+            aria-hidden="true"
+          />
           <p className="leading-relaxed">
-            <strong className="text-slate-800">Acara telah selesai.</strong> Detail acara
-            dikunci untuk menjaga keutuhan riwayat transaksi &amp; e-ticket peserta. Anda tetap
-            dapat meninjau laporan, mengekspor data peserta, atau menggandakan acara ini sebagai
-            acara baru.
+            <strong className="text-slate-800">Acara telah selesai.</strong>{" "}
+            Detail acara dikunci untuk menjaga keutuhan riwayat transaksi &amp;
+            e-ticket peserta. Anda tetap dapat meninjau laporan, mengekspor data
+            peserta, atau menggandakan acara ini sebagai acara baru.
           </p>
         </div>
       )}

@@ -56,18 +56,15 @@ function formatExpiryWib(iso) {
   return `${formatted.replace(".", ":")} WIB`;
 }
 
-function splitCountdown(totalSeconds) {
-  const safe = Math.max(0, Number(totalSeconds || 0));
-  const hours = Math.floor(safe / 3600);
-  const minutes = Math.floor((safe % 3600) / 60);
-  const seconds = safe % 60;
-  const pad = (val) => String(val).padStart(2, "0");
-  return { hours: pad(hours), minutes: pad(minutes), seconds: pad(seconds) };
-}
-
-async function syncHoldersToServer(orderId, attendees = []) {
+async function syncHoldersToServer(
+  orderId,
+  attendees = [],
+  orderNumber = null,
+) {
   if (!orderId || !Array.isArray(attendees) || attendees.length === 0) return;
-  const detail = await loadBuyerOrderDetail(orderId).catch(() => null);
+  const detail = await loadBuyerOrderDetail(orderId, orderNumber).catch(
+    () => null,
+  );
   const items = Array.isArray(detail?.items) ? detail.items : [];
   if (!items.length) return;
 
@@ -78,7 +75,7 @@ async function syncHoldersToServer(orderId, attendees = []) {
         ? item.tiket.length
         : Math.max(
             1,
-            Number(item.jumlah || 1) * Number(item.paketBundling?.jumlah || 1)
+            Number(item.jumlah || 1) * Number(item.paketBundling?.jumlah || 1),
           );
     const pemegang = [];
     for (let i = 0; i < slotCount; i += 1) {
@@ -92,7 +89,9 @@ async function syncHoldersToServer(orderId, attendees = []) {
       }
     }
     if (pemegang.length > 0) {
-      await updateBuyerTicketHolders(item.id, pemegang).catch(() => null);
+      await updateBuyerTicketHolders(item.id, pemegang, orderNumber).catch(
+        () => null,
+      );
     }
   }
 }
@@ -116,20 +115,23 @@ export default function ServerPaymentPanel({
 
   const payment = paymentOverride ?? initialPayment ?? null;
   const pesananId = pesanan?.rawId ?? pesanan?.id;
-  const orderNumber = pesanan?.nomorPesanan || pesanan?.number || `#${pesananId}`;
-  const expiresAt = pesanan?.kedaluwarsaPada || pesanan?.expiresAt || payment?.expiresAt;
+  const nomorPesanan = pesanan?.nomorPesanan || pesanan?.number || null;
+  const orderNumber = nomorPesanan || `#${pesananId}`;
+  const expiresAt =
+    pesanan?.kedaluwarsaPada || pesanan?.expiresAt || payment?.expiresAt;
   const instructions = Array.isArray(payment?.instructions)
     ? payment.instructions.filter((line) => String(line || "").trim())
     : [];
   const redirectUrl = payment?.redirectUrl || null;
   const token = payment?.token || null;
   const reference =
-    payment?.reference ||
-    pesanan?.payment?.referensiGateway ||
-    null;
+    payment?.reference || pesanan?.payment?.referensiGateway || null;
 
   const displayTitle =
-    eventTitle || event?.title || pesanan?.event?.title || "Selesaikan Pembayaran Tiket";
+    eventTitle ||
+    event?.title ||
+    pesanan?.event?.title ||
+    "Selesaikan Pembayaran Tiket";
   const displayDate = event
     ? formatEventDateRange(event, { short: false })
     : pesanan?.event?.date || "";
@@ -141,7 +143,8 @@ export default function ServerPaymentPanel({
   const serviceFee = Number(pesanan?.biayaAdmin ?? pesanan?.serviceFee ?? 0);
   const donation = Number(pesanan?.donasi ?? pesanan?.donation ?? 0);
   const totalAmount = Number(pesanan?.total ?? 0);
-  const hasBreakdown = discount > 0 || serviceFee > 0 || donation > 0 || subtotal > 0;
+  const hasBreakdown =
+    discount > 0 || serviceFee > 0 || donation > 0 || subtotal > 0;
 
   const isWaiting = liveStatus === "MENUNGGU";
   const isPaid = liveStatus === "DIBAYAR";
@@ -184,7 +187,9 @@ export default function ServerPaymentPanel({
     if (!pesananId || checkingStatus) return;
     setCheckingStatus(true);
     try {
-      const gatewayRes = await getMidtransStatusApi(pesananId).catch(() => null);
+      const gatewayRes = await getMidtransStatusApi(pesananId).catch(
+        () => null,
+      );
       const detailRes = await loadBuyerOrderDetail(pesananId).catch(() => null);
 
       const gatewayStatus = gatewayRes?.status;
@@ -202,11 +207,11 @@ export default function ServerPaymentPanel({
         onPaidSuccess?.(detailRes || pesanan);
       } else if (nextStatus === "KEDALUWARSA" || nextStatus === "DIBATALKAN") {
         notify.warning(
-          `Pesanan berstatus ${nextStatus === "KEDALUWARSA" ? "kedaluwarsa" : "dibatalkan"}.`
+          `Pesanan berstatus ${nextStatus === "KEDALUWARSA" ? "kedaluwarsa" : "dibatalkan"}.`,
         );
       } else {
         notify.info(
-          "Pembayaran masih menunggu konfirmasi. Selesaikan pembayaran terlebih dahulu."
+          "Pembayaran masih menunggu konfirmasi. Selesaikan pembayaran terlebih dahulu.",
         );
       }
     } catch (err) {
@@ -255,15 +260,59 @@ export default function ServerPaymentPanel({
     if (!pesananId || creatingPayment) return;
     setCreatingPayment(true);
     try {
-      const res = await createMidtransPaymentApi(pesananId);
+      const res = await createMidtransPaymentApi(pesananId, nomorPesanan);
       if (res?.payment) {
         setPaymentOverride(res.payment);
         await openPayment(res.payment);
       }
     } catch (err) {
-      notify.error(err?.message || "Gagal membuka halaman pembayaran Midtrans.");
+      notify.error(
+        err?.message || "Gagal membuka halaman pembayaran Midtrans.",
+      );
     } finally {
       setCreatingPayment(false);
+    }
+  };
+
+  const handleCheckStatus = async () => {
+    if (!pesananId || checkingStatus) return;
+    setCheckingStatus(true);
+    try {
+      const gatewayRes = await getMidtransStatusApi(
+        pesananId,
+        nomorPesanan,
+      ).catch(() => null);
+      const detailRes = await loadBuyerOrderDetail(
+        pesananId,
+        nomorPesanan,
+      ).catch(() => null);
+
+      const gatewayStatus = gatewayRes?.status;
+      const detailStatus = detailRes?.status;
+      const nextStatus =
+        gatewayStatus === "DIBAYAR"
+          ? "DIBAYAR"
+          : detailStatus || gatewayStatus || liveStatus || "MENUNGGU";
+      setLiveStatus(nextStatus);
+      invalidateBuyerOrdersCache();
+
+      if (nextStatus === "DIBAYAR") {
+        await syncHoldersToServer(pesananId, attendees, nomorPesanan);
+        notify.success("Pembayaran terkonfirmasi! E-ticket kamu sudah aktif.");
+        onPaidSuccess?.(detailRes || pesanan);
+      } else if (nextStatus === "KEDALUWARSA" || nextStatus === "DIBATALKAN") {
+        notify.warning(
+          `Pesanan berstatus ${nextStatus === "KEDALUWARSA" ? "kedaluwarsa" : "dibatalkan"}.`,
+        );
+      } else {
+        notify.info(
+          "Pembayaran masih menunggu konfirmasi. Selesaikan pembayaran terlebih dahulu.",
+        );
+      }
+    } catch (err) {
+      notify.error(err?.message || "Belum dapat memeriksa status pembayaran.");
+    } finally {
+      setCheckingStatus(false);
     }
   };
 
@@ -280,7 +329,7 @@ export default function ServerPaymentPanel({
 
     setCancelling(true);
     try {
-      await cancelBuyerOrder(pesananId);
+      await cancelBuyerOrder(pesananId, nomorPesanan);
       notify.toast("Pesanan berhasil dibatalkan.");
       onCancelSuccess?.();
     } catch (err) {
@@ -363,10 +412,14 @@ export default function ServerPaymentPanel({
             <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-white/80">
               <span className="inline-flex items-center gap-1.5">
                 <span className="text-white/60">No. Pesanan:</span>
-                <strong className="font-mono font-bold text-white">{orderNumber}</strong>
+                <strong className="font-mono font-bold text-white">
+                  {orderNumber}
+                </strong>
                 <button
                   type="button"
-                  onClick={() => handleCopy("order", orderNumber, "Nomor pesanan")}
+                  onClick={() =>
+                    handleCopy("order", orderNumber, "Nomor pesanan")
+                  }
                   className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2 py-0.5 text-[10px] font-bold text-white transition hover:bg-white/25 cursor-pointer"
                   title="Salin nomor pesanan"
                 >
@@ -386,14 +439,20 @@ export default function ServerPaymentPanel({
 
               {displayDate && (
                 <span className="inline-flex items-center gap-1.5">
-                  <Calendar className="h-3.5 w-3.5 text-white/65" aria-hidden="true" />
+                  <Calendar
+                    className="h-3.5 w-3.5 text-white/65"
+                    aria-hidden="true"
+                  />
                   {displayDate}
                 </span>
               )}
 
               {displayVenue && (
                 <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-white/65" aria-hidden="true" />
+                  <MapPin
+                    className="h-3.5 w-3.5 text-white/65"
+                    aria-hidden="true"
+                  />
                   <span className="truncate max-w-60">{displayVenue}</span>
                 </span>
               )}
@@ -404,7 +463,10 @@ export default function ServerPaymentPanel({
           {isWaiting && expiresAt && (
             <div className="shrink-0 rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs lg:min-w-57.5">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/75">
-                <Clock className="h-3.5 w-3.5 text-amber-300" aria-hidden="true" />
+                <Clock
+                  className="h-3.5 w-3.5 text-amber-300"
+                  aria-hidden="true"
+                />
                 <span>Sisa Waktu Bayar</span>
               </div>
 
@@ -420,9 +482,14 @@ export default function ServerPaymentPanel({
                       { value: countdown.minutes, unit: "Mnt" },
                       { value: countdown.seconds, unit: "Dtk" },
                     ].map((part, idx) => (
-                      <div key={part.unit} className="flex items-center gap-1.5">
+                      <div
+                        key={part.unit}
+                        className="flex items-center gap-1.5"
+                      >
                         {idx > 0 && (
-                          <span className="text-sm font-black text-white/60">:</span>
+                          <span className="text-sm font-black text-white/60">
+                            :
+                          </span>
                         )}
                         <div className="rounded-xl bg-slate-950/35 px-2.5 py-1.5 text-center ring-1 ring-white/10">
                           <span className="block text-lg font-black leading-none tabular-nums text-white">
@@ -443,7 +510,10 @@ export default function ServerPaymentPanel({
               )}
 
               <p className="mt-2 text-[11px] text-white/75">
-                Batas: <strong className="text-white">{formatExpiryWib(expiresAt)}</strong>
+                Batas:{" "}
+                <strong className="text-white">
+                  {formatExpiryWib(expiresAt)}
+                </strong>
               </p>
             </div>
           )}
@@ -469,7 +539,11 @@ export default function ServerPaymentPanel({
                 <button
                   type="button"
                   onClick={() =>
-                    handleCopy("amount", String(Math.round(totalAmount)), "Nominal pembayaran")
+                    handleCopy(
+                      "amount",
+                      String(Math.round(totalAmount)),
+                      "Nominal pembayaran",
+                    )
                   }
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 cursor-pointer"
                 >
@@ -501,7 +575,9 @@ export default function ServerPaymentPanel({
                 </div>
                 <button
                   type="button"
-                  onClick={() => handleCopy("ref", reference, "Referensi pembayaran")}
+                  onClick={() =>
+                    handleCopy("ref", reference, "Referensi pembayaran")
+                  }
                   className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 transition hover:border-brand-300 hover:text-brand-700 cursor-pointer"
                 >
                   {copiedKey === "ref" ? (
@@ -588,9 +664,11 @@ export default function ServerPaymentPanel({
                 aria-hidden="true"
               />
               <p className="leading-relaxed">
-                Transaksi diproses aman dan terverifikasi otomatis. Begitu pembayaran berhasil,
+                Transaksi diproses aman dan terverifikasi otomatis. Begitu
+                pembayaran berhasil,
                 <strong> e-ticket langsung aktif</strong> di menu{" "}
-                <span className="font-semibold text-brand-800">Tiket Saya</span>.
+                <span className="font-semibold text-brand-800">Tiket Saya</span>
+                .
               </p>
             </div>
           </section>
@@ -622,7 +700,9 @@ export default function ServerPaymentPanel({
                     {index + 1}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-slate-900">{step.title}</p>
+                    <p className="text-xs font-extrabold text-slate-900">
+                      {step.title}
+                    </p>
                     <p className="mt-0.5 text-xs leading-relaxed text-slate-500">
                       {step.desc}
                     </p>
@@ -634,7 +714,10 @@ export default function ServerPaymentPanel({
             {instructions.length > 0 && (
               <div className="mt-4 rounded-2xl border border-amber-200/80 bg-amber-50/70 p-4 text-xs text-amber-900">
                 <div className="flex items-center gap-1.5 font-extrabold text-amber-900">
-                  <Info className="h-3.5 w-3.5 shrink-0 text-amber-600" aria-hidden="true" />
+                  <Info
+                    className="h-3.5 w-3.5 shrink-0 text-amber-600"
+                    aria-hidden="true"
+                  />
                   <span>Catatan dari Gateway Pembayaran</span>
                 </div>
                 <ul className="mt-2 list-disc space-y-1 pl-4 text-amber-900/90">
@@ -664,7 +747,10 @@ export default function ServerPaymentPanel({
                 <div className="flex items-center justify-between gap-2 text-slate-600">
                   <span>Subtotal Tiket</span>
                   <span className="font-bold text-slate-800 tabular-nums">
-                    {formatRupiah(subtotal || totalAmount - donation - serviceFee + discount)}
+                    {formatRupiah(
+                      subtotal ||
+                        totalAmount - donation - serviceFee + discount,
+                    )}
                   </span>
                 </div>
 
@@ -689,7 +775,10 @@ export default function ServerPaymentPanel({
                 {donation > 0 && (
                   <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-50/80 px-3 py-2 text-emerald-800 ring-1 ring-emerald-200/70">
                     <span className="inline-flex items-center gap-1.5 font-bold">
-                      <Heart className="h-3.5 w-3.5 fill-emerald-500 text-emerald-600" aria-hidden="true" />
+                      <Heart
+                        className="h-3.5 w-3.5 fill-emerald-500 text-emerald-600"
+                        aria-hidden="true"
+                      />
                       Infaq Kebaikan
                     </span>
                     <span className="font-extrabold tabular-nums">
@@ -739,7 +828,9 @@ export default function ServerPaymentPanel({
                   className="flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-bold text-rose-600 transition hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 cursor-pointer"
                 >
                   <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{cancelling ? "Membatalkan..." : "Batalkan Pesanan"}</span>
+                  <span>
+                    {cancelling ? "Membatalkan..." : "Batalkan Pesanan"}
+                  </span>
                 </button>
               )}
             </div>
@@ -752,10 +843,13 @@ export default function ServerPaymentPanel({
                 aria-hidden="true"
               />
               <div>
-                <p className="font-bold text-slate-800">Ada kendala saat membayar?</p>
+                <p className="font-bold text-slate-800">
+                  Ada kendala saat membayar?
+                </p>
                 <p className="mt-0.5 text-slate-500">
-                  Kamu bisa menutup halaman ini dan melanjutkan pembayaran kapan saja sebelum
-                  batas waktu dari menu <strong>Pesanan Saya</strong>.
+                  Kamu bisa menutup halaman ini dan melanjutkan pembayaran kapan
+                  saja sebelum batas waktu dari menu{" "}
+                  <strong>Pesanan Saya</strong>.
                 </p>
                 <Link
                   href="/hubungi-kami"

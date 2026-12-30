@@ -49,6 +49,8 @@ export async function POST(request) {
       status: true,
       total: true,
       kodePromoId: true,
+      akunDibuatOtomatis: true,
+      kredensialTerkirimPada: true,
     },
   });
 
@@ -90,7 +92,11 @@ export async function POST(request) {
           issuedCount = await issueTicketsForPesanan(tx, pesanan.id);
         }
       });
-      if (target === "DIBAYAR" && issuedCount > 0) {
+      if (
+        target === "DIBAYAR" &&
+        (issuedCount > 0 ||
+          (pesanan.akunDibuatOtomatis && !pesanan.kredensialTerkirimPada))
+      ) {
         try {
           await sendTicketEmailForPesanan(prisma, pesanan.id);
         } catch (emailErr) {
@@ -140,7 +146,11 @@ export async function POST(request) {
       }
     });
 
-    if (target === "DIBAYAR" && issuedCount > 0) {
+    if (
+      target === "DIBAYAR" &&
+      (issuedCount > 0 ||
+        (pesanan.akunDibuatOtomatis && !pesanan.kredensialTerkirimPada))
+    ) {
       try {
         await sendTicketEmailForPesanan(prisma, pesanan.id);
       } catch (emailErr) {

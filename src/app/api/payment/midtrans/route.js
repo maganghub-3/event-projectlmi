@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireRole } from "@/lib/authMiddleware";
+import { getAuthUser } from "@/lib/authMiddleware";
 import { MidtransSnapGateway } from "@/lib/payment/midtrans";
 import { validateStatusTransition } from "@/lib/pesanan/status";
 import { applyPromoCompensation } from "@/lib/pesanan/status-service";
@@ -25,7 +25,19 @@ const STATUS_PEMBAYARAN = {
   KEDALUWARSA: "KEDALUWARSA",
 };
 
-async function findAuthorizedPesanan(user, pesananId) {
+function getOptionalUser(request, roles) {
+  const user = getAuthUser(request);
+  if (!user) return { user: null, response: null };
+  if (!roles.includes(user.peran)) {
+    return {
+      user: null,
+      response: NextResponse.json({ error: "Akses ditolak" }, { status: 403 }),
+    };
+  }
+  return { user, response: null };
+}
+
+async function findAuthorizedPesanan(user, pesananId, nomorPesanan) {
   const pesanan = await prisma.pesanan.findUnique({
     where: { id: pesananId },
     include: {
@@ -34,6 +46,13 @@ async function findAuthorizedPesanan(user, pesananId) {
     },
   });
   if (!pesanan) return { status: 404, error: "Pesanan tidak ditemukan" };
+
+  if (!user) {
+    if (!nomorPesanan || pesanan.nomorPesanan !== nomorPesanan) {
+      return { status: 401, error: "Sesi pembeli diperlukan" };
+    }
+    return { pesanan };
+  }
 
   if (user.peran === "PEMBELI") {
     if (pesanan.penggunaId !== user.id) {
@@ -88,7 +107,11 @@ async function syncPesananFromMidtransStatus(pesanan, statusResult) {
         issuedCount = await issueTicketsForPesanan(tx, pesanan.id);
       }
     });
-    if (target === "DIBAYAR" && issuedCount > 0) {
+    if (
+      target === "DIBAYAR" &&
+      (issuedCount > 0 ||
+        (pesanan.akunDibuatOtomatis && !pesanan.kredensialTerkirimPada))
+    ) {
       try {
         await sendTicketEmailForPesanan(prisma, pesanan.id);
       } catch (emailErr) {
@@ -126,7 +149,11 @@ async function syncPesananFromMidtransStatus(pesanan, statusResult) {
     }
   });
 
-  if (target === "DIBAYAR" && issuedCount > 0) {
+  if (
+    target === "DIBAYAR" &&
+    (issuedCount > 0 ||
+      (pesanan.akunDibuatOtomatis && !pesanan.kredensialTerkirimPada))
+  ) {
     try {
       await sendTicketEmailForPesanan(prisma, pesanan.id);
     } catch (emailErr) {
@@ -140,7 +167,7 @@ async function syncPesananFromMidtransStatus(pesanan, statusResult) {
 // GET /api/payment/midtrans?pesananId=123
 // Mengambil status transaksi terkini langsung dari Midtrans lalu menyinkronkan DB.
 export async function GET(request) {
-  const { user, response } = requireRole(request, [
+  const { user, response } = getOptionalUser(request, [
     "PEMBELI",
     "ADMIN_EVENT",
     "SUPER_ADMIN",
@@ -149,8 +176,9 @@ export async function GET(request) {
 
   const pesananId = parseId(request.nextUrl.searchParams.get("pesananId"));
   if (!pesananId) return badRequest("pesananId tidak valid");
+  const nomorPesanan = request.nextUrl.searchParams.get("nomorPesanan");
 
-  const found = await findAuthorizedPesanan(user, pesananId);
+  const found = await findAuthorizedPesanan(user, pesananId, nomorPesanan);
   if (found.error) {
     return NextResponse.json({ error: found.error }, { status: found.status });
   }
@@ -181,7 +209,7 @@ export async function GET(request) {
 // Membuat transaksi Midtrans Snap untuk pesanan PEMBELI yang masih MENUNGGU
 // dan mengembalikan token/redirectUrl yang dibutuhkan frontend.
 export async function POST(request) {
-  const { user, response } = requireRole(request, [
+  const { user, response } = getOptionalUser(request, [
     "PEMBELI",
     "ADMIN_EVENT",
     "SUPER_ADMIN",
@@ -191,8 +219,10 @@ export async function POST(request) {
   const body = await request.json().catch(() => null);
   const pesananId = parseId(body?.pesananId);
   if (!pesananId) return badRequest("pesananId tidak valid");
+  const nomorPesanan =
+    typeof body?.nomorPesanan === "string" ? body.nomorPesanan : null;
 
-  const found = await findAuthorizedPesanan(user, pesananId);
+  const found = await findAuthorizedPesanan(user, pesananId, nomorPesanan);
   if (found.error) {
     return NextResponse.json({ error: found.error }, { status: found.status });
   }

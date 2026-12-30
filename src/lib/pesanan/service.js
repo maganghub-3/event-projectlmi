@@ -22,6 +22,10 @@ import {
 } from "./repository";
 import { createPayment } from "./payment";
 import { validatePromoAvailability } from "@/lib/kodePromo/validation";
+import { prisma } from "@/lib/prisma";
+import { sendPendingCredentialEmailForPesanan } from "@/lib/tiket/issuance";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Membuat pesanan baru untuk pembeli.
 // `user` berasal dari token (id/email/peran) dan `input` adalah hasil
@@ -156,16 +160,35 @@ export async function createPesanan({ user, input }) {
   const total = hitungTotal(dasarBiaya, biayaAdmin, donasi);
 
   // Ambil profil pembeli sebagai fallback data kontak.
-  const pengguna = await findBuyerProfile(user.id);
+  const pengguna = user?.id ? await findBuyerProfile(user.id) : null;
 
   // Tentukan data pembeli: input manual diprioritaskan, lalu profil,
   // lalu email dari token sebagai fallback terakhir.
   const namaPembeli =
-    String(input.namaPembeli ?? "").trim() || pengguna?.nama || user.email;
-  const emailPembeli =
-    String(input.emailPembeli ?? "").trim() || pengguna?.email || null;
+    String(input.namaPembeli ?? "").trim() ||
+    pengguna?.nama ||
+    user?.email ||
+    "";
+  const emailPembeli = (
+    String(input.emailPembeli ?? "").trim() ||
+    pengguna?.email ||
+    user?.email ||
+    ""
+  )
+    .trim()
+    .toLowerCase();
   const teleponPembeli =
     String(input.teleponPembeli ?? "").trim() || pengguna?.noHp || null;
+
+  if (!emailPembeli || !EMAIL_RE.test(emailPembeli)) {
+    throw new CheckoutError("emailPembeli wajib diisi dengan format email valid");
+  }
+  if (emailPembeli.length > 191) {
+    throw new CheckoutError("emailPembeli terlalu panjang");
+  }
+  if (!namaPembeli) {
+    throw new CheckoutError("namaPembeli wajib diisi");
+  }
 
   // Tentukan batas waktu pembayaran (default 30 menit).
   const menitKedaluwarsa = Number(process.env.PAYMENT_EXPIRY_MINUTES) || 30;
@@ -180,7 +203,6 @@ export async function createPesanan({ user, input }) {
     pesananData: {
       nomorPesanan,
       eventId: input.eventId,
-      penggunaId: user.id,
       kodePromoId: kodePromo?.id ?? null,
       sumber: "ONLINE",
       namaPembeli,
@@ -199,6 +221,11 @@ export async function createPesanan({ user, input }) {
     kodePromoKuota: kodePromo?.kuota ?? null,
     metode: input.metodePembayaran,
     total,
+    pembeliAkun: {
+      email: emailPembeli,
+      nama: namaPembeli,
+      noHp: teleponPembeli,
+    },
   });
 
   // Panggil payment gateway untuk mendapatkan referensi pembayaran.
@@ -224,6 +251,11 @@ export async function createPesanan({ user, input }) {
         pembayaranId: pembayaran.id,
         kodePromoId: kodePromo?.id ?? null,
       });
+      try {
+        await sendPendingCredentialEmailForPesanan(prisma, pesanan.id);
+      } catch (emailErr) {
+        console.error("[ticket-email] gagal kirim email akun pembeli:", emailErr);
+      }
     }
     // Teruskan error ke route agar dipetakan menjadi 500/502.
     throw err;

@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { CheckoutError } from "./errors";
 import { isStatusAktif } from "./status";
+import { sendPendingCredentialEmailForPesanan } from "@/lib/tiket/issuance";
 
 export async function applyPromoCompensation(tx, kodePromoId, fromStatus, toStatus) {
   if (!kodePromoId) return;
@@ -59,7 +60,14 @@ export async function expireOverduePesanan(now = new Date()) {
       await applyPromoCompensation(tx, p.kodePromoId, p.status, "KEDALUWARSA");
       return true;
     });
-    if (result) updated += 1;
+    if (result) {
+      updated += 1;
+      try {
+        await sendPendingCredentialEmailForPesanan(prisma, p.id);
+      } catch (emailErr) {
+        console.error("[ticket-email] gagal kirim email akun pembeli:", emailErr);
+      }
+    }
   }
 
   return { scanned: overdue.length, updated };
